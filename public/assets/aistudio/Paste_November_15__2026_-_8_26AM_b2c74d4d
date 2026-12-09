@@ -1,0 +1,1238 @@
+# MASTER COMMAND: COMPLETE SOFTWARE UPGRADE, DEVELOPMENT, IMPLEMENTATION & BUILD OF ALL SUITES
+
+**IMPORTANT: Execute this as one comprehensive master instruction. Do not treat this as a simple UI redesign or partial enhancement.**
+
+I hereby instruct you to comprehensively analyze, upgrade, redesign, develop, implement, integrate, test, and build the entire existing application into a highly advanced, professional, secure, reliable, intelligent, and fully functional Tax Compliance, Accounting, Banking, and Financial Management Software.
+
+The objective is to implement the latest suitable Information Technology, AI capabilities, automation, software architecture, security standards, portal integration methods, data management techniques, and modern user-interface technologies across ALL suites, modules, tabs, sub-tabs, dropdowns, forms, reports, dashboards, and system components.
+
+Do not leave any suite, tab, sub-tab, button, form, menu, or functionality incomplete.
+
+---
+
+# 1. INITIAL APPLICATION ANALYSIS
+
+Before making any changes:
+
+1. Analyze the entire existing application and its source code.
+2. Identify all existing suites, modules, tabs, sub-tabs, forms, databases, workflows, APIs, validations, dashboards, reports, and integrations.
+3. Identify incomplete, non-functional, outdated, duplicated, or poorly designed components.
+4. Preserve all existing working features, business logic, user data, and essential configurations.
+5. Identify missing functionalities and implement them.
+6. Upgrade the existing application without unnecessarily removing or replacing working features.
+7. Ensure all suites operate through a centralized and integrated software architecture.
+8. Create a complete implementation plan internally and execute it systematically.
+9. Do not stop after preparing the plan, mockup, design, or demonstration.
+10. Proceed with actual implementation, integration, testing, and build wherever the environment supports it.
+
+---
+
+# 2. COMPLETE SUITE DEVELOPMENT
+
+Develop, upgrade, and implement the following suites in their entirety.
+
+## SUITE 1: GST COMPLIANCE MANAGEMENT SUITE
+
+Create a comprehensive GST Management System with the following fully elaborated tabs and sub-tabs.
+
+### A. GST Dashboard
+- GST Compliance Overview
+- GST Registration Summary
+- GST Return Filing Status
+- GSTR-1 Filing Status
+- GSTR-3B Filing Status
+- GSTR-9 Annual Return Status
+- GSTR-9C Reconciliation Status
+- GSTR-2B Reconciliation Status
+- ITC Available and Utilized
+- GST Liability Summary
+- Tax Payment Status
+- Pending Returns
+- Upcoming Due Dates
+- Notices and Demands
+- Client-wise Compliance Summary
+- Financial Year-wise Summary
+- Monthly and Quarterly Reports
+- Compliance Alerts
+- Risk Assessment Dashboard
+
+### B. GST Master Data
+- Client Master
+- GSTIN Master
+- Business Registration Details
+- PAN Details
+- Address Master
+- State and Place of Supply Master
+- Branch Master
+- Vendor Master
+- Customer Master
+- HSN/SAC Master
+- GST Tax Rate Master
+- Nature of Business
+- Authorized Signatory Master
+- Bank Account Master
+- Financial Year Master
+
+### C. GST Returns
+- GSTR-1
+- GSTR-1A, wherever applicable
+- GSTR-3B
+- GSTR-2A
+- GSTR-2B
+- GSTR-4
+- GSTR-5
+- GSTR-6
+- GSTR-7
+- GSTR-8
+- GSTR-9
+- GSTR-9C
+- Applicable GST return forms and statements
+
+For every return, implement:
+- Return preparation
+- Data import
+- Data entry
+- Automatic calculation
+- Validation
+- Error identification
+- Reconciliation
+- Preview
+- Filing status tracking
+- Acknowledgment management
+- Downloadable reports
+- Revision or amendment workflows wherever legally applicable
+
+### D. GST Reconciliation
+- Purchase Register vs GSTR-2A
+- Purchase Register vs GSTR-2B
+- Sales Register vs GSTR-1
+- GSTR-1 vs GSTR-3B
+- Books vs GST Returns
+- ITC Reconciliation
+- Tax Liability Reconciliation
+- Vendor-wise Reconciliation
+- Invoice-wise Reconciliation
+- Missing Invoice Identification
+- Duplicate Invoice Detection
+- Tax Rate Mismatch
+- GSTIN Mismatch
+- Difference Reports
+- Exception Management
+
+### E. GST Payment and Challan
+- GST Challan Preparation
+- Electronic Cash Ledger
+- Electronic Credit Ledger
+- Electronic Liability Ledger
+- Tax Payment Tracking
+- Interest Calculation
+- Late Fee Calculation
+- Payment History
+- Challan Download
+- Payment Reconciliation
+
+### F. GST Notices and Litigation
+- Notice Register
+- Notice Type
+- Notice Date
+- Reply Due Date
+- Notice Reference Number
+- Demand Register
+- Reply Preparation
+- Document Attachments
+- Hearing Schedule
+- Case Status
+- Appeal Tracking
+- Order Management
+- Notice-wise Compliance Dashboard
+
+### G. GST Reports
+- GST Sales Register
+- GST Purchase Register
+- Input Tax Credit Report
+- Output Tax Liability Report
+- GST Return Summary
+- GST Payment Report
+- GST Reconciliation Report
+- Client-wise Report
+- Period-wise Report
+- Financial Year-wise Report
+- Audit Reports
+- Export to Excel, PDF, CSV, and applicable formats
+
+---
+
+## SUITE 2: INCOME TAX & ITR COMPLIANCE SUITE
+
+Develop a complete Income Tax Management System.
+
+### A. Income Tax Dashboard
+- Client-wise Income Tax Summary
+- PAN-wise Dashboard
+- Financial Year-wise Dashboard
+- Assessment Year-wise Dashboard
+- Tax Return Filing Status
+- Tax Computation Status
+- Advance Tax Status
+- Self-Assessment Tax Status
+- TDS Credit Status
+- AIS/TIS Reconciliation Status
+- Refund Status
+- Outstanding Demand Status
+- Notices and Proceedings
+- Due Date Calendar
+- Pending Compliance Alerts
+
+### B. Income Tax Master
+- Individual Master
+- Company Master
+- Firm Master
+- LLP Master
+- Trust Master
+- PAN Master
+- Aadhaar Information, where legally permitted
+- Address and Contact Details
+- Bank Account Details
+- Authorized Signatory
+- Residential Status
+- Tax Regime Selection
+- Financial Year
+- Assessment Year
+- Taxpayer Category
+
+### C. Income Tax Computation
+Implement complete tax computation functionality for applicable taxpayer categories.
+
+- Salary Income
+- House Property Income
+- Business Income
+- Professional Income
+- Capital Gains
+- Other Sources
+- Agricultural Income
+- Exempt Income
+- Deductions
+- Chapter VI-A Deductions
+- Loss Set-off
+- Loss Carry-forward
+- Tax Regime Comparison
+- Old Regime vs New Regime
+- Taxable Income Calculation
+- Tax Liability Calculation
+- Surcharge
+- Health and Education Cess
+- Rebate
+- Interest under applicable provisions
+- Advance Tax
+- Self-Assessment Tax
+- TDS/TCS Credit
+- Refund or Payable Amount
+- Tax Computation Sheet
+
+Ensure calculations are based on the applicable legislation, assessment year, taxpayer category, and notified rules.
+
+### D. ITR Filing Module
+Implement applicable ITR forms, including:
+
+- ITR-1
+- ITR-2
+- ITR-3
+- ITR-4
+- ITR-5
+- ITR-6
+- ITR-7
+
+Each ITR form must contain:
+- Complete form structure
+- All applicable schedules
+- Detailed field-wise data entry
+- Dropdowns and selection lists
+- Automatic calculations
+- Validation rules
+- Schedule-wise reconciliation
+- Tax computation linkage
+- JSON generation, wherever applicable
+- Return preview
+- Filing status
+- Acknowledgment tracking
+- Defect/error management
+- Applicable revised, belated, updated, or other return workflows
+
+### E. AIS / TIS / Form 26AS
+- AIS Import
+- TIS Import
+- Form 26AS Import
+- PDF Data Extraction
+- JSON Import
+- Excel Import
+- Income Identification
+- TDS Credit Identification
+- Interest Income Identification
+- Dividend Income Identification
+- Capital Gains Identification
+- High-Value Transaction Identification
+- AIS vs Books Reconciliation
+- AIS vs ITR Reconciliation
+- Mismatch Identification
+- Exception Reports
+
+### F. Income Tax Payments
+- Advance Tax
+- Self-Assessment Tax
+- TDS Credit
+- TCS Credit
+- Tax Challans
+- Challan Verification
+- Payment Tracking
+- Refund Tracking
+- Outstanding Demand
+- Tax Payment History
+
+### G. Income Tax Notices
+- Notice Register
+- Notice Section
+- Notice Reference Number
+- Notice Date
+- Response Due Date
+- Demand Amount
+- Reply Preparation
+- Attachments
+- Response Status
+- Appeal Tracking
+- Rectification Tracking
+- Case History
+
+### H. Income Tax Reports
+- Tax Computation Report
+- ITR Filing Report
+- Client-wise Tax Report
+- PAN-wise Report
+- Assessment Year-wise Report
+- Financial Year-wise Report
+- Tax Payment Report
+- Refund Report
+- Demand Report
+- AIS Reconciliation Report
+- Tax Regime Comparison Report
+- Export to Excel and PDF
+
+---
+
+## SUITE 3: TDS & TCS COMPLIANCE MANAGEMENT SUITE
+
+Develop a complete TDS/TCS Compliance Management System.
+
+### A. TDS/TCS Dashboard
+- Deductee-wise Summary
+- Deductor-wise Summary
+- Quarterly Filing Status
+- Form-wise Filing Status
+- Payment Status
+- Challan Status
+- Pending Statements
+- Upcoming Due Dates
+- Defaults and Notices
+- Correction Statement Status
+- Compliance Alerts
+
+### B. TDS Master Data
+- Deductor Master
+- Deductee Master
+- PAN Master
+- TAN Master
+- Section Master
+- Nature of Payment Master
+- Rate Master
+- Threshold Master
+- Challan Master
+- Financial Year Master
+- Quarter Master
+- Form Master
+
+### C. TDS Returns
+Implement applicable forms and return types, including:
+
+- Form 24Q
+- Form 26Q
+- Form 27Q
+- Form 27EQ
+- Form 138, where applicable under the applicable tax framework
+- Other applicable statutory statements
+
+For each return:
+- Return Preparation
+- Deductee Data Entry
+- Salary Data Entry
+- Challan Mapping
+- Automatic Tax Calculation
+- Section-wise Validation
+- PAN Validation
+- Rate Validation
+- Threshold Validation
+- Challan Validation
+- Return Generation
+- FVU Integration, wherever applicable
+- Upload File Preparation
+- Error Report Import
+- Correction Statement
+- Acknowledgment Management
+- Filing Status Tracking
+
+### D. TDS/TCS Challan Management
+- Challan Preparation
+- Challan Identification Number
+- BSR Code
+- Challan Serial Number
+- Payment Date
+- Tax Amount
+- Interest
+- Fee
+- Other Applicable Amounts
+- Challan Matching
+- Challan Utilization
+- Challan Balance
+- Challan Reconciliation
+
+### E. TDS Certificates
+- Form 16
+- Form 16A
+- Form 16B
+- Form 16C
+- Form 16D
+- Form 27D
+- Other applicable certificates
+
+Implement:
+- Certificate Generation
+- Deductee-wise Certificates
+- Period-wise Certificates
+- Tax Amount Verification
+- PDF Generation
+- Download and Print
+- Certificate Register
+
+### F. TDS/TCS Reconciliation
+- Books vs TDS Returns
+- Challan vs Return
+- PAN-wise Reconciliation
+- Deductee-wise Reconciliation
+- Form 26AS Reconciliation
+- AIS Reconciliation
+- Default Identification
+- Short Deduction
+- Short Payment
+- Late Filing Fee
+- Interest Calculation
+- Correction Statement Tracking
+
+### G. TDS/TCS Reports
+- Deductee Register
+- Deductor Register
+- Quarterly Return Summary
+- Challan Register
+- Tax Deduction Register
+- Certificate Register
+- Default Report
+- Reconciliation Report
+- Compliance Report
+- Client-wise Reports
+- Export to Excel and PDF
+
+---
+
+## SUITE 4: ACCOUNTING & FINANCIAL MANAGEMENT SUITE
+
+Develop a complete accounting application suitable for Companies, LLPs, Partnership Firms, Proprietorships, Trusts, Individuals, and other applicable entities.
+
+### A. Accounting Dashboard
+- Financial Overview
+- Income and Expenses
+- Cash Position
+- Bank Balances
+- Receivables
+- Payables
+- Outstanding Invoices
+- Profit and Loss
+- Balance Sheet
+- Trial Balance
+- GST Liability
+- TDS Liability
+- Cash Flow
+- Financial Year Summary
+
+### B. Accounting Masters
+- Company Master
+- Entity Master
+- Branch Master
+- Chart of Accounts
+- Ledger Master
+- Group Master
+- Cost Centre Master
+- Profit Centre Master
+- Voucher Type Master
+- Tax Master
+- Bank Master
+- Customer Master
+- Supplier Master
+- Inventory Master, where applicable
+
+### C. Accounting Transactions
+- Sales Voucher
+- Purchase Voucher
+- Receipt Voucher
+- Payment Voucher
+- Journal Voucher
+- Contra Voucher
+- Debit Note
+- Credit Note
+- Expense Voucher
+- Bank Voucher
+- Payroll Voucher, where applicable
+- Opening Balance Entry
+- Recurring Transactions
+- Voucher Approval
+- Voucher Cancellation
+- Audit Trail
+
+### D. General Ledger
+- Ledger-wise Transactions
+- Opening Balance
+- Debit and Credit
+- Running Balance
+- Ledger Reconciliation
+- Ledger Statement
+- Group Summary
+- Period-wise Ledger
+- Financial Year-wise Ledger
+
+### E. Financial Statements
+Generate complete financial statements according to the entity's applicable accounting framework.
+
+- Trial Balance
+- Profit and Loss Account
+- Balance Sheet
+- Cash Flow Statement
+- Funds Flow Statement
+- Receivables Statement
+- Payables Statement
+- Bank Book
+- Cash Book
+- General Ledger
+- Schedule-wise Financial Statements
+- Comparative Financial Statements
+- Previous Year Comparison
+- Notes to Accounts, where applicable
+
+### F. Accounting Software Integration
+Provide integration capability with:
+- TallyPrime
+- Zoho Books
+- Other supported accounting software
+- Excel
+- CSV
+- XML
+- JSON
+- Supported APIs
+
+Implement import, export, mapping, validation, duplicate detection, and reconciliation.
+
+---
+
+## SUITE 5: BANKING & BANK RECONCILIATION SUITE
+
+Develop a comprehensive banking and reconciliation system.
+
+### A. Banking Dashboard
+- Bank-wise Balance
+- Account-wise Balance
+- Cash Position
+- Unreconciled Transactions
+- Pending Deposits
+- Pending Payments
+- Bank Charges
+- Reconciliation Status
+- Statement Import Status
+
+### B. Bank Account Management
+- Bank Account Master
+- Account Holder Details
+- Account Number, securely stored
+- IFSC
+- Bank Name
+- Branch
+- Account Type
+- Opening Balance
+- Closing Balance
+- Account-wise Transactions
+
+### C. Bank Statement Import
+Support:
+- PDF Statements
+- Scanned PDF Statements
+- Image Statements
+- Excel Statements
+- CSV Statements
+- Supported Bank APIs
+- Authorized Account Aggregator integrations, where available
+
+### D. Intelligent Bank Statement Processing
+Implement:
+- OCR
+- Document Recognition
+- Transaction Extraction
+- Date Recognition
+- Narration Recognition
+- Debit/Credit Identification
+- Amount Extraction
+- Balance Extraction
+- Duplicate Transaction Detection
+- Transaction Classification
+- Ledger Mapping
+- Voucher Creation
+- Exception Identification
+
+### E. Bank Reconciliation
+- Bank Statement vs Cash Book
+- Bank Statement vs Ledger
+- Automatic Matching
+- Manual Matching
+- Amount Matching
+- Date Matching
+- Narration Matching
+- Reference Number Matching
+- Partial Matching
+- Unmatched Transactions
+- Bank Charges
+- Interest Entries
+- Reconciliation Difference
+- Reconciliation Reports
+
+### F. Bank Reports
+- Bank Book
+- Bank Ledger
+- Reconciliation Statement
+- Unreconciled Transactions
+- Bank Charges Report
+- Cash Position Report
+- Account-wise Report
+- Financial Year-wise Report
+
+---
+
+## SUITE 6: CENTRALIZED MASTER DATA MANAGEMENT
+
+Create a common Master Data system that connects all suites.
+
+Implement:
+- Client Master
+- Entity Master
+- PAN Master
+- TAN Master
+- GSTIN Master
+- Company Master
+- Individual Master
+- Firm Master
+- LLP Master
+- Trust Master
+- Address Master
+- Contact Master
+- Bank Master
+- Authorized Signatory Master
+- Financial Year Master
+- Assessment Year Master
+- Tax Year Master, wherever applicable
+- Document Master
+- User Master
+- Role Master
+- Compliance Master
+
+Ensure that the same client/entity is not unnecessarily entered separately in each suite.
+
+Implement:
+- Unique Client ID
+- PAN-based identification, where appropriate
+- GSTIN-based identification
+- Duplicate Detection
+- Data Validation
+- Master Data Synchronization
+- Centralized Document Storage
+- Client-wise Access Control
+- Data Consistency
+
+---
+
+## SUITE 7: CENTRALIZED SOFTWARE UPDATE CENTER
+
+Create a dedicated Software Update Center to automatically monitor and implement improvements across all suites.
+
+### Update Center Tabs
+
+1. Update Dashboard
+2. Portal Monitoring
+3. Statutory Updates
+4. Software Updates
+5. AI Model and Feature Updates
+6. Database Updates
+7. Security Updates
+8. API Updates
+9. Update History
+10. Version Management
+11. Backup and Restore
+12. Rollback Management
+13. Update Settings
+14. Update Notifications
+15. Update All Suites
+
+### Required Update Functionality
+
+- Monitor official government portals and authorized technical sources.
+- Detect changes in forms, rules, APIs, validations, filing procedures, and statutory requirements.
+- Identify new features and improvements relevant to the application.
+- Identify outdated software components and security vulnerabilities.
+- Map each detected change to the affected suite, module, tab, sub-tab, calculation, and validation.
+- Prepare an update package.
+- Perform compatibility checks.
+- Perform automated testing.
+- Display a detailed change summary.
+- Provide an Update All Suites button.
+- Provide a module-wise update option.
+- Provide an update approval mechanism.
+- Maintain update logs.
+- Maintain software version history.
+- Backup the application and database before updates.
+- Support rollback if an update fails.
+- Display update status and errors.
+- Provide notifications regarding important updates.
+
+### Update All Suites Scope
+
+The Update All function must cover:
+
+- GST Suite
+- Income Tax & ITR Suite
+- TDS/TCS Suite
+- Accounting Suite
+- Banking Suite
+- Master Data Management
+- Reports
+- Dashboards
+- Validations
+- APIs
+- Database
+- Security
+- User Interface
+- Documentation
+
+**Important:** Implement this using a real backend update mechanism, scheduled monitoring service, versioned update packages, and secure deployment architecture. Do not create a non-functional Update button or claim automatic updates are operating without an actual backend implementation.
+
+Use official portals and authorized APIs. Do not bypass portal authentication, CAPTCHA, MFA, or access restrictions.
+
+---
+
+# 3. ELABORATE EVERY TAB AND SUB-TAB
+
+This instruction is mandatory across the entire application.
+
+For EVERY suite, module, tab, and sub-tab:
+
+1. Provide a complete professional interface.
+2. Display all required fields.
+3. Include applicable dropdowns.
+4. Include search and filter functionality.
+5. Include add, edit, view, delete, save, cancel, and reset actions, subject to permissions.
+6. Include import and export functionality wherever applicable.
+7. Include data validation.
+8. Include automatic calculations wherever applicable.
+9. Include clear error messages.
+10. Include status indicators.
+11. Include detailed reports.
+12. Include navigation to related modules.
+13. Include audit trail functionality.
+14. Include proper loading, empty, success, and error states.
+15. Include help text and tooltips.
+16. Include responsive design.
+17. Include print and PDF functionality where appropriate.
+18. Include role-based access.
+19. Include database connectivity.
+20. Ensure all buttons and controls perform their intended functions.
+
+Do not leave tabs with only headings, placeholder text, static cards, dummy buttons, or incomplete forms.
+
+Every tab must have meaningful, usable functionality.
+
+---
+
+# 4. LATEST INFORMATION TECHNOLOGY IMPLEMENTATION
+
+Upgrade the application using the latest stable and suitable technologies available in the development environment.
+
+Evaluate and implement appropriate technologies for:
+
+### Frontend
+- Modern component-based architecture
+- Responsive UI
+- Reusable components
+- Professional design system
+- Accessible interface
+- Dynamic forms
+- Advanced tables
+- Search and filtering
+- Interactive dashboards
+- Error boundaries
+
+### Backend
+- Secure API architecture
+- Modular service architecture
+- Business logic separation
+- API validation
+- Authentication and authorization
+- Transaction management
+- Background processing
+- Scheduled tasks
+- Logging and monitoring
+
+### Database
+- Structured relational database where appropriate
+- Proper schema design
+- Data integrity
+- Foreign key relationships
+- Indexing
+- Query optimization
+- Database migrations
+- Backup and restore
+- Audit history
+- Data versioning
+
+### Artificial Intelligence
+Implement AI features where they provide genuine practical value:
+
+- AI-assisted document classification
+- AI-assisted data extraction
+- OCR for scanned documents
+- Intelligent reconciliation
+- Error identification
+- Anomaly detection
+- Tax data categorization
+- Smart search
+- Natural language reporting
+- AI-assisted compliance guidance
+- AI-assisted notice summarization
+- Intelligent workflow recommendations
+
+AI must not independently finalize statutory filings, make unverified legal determinations, or silently modify important financial data. Provide review, approval, and audit controls.
+
+### Automation
+- Automated calculations
+- Automated reconciliations
+- Scheduled compliance reminders
+- Scheduled portal monitoring
+- Automated report generation
+- Document processing
+- Import validation
+- Update notifications
+- Workflow automation
+
+### Security
+- Secure authentication
+- Role-based access control
+- Multi-factor authentication where supported
+- Encryption in transit
+- Encryption at rest
+- Secure secrets management
+- Session management
+- Audit logs
+- Data access restrictions
+- Secure API handling
+- Protection against common web application vulnerabilities
+- Backup and recovery
+
+Use modern, stable, compatible technology rather than adopting experimental technologies without a clear business benefit.
+
+---
+
+# 5. GOVERNMENT PORTAL INTEGRATION
+
+Implement integrations with the relevant official portals and authorized APIs, subject to their current technical availability, terms, and authentication requirements.
+
+Relevant portals include:
+
+- GST Portal
+- Income Tax e-Filing Portal
+- TRACES
+- Protean
+- NSDL/other applicable authorized tax services
+- MCA Portal, where applicable
+- Authorized banking and accounting APIs
+
+Implement:
+- Secure authentication workflows
+- API connectivity
+- Data import
+- Data export
+- Filing preparation
+- Status retrieval
+- Acknowledgment retrieval
+- Error retrieval
+- Reconciliation
+- API monitoring
+- Connectivity status
+- Integration logs
+
+If a portal does not provide an authorized API for a particular function, implement an assisted manual workflow or supported file-based workflow.
+
+Do not falsely display portal filing as completed unless the portal confirms it.
+
+---
+
+# 6. CENTRALIZED COMPLIANCE CALENDAR
+
+Create a unified compliance calendar covering all suites.
+
+Tabs:
+- Calendar Dashboard
+- GST Due Dates
+- Income Tax Due Dates
+- ITR Due Dates
+- TDS/TCS Due Dates
+- Accounting Deadlines
+- Audit Deadlines
+- Notice Response Deadlines
+- Client-wise Calendar
+- Financial Year-wise Calendar
+- Reminder Settings
+- Completed Compliance
+- Pending Compliance
+
+Features:
+- Automatic due date calculation based on applicable rules and notifications
+- Holiday adjustment, wherever legally applicable
+- Client-wise reminders
+- Email notifications, where configured
+- Dashboard notifications
+- Recurring reminders
+- Overdue alerts
+- Compliance status tracking
+- Custom reminders
+
+Due dates must be configurable and maintained through a verified statutory update process.
+
+---
+
+# 7. CENTRALIZED DOCUMENT MANAGEMENT
+
+Create a common Document Management System.
+
+Tabs:
+- Document Dashboard
+- Client Documents
+- GST Documents
+- Income Tax Documents
+- TDS/TCS Documents
+- Accounting Documents
+- Bank Statements
+- Notices
+- Challans
+- Acknowledgments
+- Certificates
+- Reports
+- Document Search
+- Document Version History
+
+Features:
+- PDF, Excel, CSV, Word, image, and other supported file uploads
+- OCR
+- Document categorization
+- Client-wise tagging
+- Financial Year tagging
+- Assessment Year tagging
+- Search
+- Preview
+- Download
+- Version management
+- Access control
+- Secure storage
+- Document audit trail
+
+---
+
+# 8. REPORTING AND ANALYTICS ENGINE
+
+Create a centralized reporting system covering all suites.
+
+Implement:
+- Standard Reports
+- Custom Reports
+- Client-wise Reports
+- Period-wise Reports
+- Financial Year-wise Reports
+- Assessment Year-wise Reports
+- Compliance Reports
+- Reconciliation Reports
+- Exception Reports
+- Audit Reports
+- Management Reports
+- Dashboard Analytics
+
+Provide:
+- Excel export
+- PDF export
+- CSV export
+- Print functionality
+- Report filters
+- Report grouping
+- Sorting
+- Summaries
+- Drill-down functionality
+- Report scheduling, where supported
+
+All reports must be generated from actual application data and calculations.
+
+---
+
+# 9. USER INTERFACE AND DESIGN STANDARD
+
+Redesign and upgrade the entire application to a premium professional enterprise software standard.
+
+Implement:
+
+- Clean and modern interface
+- Professional color scheme
+- Consistent typography
+- Consistent spacing
+- Sidebar navigation
+- Top navigation bar
+- Suite-wise dashboards
+- Breadcrumb navigation
+- Search functionality
+- Notification center
+- User profile
+- Settings
+- Light and dark themes, where appropriate
+- Responsive layout
+- Accessible controls
+- Consistent buttons
+- Consistent forms
+- Consistent tables
+- Consistent modal dialogs
+
+Each suite must have a dedicated welcome page and dashboard.
+
+The application must provide clear navigation between all suites without duplicating common master data.
+
+---
+
+# 10. DATA VALIDATION AND STATUTORY ACCURACY
+
+This is a critical requirement.
+
+Implement a centralized validation engine.
+
+For every applicable field and calculation:
+- Validate mandatory fields.
+- Validate formats.
+- Validate PAN.
+- Validate TAN.
+- Validate GSTIN.
+- Validate dates.
+- Validate amounts.
+- Validate tax rates.
+- Validate thresholds.
+- Validate statutory sections.
+- Validate financial year and assessment year.
+- Validate return form applicability.
+- Validate challan details.
+- Validate schedules.
+- Validate inter-module consistency.
+
+Maintain versioned statutory rules based on:
+- Applicable legislation
+- Financial Year
+- Assessment Year
+- Tax Year, where applicable
+- Effective date
+- Notifications
+- Circulars
+- Amendments
+- Applicable forms
+- Applicable rules
+
+Do not hard-code outdated statutory provisions throughout the application.
+
+Create a centralized rules engine with effective-date-based configuration and version management.
+
+---
+
+# 11. DATABASE AND DATA MIGRATION
+
+Implement a complete database structure for all suites.
+
+Ensure:
+- No unnecessary duplicate records
+- Proper client/entity relationships
+- Proper transaction relationships
+- Consistent financial year references
+- Consistent statutory master data
+- Data integrity
+- Data validation
+- Database indexing
+- Optimized queries
+- Safe database migrations
+- Backup before migration
+- Recovery mechanism
+
+Preserve existing data and migrate it safely whenever necessary.
+
+Never delete or overwrite existing business data without an authorized and verified migration process.
+
+---
+
+# 12. SOFTWARE QUALITY ASSURANCE
+
+Do not assume that the software is glitch-free merely because it builds successfully.
+
+Perform comprehensive testing.
+
+### Functional Testing
+Test every:
+- Suite
+- Tab
+- Sub-tab
+- Form
+- Button
+- Dropdown
+- Search field
+- Filter
+- Calculation
+- Report
+- Import
+- Export
+- API integration
+- Workflow
+- Dashboard
+- Update mechanism
+
+### Integration Testing
+Verify:
+- GST and Accounting integration
+- Income Tax and TDS integration
+- TDS and Form 26AS integration
+- AIS/TIS and Income Tax integration
+- Accounting and Banking integration
+- Master Data integration
+- Document Management integration
+- Compliance Calendar integration
+- Update Center integration
+
+### Technical Testing
+Perform:
+- Unit testing
+- Integration testing
+- End-to-end testing
+- Database testing
+- API testing
+- Security testing
+- Performance testing
+- Regression testing
+- Compatibility testing
+
+### Error Handling
+Identify and correct:
+- Runtime errors
+- Console errors
+- Broken links
+- Broken navigation
+- Incorrect calculations
+- Invalid data handling
+- API failures
+- Database failures
+- UI rendering issues
+- Duplicate records
+- Incomplete workflows
+- Unresponsive controls
+
+Fix identified defects and rerun the relevant tests.
+
+---
+
+# 13. BUILD AND DEPLOYMENT
+
+After implementing all required upgrades:
+
+1. Verify the entire application structure.
+2. Verify dependencies.
+3. Resolve incompatible packages.
+4. Resolve compilation errors.
+5. Resolve TypeScript or equivalent errors, where applicable.
+6. Resolve linting errors.
+7. Resolve runtime errors.
+8. Verify database migrations.
+9. Verify API configuration.
+10. Verify all routes.
+11. Verify all suite navigation.
+12. Verify all tabs and sub-tabs.
+13. Verify all implemented workflows.
+14. Verify all integration points.
+15. Verify the Software Update Center.
+16. Execute the production build.
+17. Test the built application.
+18. Confirm the deployment configuration.
+19. Generate the final production-ready build.
+20. Provide a clear implementation report.
+
+Do not report successful completion if the application has not actually been built and tested in the available environment.
+
+---
+
+# 14. FINAL IMPLEMENTATION REPORT
+
+Upon completion, provide a detailed report containing:
+
+- Overall application architecture
+- Suites upgraded
+- Modules implemented
+- Tabs implemented
+- Sub-tabs implemented
+- Features added
+- Features upgraded
+- Technologies used
+- Database changes
+- API integrations completed
+- Portal integrations completed
+- AI functionalities implemented
+- Automation functionalities implemented
+- Security improvements
+- Update Center implementation
+- Tests performed
+- Errors identified
+- Errors corrected
+- Remaining limitations
+- Build status
+- Deployment status
+
+Clearly identify any feature that requires external API credentials, portal authorization, backend infrastructure, subscription, or configuration.
+
+---
+
+# FINAL EXECUTION DIRECTIVE
+
+**EXECUTE THE COMPLETE APPLICATION UPGRADE NOW.**
+
+Do not merely provide suggestions, code snippets, wireframes, screenshots, mockups, or a proposed development plan.
+
+Analyze the existing application and implement all suites, all modules, all tabs, all sub-tabs, all forms, all workflows, all validations, all reports, all integrations, all automation, all security enhancements, and the centralized Software Update Center.
+
+Use the latest suitable stable Information Technology standards and technologies available in the development environment.
+
+Ensure every implemented feature is connected to its appropriate frontend, backend, database, API, and business logic.
+
+Preserve existing data and working functionality.
+
+Do not leave any incomplete or non-functional tab.
+
+Do not use dummy data as the final implementation.
+
+Do not claim an integration, update, filing, or test has succeeded unless it has actually succeeded.
+
+If any functionality cannot be implemented because of missing credentials, infrastructure, portal authorization, or unavailable APIs, implement the best supported alternative and clearly identify the limitation.
+
+**The final objective is to build one unified, fully integrated, enterprise-grade Tax Compliance, Accounting, Banking, and Financial Management Software with all suites upgraded, all tabs elaborated, all functionalities implemented, and a reliable, secure, tested, production-ready architecture.**

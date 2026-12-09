@@ -1,0 +1,488 @@
+[
+  {
+    "id": "pkg-it-dual-act-430",
+    "version": "4.3.0",
+    "title": "Income Tax & ITR: Dual-Act Engine (1961 Act & 2025 Act Strict Isolation) v4.3",
+    "category": "New Section Codes",
+    "affectedSuites": [
+      "Income Tax & ITR Suite",
+      "TDS/TCS Suite",
+      "Centralized Master Data"
+    ],
+    "affectedModules": [
+      "ITR-1..7 & ITR-U Workbenches",
+      "Dual-Act Gatekeeper",
+      "Sec 140B & Clause 263/536 Schemas"
+    ],
+    "description": "Separates Income-tax Act, 1961 (FY 2025-26 / AY 2026-27 & prior) from Income-tax Act, 2025 (Tax Year 2026-27+), enforces strict per-Act ITR schema builders, audited manual Act override logging, and return version snapshots.",
+    "sourceWebsite": "https://www.incometax.gov.in/",
+    "sourceDocument": "CBDT Dual-Act Release Pack v4.3 & TY 2026-27 Framework Spec",
+    "effectiveDate": "2026-04-01",
+    "fy": "2026-27",
+    "ay": "2027-28",
+    "ty": "2026-27",
+    "releaseDate": "2026-11-18",
+    "requiresApproval": true,
+    "approvalReason": "Activates Dual-Act 1961/2025 statutory computation separation & section master rules (§45.6 policy)",
+    "status": "Awaiting Approval",
+    "migrationsSummary": [
+      "Enables separate Itr1961SuiteModule & Itr2025SuiteModule Act-locked workbenches",
+      "Registers versioned TY 2026-27 Sec 263 / 394-series / 536 statutory alignment rules"
+    ],
+    "ruleChanges": [
+      {
+        "id": "rule-dual-act-2025-430",
+        "act": "Income-tax Act, 2025",
+        "rule": "IT Rules 2026 / Sec 263 & Sec 536",
+        "section": "Sec 263 / Sec 394-series / Sec 536",
+        "form": "ITR-1..7 & Updated Return",
+        "notification": "TaxMaster Pro Release v4.3.0 · Dual-Act Spec",
+        "circular": "Strict 1961 Act vs 2025 Act Filing Isolation",
+        "statutoryRate": "115BAC-2025 / Domestic Co / Firm Slabs",
+        "dueDate": "31-Jul / 31-Oct / 30-Nov",
+        "validationRule": "Prohibits cross-Act JSON/schedule mixing; logs audited overrides",
+        "effectiveDate": "2026-04-01",
+        "fy": "2026-27",
+        "ay": "2027-28",
+        "ty": "2026-27",
+        "sourceWebsite": "https://www.incometax.gov.in/",
+        "sourceDocument": "Income-tax Act 2025 Dual-Engine Advisory",
+        "updateVersion": "4.3.0",
+        "verificationStatus": "Pending Admin Approval",
+        "suite": "Income Tax & ITR Suite"
+      }
+    ],
+    "sha256": "73857d6492d31e47dbbde42b47673390201684a1e239ecfd4f32ac8df4ab302b",
+    "hmacSignature": "8325400bdd81b7431e13411c64964f5520fc1649627050116d9d86e6e1ca99db",
+    "sizeBytes": 1557
+  },
+  {
+    "id": "pkg-xml-universal-430",
+    "version": "4.3.0",
+    "title": "Accounting & Utilities: Safe Financial Statements XML & Universal 9-Step Importer v4.3",
+    "category": "New Accounting Features",
+    "affectedSuites": [
+      "Accounting & Bank Reconciliation Suite",
+      "Common Utilities & Maintenance Suite",
+      "Centralized Master Data"
+    ],
+    "affectedModules": [
+      "Financial Statements XML Engine",
+      "Universal File Importer",
+      "Double-Entry Ledger Rollback"
+    ],
+    "description": "Adds XXE-hardened Financial Statements XML & TallyPrime XML import/export (Schedule III TB/P&L/BS/Cash Flow) plus 9-step multi-format ingestion (.csv, .xlsx, .json, .xml, .fvu, .docx, .zip, .pdf) with reversible batch rollback.",
+    "sourceWebsite": "https://www.icai.org/",
+    "sourceDocument": "ICAI Schedule III XML & Universal Data Ingestion Release Notes v4.3",
+    "effectiveDate": "2026-06-01",
+    "fy": "2026-27",
+    "ay": "2027-28",
+    "ty": "2026-27",
+    "releaseDate": "2026-11-18",
+    "requiresApproval": false,
+    "status": "Available",
+    "migrationsSummary": [
+      "Enables XXE & Zip-Slip hardened Financial Statements XML round-trip engine",
+      "Registers Universal Import Batch audit trail & 1-click reversible rollback controls"
+    ],
+    "ruleChanges": [
+      {
+        "id": "rule-acct-xml-430",
+        "act": "ICAI Accounting Standards & XML Security",
+        "rule": "Schedule III XML Schema 1.0",
+        "section": "TB / P&L / BS / Cash Flow / Fixed Assets",
+        "form": "Financial Statements XML",
+        "notification": "TaxMaster Pro Release v4.3.0",
+        "circular": "Safe XML Round-Trip & Reversible Universal Import",
+        "statutoryRate": "Balanced Double-Entry Validation",
+        "dueDate": "Continuous / Audit Finalization",
+        "validationRule": "Blocks DOCTYPE/XXE entities and enforces Dr = Cr & BS symmetry",
+        "effectiveDate": "2026-06-01",
+        "fy": "2026-27",
+        "ay": "2027-28",
+        "ty": "2026-27",
+        "sourceWebsite": "https://www.icai.org/",
+        "sourceDocument": "ICAI Digital Financial Reporting Pack v4.3",
+        "updateVersion": "4.3.0",
+        "verificationStatus": "Verified",
+        "suite": "Accounting & Bank Reconciliation Suite"
+      }
+    ],
+    "sha256": "1cf82cfaf3c9bd2ba7fbb240100a27fe2c64bdee9921b46e5c6602816f3dc0fb",
+    "hmacSignature": "8bf5864da52642165acba7f9b8f1c28af100ea6f93a74a17464d806760fbf551",
+    "sizeBytes": 1607
+  },
+  {
+    "id": "pkg-rtc-screenshare-430",
+    "version": "4.3.0",
+    "title": "Security & Remote Desk: Inbuilt WebRTC Screen Sharing, Voice/Video & Lock-Screen Isolation v4.3",
+    "category": "Security Updates",
+    "affectedSuites": [
+      "Common Utilities & Maintenance Suite"
+    ],
+    "affectedModules": [
+      "Inbuilt Screen Sharing Room",
+      "Client Service Desk",
+      "Lock-Screen Gatekeeper"
+    ],
+    "description": "Deploys native inbuilt WebRTC screen sharing, audio/video conferencing, and live room chat inside Client Service Desk & Admin Support Panel, while stripping remote support widgets cleanly off the Security Lock Screen.",
+    "sourceWebsite": "https://www.mca.gov.in/",
+    "sourceDocument": "TaxMaster Pro Security Bulletin SEC-2026-04 (Inbuilt WebRTC Desk)",
+    "effectiveDate": "2026-11-18",
+    "fy": "2026-27",
+    "ay": "2027-28",
+    "ty": "2026-27",
+    "releaseDate": "2026-11-18",
+    "requiresApproval": false,
+    "status": "Available",
+    "migrationsSummary": [
+      "Enables inbuilt WebRTC peer signaling endpoints (/api/rtc/rooms) with strict room-code isolation",
+      "Ensures Zero support cards rendered on Operator Login / Lock Screen"
+    ],
+    "ruleChanges": [],
+    "sha256": "e059353cb17d0ef6aa1959c4eb8b635c296cbe81fe07b91086598e30a5a79554",
+    "hmacSignature": "0213549d06e4764acb708d0fef58b73d59a9835e0983c7055c8e92dbb11c2fca",
+    "sizeBytes": 770
+  },
+  {
+    "id": "pkg-gst-ims-430",
+    "version": "4.3.0",
+    "title": "GST Suite: IMS Invoice Management & GSTR-2B FY 2026-27 Validation Schema Pack v4.3",
+    "category": "Portal API Updates",
+    "affectedSuites": [
+      "GST Suite",
+      "Centralized Master Data"
+    ],
+    "affectedModules": [
+      "GST Return Forms",
+      "GSTR-2B Reconciliation",
+      "IMS Advisory Validator"
+    ],
+    "description": "Updates GSTR-1 / 1A / 2B / 3B schema checks for FY 2026-27 IMS invoice actions (Accept / Reject / Pending) and tightens 180-day Rule 37 & Sec 16(2)(aa) ITC credit assertions.",
+    "sourceWebsite": "https://www.gst.gov.in/",
+    "sourceDocument": "GSTN IMS Technical Spec v4.3 (2026-27)",
+    "effectiveDate": "2026-06-01",
+    "fy": "2026-27",
+    "ay": "2027-28",
+    "ty": "2026-27",
+    "releaseDate": "2026-11-18",
+    "requiresApproval": false,
+    "status": "Available",
+    "migrationsSummary": [
+      "Appends FY 2026-27 GSTN IMS & Sec 16(2)(aa) reconciliation validations",
+      "Preserves all historical FY GSTR filings & 2B mismatch logs cleanly"
+    ],
+    "ruleChanges": [
+      {
+        "id": "rule-gst-ims-430",
+        "act": "CGST Act, 2017",
+        "rule": "CGST Rule 36(4) & 37 / IMS 2026",
+        "section": "Sec 16(2)(aa) & Sec 38",
+        "form": "GSTR-2B / GSTR-3B / IMS",
+        "notification": "GSTN Technical Release 2026-27/4.3",
+        "circular": "IMS Action-Based ITC Verification",
+        "statutoryRate": "5% / 12% / 18% / 28%",
+        "dueDate": "11th (GSTR-1) · 20th (GSTR-3B)",
+        "validationRule": "Mandatory supplier GSTIN & IMS invoice status verification",
+        "effectiveDate": "2026-06-01",
+        "fy": "2026-27",
+        "ay": "2027-28",
+        "ty": "2026-27",
+        "sourceWebsite": "https://www.gst.gov.in/",
+        "sourceDocument": "GSTN Developer Portal Release 4.3",
+        "updateVersion": "4.3.0",
+        "verificationStatus": "Verified",
+        "suite": "GST Suite"
+      }
+    ],
+    "sha256": "e4aad7bec36ebf8e345476508a4f2ddda73ab4ed2f7ad97c945d74842c7f0275",
+    "hmacSignature": "0d04dbea7550c7846a355c07b57fb96266e5ebf8c51f011033d4cac363845d58",
+    "sizeBytes": 1351
+  },
+  {
+    "id": "pkg-gst-schema-421",
+    "version": "4.2.1",
+    "title": "GST Suite: GSTR-2B IMS Schema v3.4 & Portal API Validation Pack",
+    "category": "Portal API Updates",
+    "affectedSuites": [
+      "GST Suite",
+      "Centralized Master Data"
+    ],
+    "affectedModules": [
+      "GST Return Forms",
+      "GST Validation Engine",
+      "GST JSON Import / Export"
+    ],
+    "description": "Updates GSTR-1A & GSTR-2B JSON import schema validations, adds HSN 8-digit validation advisory, and aligns Sec 16(2)(aa) ITC matching tolerances.",
+    "sourceWebsite": "https://www.gst.gov.in/",
+    "sourceDocument": "GSTN Technical Advisory v3.4 / IMS Integration Spec",
+    "effectiveDate": "2026-05-01",
+    "fy": "2026-27",
+    "ay": "2027-28",
+    "ty": "2026-27",
+    "releaseDate": "2026-05-02",
+    "requiresApproval": false,
+    "status": "Available",
+    "migrationsSummary": [
+      "Updates GST Validation Engine schema rules (non-destructive)",
+      "Registers verified GSTN Rule CGST-16(2)(aa) v4.2.1 in Statutory Rule Registry"
+    ],
+    "ruleChanges": [
+      {
+        "id": "rule-gst-ims-421",
+        "act": "CGST Act, 2017",
+        "rule": "CGST Rule 36(4) / IMS Advisory",
+        "section": "Sec 16(2)(aa) & Sec 38",
+        "form": "GSTR-2B / GSTR-3B",
+        "notification": "GSTN Advisory 2026/IMS-3.4",
+        "circular": "Invoice Management System JSON Schema v3.4",
+        "statutoryRate": "Input Tax Credit Matching",
+        "dueDate": "20th of succeeding month",
+        "validationRule": "Mandatory Accept/Reject/Pending IMS reconciliation tag",
+        "effectiveDate": "2026-05-01",
+        "fy": "2026-27",
+        "ay": "2027-28",
+        "ty": "2026-27",
+        "sourceWebsite": "https://www.gst.gov.in/",
+        "sourceDocument": "GSTN Developer Spec v3.4",
+        "updateVersion": "4.2.1",
+        "verificationStatus": "Verified",
+        "suite": "GST Suite"
+      }
+    ],
+    "sha256": "cc8221c1d90157c15ca424e74143b80670c8110b56d06557d2405ccfc16b603c",
+    "hmacSignature": "0d782302ce6570606350ccea2051d4fcb146ffcceaaf927bafdd835b6a063f64",
+    "sizeBytes": 1328
+  },
+  {
+    "id": "pkg-it-2025-422",
+    "version": "4.2.2",
+    "title": "Income Tax & ITR: Act 2025 Section Codes & TY 2026-27 Threshold Update",
+    "category": "New Section Codes",
+    "affectedSuites": [
+      "Income Tax & ITR Suite",
+      "TDS/TCS Suite",
+      "Centralized Master Data"
+    ],
+    "affectedModules": [
+      "ITR Forms",
+      "Tax Computation Engine",
+      "Section Code Master",
+      "TDS Validation Rules"
+    ],
+    "description": "Publishes CBDT TY 2026-27 commencement rules mapping Act 2025 Sections 394C/394J/394IA and enhanced marginal relief slabs while retaining 1961 Act FY 2025-26 rules in archive.",
+    "sourceWebsite": "https://www.incometaxindia.gov.in/",
+    "sourceDocument": "CBDT Notification No. 29/2026 (Income-tax Act, 2025)",
+    "effectiveDate": "2026-04-01",
+    "fy": "2026-27",
+    "ay": "2027-28",
+    "ty": "2026-27",
+    "releaseDate": "2026-05-03",
+    "requiresApproval": true,
+    "approvalReason": "Updates statutory section codes & TY 2026-27 tax computation parameters (§45.6 policy)",
+    "status": "Awaiting Approval",
+    "migrationsSummary": [
+      "Appends verified Income-tax Act, 2025 section & tax rate rule entries (historical 1961 rules remain untouched)",
+      "Updates Tax Computation & TDS Section Validation matrix for TY 2026-27"
+    ],
+    "ruleChanges": [
+      {
+        "id": "rule-it-2025-394ia-422",
+        "act": "Income-tax Act, 2025",
+        "rule": "IT Rules 2025 Rule 44",
+        "section": "394IA / 394J / 115BAC-2025",
+        "form": "ITR-1..7 & Form 26QB",
+        "notification": "CBDT Notification 29/2026",
+        "circular": "Income-tax Act 2025 Section & Slab Reconciliation",
+        "statutoryRate": "1% (394IA) · 2%/10% (394J) · TY Slabs",
+        "dueDate": "31-Jul-2027 (Non-Audit) / 31-Oct-2027 (Audit)",
+        "validationRule": "Strict TY 2026-27 Section 394-series enforcement",
+        "effectiveDate": "2026-04-01",
+        "fy": "2026-27",
+        "ay": "2027-28",
+        "ty": "2026-27",
+        "sourceWebsite": "https://www.incometaxindia.gov.in/",
+        "sourceDocument": "CBDT Notification 29/2026 PDF",
+        "updateVersion": "4.2.2",
+        "verificationStatus": "Pending Admin Approval",
+        "suite": "Income Tax & ITR Suite"
+      }
+    ],
+    "sha256": "0b575e13ecb84070d2c38716813ff5a24872886ceb74ea95233027171556f4ef",
+    "hmacSignature": "8873cd70930f7d72aa1c4875a5e2b046e54608d100cb320a34ebdf4122987de8",
+    "sizeBytes": 1515
+  },
+  {
+    "id": "pkg-tds-fvu-421",
+    "version": "4.2.1",
+    "title": "TDS/TCS Suite: FVU 8.4 Specification & Q4 Due Date Extension Advisory",
+    "category": "New Filing Due Dates",
+    "affectedSuites": [
+      "TDS/TCS Suite",
+      "Common Utilities & Maintenance Suite"
+    ],
+    "affectedModules": [
+      "TDS Returns",
+      "FVU / TXT Engine",
+      "Due Date Calendar",
+      "TDS Certificates"
+    ],
+    "description": "Integrates TRACES FVU 8.4 CSI/challan check rules and logs CBDT Circular extending Q4 Form 26Q/24Q statement filing window cleanly without altering statutory base dates.",
+    "sourceWebsite": "https://www.tdscpc.gov.in/",
+    "sourceDocument": "TRACES FVU v8.4 & CBDT Circular 09/2026",
+    "effectiveDate": "2026-05-10",
+    "fy": "2026-27",
+    "ay": "2027-28",
+    "ty": "2026-27",
+    "releaseDate": "2026-05-04",
+    "requiresApproval": false,
+    "status": "Available",
+    "migrationsSummary": [
+      "Updates TDS/TCS FVU 8.4 validation hints & certificate metadata checks",
+      "Appends non-destructive Q4 Due Date extension history log entry to Due Date Calendar"
+    ],
+    "dueDatePatch": {
+      "returnType": "TDS Q4 (24Q / 26Q / 27Q)",
+      "quarterOrPeriod": "Q4",
+      "newExtendedDate": "2027-06-15",
+      "notificationRef": "CBDT Circular 09/2026 (TRACES FVU 8.4)"
+    },
+    "ruleChanges": [
+      {
+        "id": "rule-tds-fvu84-421",
+        "act": "Income-tax Act, 2025",
+        "rule": "Rule 31A / FVU v8.4",
+        "section": "392 / 394C / 394J",
+        "form": "24Q / 26Q / 27Q / 27EQ",
+        "notification": "TRACES Advisory FVU-8.4",
+        "circular": "CBDT Circular 09/2026",
+        "statutoryRate": "Normal & 20% Higher Rate",
+        "dueDate": "Extended to 15-Jun-2027 (Q4)",
+        "validationRule": "Mandatory BSR + 5-digit Challan + PAN Active check",
+        "effectiveDate": "2026-05-10",
+        "fy": "2026-27",
+        "ay": "2027-28",
+        "ty": "2026-27",
+        "sourceWebsite": "https://www.tdscpc.gov.in/",
+        "sourceDocument": "Protean / TRACES FVU 8.4 Release Notes",
+        "updateVersion": "4.2.1",
+        "verificationStatus": "Verified",
+        "suite": "TDS/TCS Suite"
+      }
+    ],
+    "sha256": "ec4eda44db9e44b0104ffb871109caa6e64f63ed22172cf930f2b552efdd570a",
+    "hmacSignature": "e2d648ca1c57b3dcaadefdabad6c76182f053216434ae68465d48ac445b39c9b",
+    "sizeBytes": 1503
+  },
+  {
+    "id": "pkg-acct-icai-421",
+    "version": "4.2.1",
+    "title": "Accounting & Bank Recon: ICAI Schedule III MSME 43B(h) Ageing Rules",
+    "category": "New Accounting Features",
+    "affectedSuites": [
+      "Accounting & Bank Reconciliation Suite",
+      "Common Utilities & Maintenance Suite"
+    ],
+    "affectedModules": [
+      "Bank Reconciliation",
+      "Ledger Ageing Reports",
+      "MSME 43B(h) Working Papers"
+    ],
+    "description": "Adds ICAI & RBI aligned 15/45-day MSME supplier settlement ageing classification and automated bank clearing variance codes.",
+    "sourceWebsite": "https://www.icai.org/",
+    "sourceDocument": "ICAI Implementation Guide on MSME Sec 43B(h) & RBI Clearing Codes",
+    "effectiveDate": "2026-05-01",
+    "fy": "2026-27",
+    "ay": "2027-28",
+    "ty": "2026-27",
+    "releaseDate": "2026-05-04",
+    "requiresApproval": true,
+    "approvalReason": "Modifies accounting classification & bank reconciliation rules (§45.6 policy)",
+    "status": "Awaiting Approval",
+    "migrationsSummary": [
+      "Enables ICAI Schedule III & MSME 43B(h) ageing disclosure rules in Accounting Suite",
+      "Registers RBI & ICAI statutory accounting version entry"
+    ],
+    "ruleChanges": [
+      {
+        "id": "rule-acct-icai-421",
+        "act": "ICAI Accounting Standards & MSMED Act",
+        "rule": "Schedule III & Sec 43B(h)",
+        "section": "MSME Trade Payables / Bank Recon",
+        "form": "Trial Balance & BRS",
+        "notification": "ICAI Notification 2026/AS-BRS",
+        "circular": "RBI NEFT/RTGS Settlement Reason Codes",
+        "statutoryRate": "15 Days (No Agreement) / 45 Days Max",
+        "dueDate": "Year-end Audit / Monthly BRS Close",
+        "validationRule": "Flag MSME invoices unpaid beyond 45 days in BRS & 3CD",
+        "effectiveDate": "2026-05-01",
+        "fy": "2026-27",
+        "ay": "2027-28",
+        "ty": "2026-27",
+        "sourceWebsite": "https://www.icai.org/",
+        "sourceDocument": "ICAI Accounting Standards Board Advisory",
+        "updateVersion": "4.2.1",
+        "verificationStatus": "Pending Admin Approval",
+        "suite": "Accounting & Bank Reconciliation Suite"
+      }
+    ],
+    "sha256": "1841b0e2de0064ce5a32c41e2bd4afbf60a0e9aba1a8d3f10b14f5ed3369eb6d",
+    "hmacSignature": "9a590a9ffc2535bd3b01246eec72aa9e60506f9c650aa01a026ac76bec9ae06f",
+    "sizeBytes": 1503
+  },
+  {
+    "id": "pkg-sec-utils-421",
+    "version": "4.2.1",
+    "title": "Security & Utilities: Vault SHA-256 Audit Hardening & MCA V3 Spec",
+    "category": "Security Updates",
+    "affectedSuites": [
+      "Common Utilities & Maintenance Suite",
+      "Centralized Master Data"
+    ],
+    "affectedModules": [
+      "Backup & Restore",
+      "MCA / ROC Filings",
+      "Master Data Governance"
+    ],
+    "description": "Hardens backup manifest checksum verification, aligns MCA V3 ROC filing checklist metadata, and improves client master lookup performance.",
+    "sourceWebsite": "https://www.mca.gov.in/",
+    "sourceDocument": "MCA V3 Release Advisory & Internal Security Bulletin SEC-2026-02",
+    "effectiveDate": "2026-05-01",
+    "fy": "2026-27",
+    "ay": "2027-28",
+    "ty": "2026-27",
+    "releaseDate": "2026-05-04",
+    "requiresApproval": false,
+    "status": "Available",
+    "migrationsSummary": [
+      "Updates security integrity checks on disk snapshots",
+      "Adds MCA V3 AOC-4 / MSME-1 latest filing rule entry"
+    ],
+    "ruleChanges": [
+      {
+        "id": "rule-mca-v3-421",
+        "act": "Companies Act, 2013",
+        "rule": "MCA V3 Electronic Filing Rules",
+        "section": "Sec 92 / 137 / MSME-1",
+        "form": "AOC-4 / MGT-7A / MSME-1",
+        "notification": "MCA V3 General Circular 04/2026",
+        "circular": "STP Form Verification & DSC Binding",
+        "statutoryRate": "Normal Fee Slab + ₹100/day Delay",
+        "dueDate": "30-Apr / 31-Oct / AGM+30d",
+        "validationRule": "Mandatory CIN & Class-3 Signatory PAN match",
+        "effectiveDate": "2026-05-01",
+        "fy": "2026-27",
+        "ay": "2027-28",
+        "ty": "2026-27",
+        "sourceWebsite": "https://www.mca.gov.in/",
+        "sourceDocument": "MCA V3 Technical Advisory",
+        "updateVersion": "4.2.1",
+        "verificationStatus": "Verified",
+        "suite": "Common Utilities & Maintenance Suite"
+      }
+    ],
+    "sha256": "8c0919d85bfef274e3de869cdf40f17ab86a6003ca8deae9ec4109a51f81e603",
+    "hmacSignature": "1f98a3144f97f09a3cb2ad9c01d25ec5b9009ff3486bedea30a1adca63a052a2",
+    "sizeBytes": 1360
+  }
+]

@@ -1,0 +1,3474 @@
+{
+  "schemaVersion": 5,
+  "firm": {
+    "name": "",
+    "tagline": "Chartered Accountants",
+    "address": "",
+    "email": "",
+    "phone": "",
+    "frn": "",
+    "web": "",
+    "logo": ""
+  },
+  "signer": {
+    "name": "",
+    "designation": "",
+    "regLabel": "Membership / Registration No.",
+    "regNo": "",
+    "place": "",
+    "sigImg": "",
+    "showImg": true,
+    "showDsc": true,
+    "dsc": {
+      "holder": "",
+      "cls": "Class 3",
+      "provider": "",
+      "serial": "",
+      "issuer": "",
+      "from": "",
+      "to": ""
+    }
+  },
+  "clients": [],
+  "clientGroups": [],
+  "clientPortalCredentials": [],
+  "clientChangeApprovals": [],
+  "clientSyncLogs": [],
+  "centralDocuments": [],
+  "documentAuditLogs": [],
+  "deductors": [],
+  "records": [],
+  "documents": [],
+  "reconItems": [],
+  "notices": [],
+  "auditLogs": [
+    {
+      "id": "mwz986mt2eti",
+      "timestamp": "2026-11-27T17:27:39.413Z",
+      "module": "Security",
+      "summary": "Operator Principal Partner (Admin) (@admin) unlocked workspace"
+    },
+    {
+      "id": "sec-mwz986aw",
+      "timestamp": "2026-11-27T17:27:38.983Z",
+      "module": "Security",
+      "summary": "Operator Principal Partner (Admin) (@admin) authenticated via server session"
+    },
+    {
+      "id": "sec-mwz97n5g",
+      "timestamp": "2026-11-27T17:27:14.164Z",
+      "module": "Security",
+      "summary": "Operator Principal Partner (Admin) locked workspace & terminated server session"
+    },
+    {
+      "id": "mwz963x7udle",
+      "timestamp": "2026-11-27T17:26:02.587Z",
+      "module": "Security",
+      "summary": "Operator Principal Partner (Admin) (@admin) unlocked workspace"
+    },
+    {
+      "id": "sec-mwz963jq",
+      "timestamp": "2026-11-27T17:26:02.101Z",
+      "module": "Security",
+      "summary": "Operator Principal Partner (Admin) (@admin) authenticated via server session"
+    },
+    {
+      "id": "mwmfd0scyl0y",
+      "timestamp": "2026-11-18T17:58:22.524Z",
+      "module": "Security",
+      "summary": "Operator Principal Partner (Admin) (@admin) unlocked workspace"
+    },
+    {
+      "id": "sec-mwmfd08i",
+      "timestamp": "2026-11-18T17:58:21.810Z",
+      "module": "Security",
+      "summary": "Operator Principal Partner (Admin) (@admin) authenticated via server session"
+    }
+  ],
+  "gstReturns": [],
+  "gstRegistrations": [],
+  "gstBranches": [],
+  "gstParties": [],
+  "hsnSacMaster": [],
+  "gstChallans": [],
+  "gstNotices": [],
+  "gstImports": [],
+  "gstRecon": [],
+  "itrFilings": [],
+  "taxComputations": [],
+  "itImports": [],
+  "lossCarryForwards": [],
+  "itChallans280": [],
+  "itNotices": [],
+  "tdsCertificates": [],
+  "fvuRecords": [],
+  "dueDateCalendar": [
+    {
+      "id": "gst-gstr1-m-2026-27",
+      "suite": "GST",
+      "fy": "2026-27",
+      "ay": "2027-28",
+      "ty": "2026-27",
+      "quarterOrPeriod": "Monthly",
+      "returnType": "GSTR-1",
+      "clientApplicability": "Regular Monthly Taxpayers",
+      "statutoryDueDate": "2026-05-11",
+      "extendedDueDate": "",
+      "notificationRef": "CGST Rule 59(1) · 11th of succeeding month",
+      "sourceUrl": "https://www.gst.gov.in/",
+      "effectiveDate": "2026-04-01",
+      "extensionHistory": []
+    },
+    {
+      "id": "gst-gstr3b-m-2026-27",
+      "suite": "GST",
+      "fy": "2026-27",
+      "ay": "2027-28",
+      "ty": "2026-27",
+      "quarterOrPeriod": "Monthly",
+      "returnType": "GSTR-3B",
+      "clientApplicability": "Regular Monthly Taxpayers",
+      "statutoryDueDate": "2026-05-20",
+      "extendedDueDate": "",
+      "notificationRef": "CGST Rule 61(5) · 20th of succeeding month",
+      "sourceUrl": "https://www.gst.gov.in/",
+      "effectiveDate": "2026-04-01",
+      "extensionHistory": []
+    },
+    {
+      "id": "gst-cmp08-q1-2026-27",
+      "suite": "GST",
+      "fy": "2026-27",
+      "ay": "2027-28",
+      "ty": "2026-27",
+      "quarterOrPeriod": "Q1 (Apr-Jun)",
+      "returnType": "CMP-08",
+      "clientApplicability": "Composition Scheme Dealers (Sec 10)",
+      "statutoryDueDate": "2026-07-18",
+      "extendedDueDate": "",
+      "notificationRef": "CGST Rule 62(1) · 18th following quarter",
+      "sourceUrl": "https://www.gst.gov.in/",
+      "effectiveDate": "2026-04-01",
+      "extensionHistory": []
+    },
+    {
+      "id": "gst-gstr9-2026-27",
+      "suite": "GST",
+      "fy": "2026-27",
+      "ay": "2027-28",
+      "ty": "2026-27",
+      "quarterOrPeriod": "Annual",
+      "returnType": "GSTR-9 / GSTR-9C",
+      "clientApplicability": "Annual Return (> Rs. 2 Cr / Recon > Rs. 5 Cr)",
+      "statutoryDueDate": "2027-12-31",
+      "extendedDueDate": "",
+      "notificationRef": "Sec 44 CGST Act · 31st Dec of subsequent FY",
+      "sourceUrl": "https://www.gst.gov.in/",
+      "effectiveDate": "2026-04-01",
+      "extensionHistory": []
+    },
+    {
+      "id": "tds-q1-2026-27",
+      "suite": "TDS/TCS",
+      "fy": "2026-27",
+      "ay": "2027-28",
+      "ty": "2026-27",
+      "quarterOrPeriod": "Q1 (Apr-Jun)",
+      "returnType": "Forms 24Q / 26Q / 27Q",
+      "clientApplicability": "All TDS Deductors",
+      "statutoryDueDate": "2026-07-31",
+      "extendedDueDate": "",
+      "notificationRef": "Rule 31A(2) · 31st July",
+      "sourceUrl": "https://www.incometax.gov.in/",
+      "effectiveDate": "2026-04-01",
+      "extensionHistory": []
+    },
+    {
+      "id": "tcs-q1-2026-27",
+      "suite": "TDS/TCS",
+      "fy": "2026-27",
+      "ay": "2027-28",
+      "ty": "2026-27",
+      "quarterOrPeriod": "Q1 (Apr-Jun)",
+      "returnType": "Form 27EQ (TCS)",
+      "clientApplicability": "All TCS Collectors",
+      "statutoryDueDate": "2026-07-15",
+      "extendedDueDate": "",
+      "notificationRef": "Rule 31AA(2) · 15th July",
+      "sourceUrl": "https://www.incometax.gov.in/",
+      "effectiveDate": "2026-04-01",
+      "extensionHistory": []
+    },
+    {
+      "id": "tds-q2-2026-27",
+      "suite": "TDS/TCS",
+      "fy": "2026-27",
+      "ay": "2027-28",
+      "ty": "2026-27",
+      "quarterOrPeriod": "Q2 (Jul-Sep)",
+      "returnType": "Forms 24Q / 26Q / 27Q",
+      "clientApplicability": "All TDS Deductors",
+      "statutoryDueDate": "2026-10-31",
+      "extendedDueDate": "",
+      "notificationRef": "Rule 31A(2) · 31st October",
+      "sourceUrl": "https://www.incometax.gov.in/",
+      "effectiveDate": "2026-04-01",
+      "extensionHistory": []
+    },
+    {
+      "id": "tds-q3-2026-27",
+      "suite": "TDS/TCS",
+      "fy": "2026-27",
+      "ay": "2027-28",
+      "ty": "2026-27",
+      "quarterOrPeriod": "Q3 (Oct-Dec)",
+      "returnType": "Forms 24Q / 26Q / 27Q",
+      "clientApplicability": "All TDS Deductors",
+      "statutoryDueDate": "2027-01-31",
+      "extendedDueDate": "",
+      "notificationRef": "Rule 31A(2) · 31st January",
+      "sourceUrl": "https://www.incometax.gov.in/",
+      "effectiveDate": "2026-04-01",
+      "extensionHistory": []
+    },
+    {
+      "id": "tds-q4-2026-27",
+      "suite": "TDS/TCS",
+      "fy": "2026-27",
+      "ay": "2027-28",
+      "ty": "2026-27",
+      "quarterOrPeriod": "Q4 (Jan-Mar)",
+      "returnType": "Forms 24Q / 26Q / 27Q",
+      "clientApplicability": "All TDS Deductors",
+      "statutoryDueDate": "2027-05-31",
+      "extendedDueDate": "",
+      "notificationRef": "Rule 31A(2) · 31st May",
+      "sourceUrl": "https://www.incometax.gov.in/",
+      "effectiveDate": "2026-04-01",
+      "extensionHistory": []
+    },
+    {
+      "id": "it-nonaudit-2026-27",
+      "suite": "Income Tax",
+      "fy": "2026-27",
+      "ay": "2027-28",
+      "ty": "2026-27",
+      "quarterOrPeriod": "AY 2027-28",
+      "returnType": "ITR-1 / ITR-2 / ITR-3 / ITR-4 (Non-Audit)",
+      "clientApplicability": "Individuals / HUF / Firms not subject to Audit",
+      "statutoryDueDate": "2027-07-31",
+      "extendedDueDate": "",
+      "notificationRef": "IT Act 2025 Original Return Due Date",
+      "sourceUrl": "https://www.incometaxindia.gov.in/",
+      "effectiveDate": "2026-04-01",
+      "extensionHistory": []
+    },
+    {
+      "id": "it-audit-3cd-2026-27",
+      "suite": "Tax Audit",
+      "fy": "2026-27",
+      "ay": "2027-28",
+      "ty": "2026-27",
+      "quarterOrPeriod": "AY 2027-28",
+      "returnType": "Form 3CA/3CB-3CD (Tax Audit Report)",
+      "clientApplicability": "Assessees liable to Tax Audit u/s 44AB",
+      "statutoryDueDate": "2027-09-30",
+      "extendedDueDate": "",
+      "notificationRef": "Sec 44AB / Explanation (ii) · 30th Sep",
+      "sourceUrl": "https://www.incometaxindia.gov.in/",
+      "effectiveDate": "2026-04-01",
+      "extensionHistory": []
+    },
+    {
+      "id": "it-audit-itr-2026-27",
+      "suite": "Income Tax",
+      "fy": "2026-27",
+      "ay": "2027-28",
+      "ty": "2026-27",
+      "quarterOrPeriod": "AY 2027-28",
+      "returnType": "ITR-3 / ITR-5 / ITR-6 (Audit Cases)",
+      "clientApplicability": "Companies & Tax Audit Assessees",
+      "statutoryDueDate": "2027-10-31",
+      "extendedDueDate": "",
+      "notificationRef": "Sec 139(1) Explanation 2(a) · 31st Oct",
+      "sourceUrl": "https://www.incometaxindia.gov.in/",
+      "effectiveDate": "2026-04-01",
+      "extensionHistory": []
+    },
+    {
+      "id": "it-advtax-q4-2026-27",
+      "suite": "Income Tax",
+      "fy": "2026-27",
+      "ay": "2027-28",
+      "ty": "2026-27",
+      "quarterOrPeriod": "4th Instalment (100%)",
+      "returnType": "Advance Tax Final Instalment",
+      "clientApplicability": "All Assessees with Tax Liability >= Rs. 10,000",
+      "statutoryDueDate": "2027-03-15",
+      "extendedDueDate": "",
+      "notificationRef": "Sec 211 · 15th March",
+      "sourceUrl": "https://www.incometax.gov.in/",
+      "effectiveDate": "2026-04-01",
+      "extensionHistory": []
+    },
+    {
+      "id": "gst-gstr1-m-2025-26",
+      "suite": "GST",
+      "fy": "2025-26",
+      "ay": "2026-27",
+      "ty": "N/A",
+      "quarterOrPeriod": "Monthly",
+      "returnType": "GSTR-1",
+      "clientApplicability": "Regular Monthly Taxpayers",
+      "statutoryDueDate": "2025-05-11",
+      "extendedDueDate": "",
+      "notificationRef": "CGST Rule 59(1) · 11th of succeeding month",
+      "sourceUrl": "https://www.gst.gov.in/",
+      "effectiveDate": "2025-04-01",
+      "extensionHistory": []
+    },
+    {
+      "id": "gst-gstr3b-m-2025-26",
+      "suite": "GST",
+      "fy": "2025-26",
+      "ay": "2026-27",
+      "ty": "N/A",
+      "quarterOrPeriod": "Monthly",
+      "returnType": "GSTR-3B",
+      "clientApplicability": "Regular Monthly Taxpayers",
+      "statutoryDueDate": "2025-05-20",
+      "extendedDueDate": "",
+      "notificationRef": "CGST Rule 61(5) · 20th of succeeding month",
+      "sourceUrl": "https://www.gst.gov.in/",
+      "effectiveDate": "2025-04-01",
+      "extensionHistory": []
+    },
+    {
+      "id": "gst-cmp08-q1-2025-26",
+      "suite": "GST",
+      "fy": "2025-26",
+      "ay": "2026-27",
+      "ty": "N/A",
+      "quarterOrPeriod": "Q1 (Apr-Jun)",
+      "returnType": "CMP-08",
+      "clientApplicability": "Composition Scheme Dealers (Sec 10)",
+      "statutoryDueDate": "2025-07-18",
+      "extendedDueDate": "",
+      "notificationRef": "CGST Rule 62(1) · 18th following quarter",
+      "sourceUrl": "https://www.gst.gov.in/",
+      "effectiveDate": "2025-04-01",
+      "extensionHistory": []
+    },
+    {
+      "id": "gst-gstr9-2025-26",
+      "suite": "GST",
+      "fy": "2025-26",
+      "ay": "2026-27",
+      "ty": "N/A",
+      "quarterOrPeriod": "Annual",
+      "returnType": "GSTR-9 / GSTR-9C",
+      "clientApplicability": "Annual Return (> Rs. 2 Cr / Recon > Rs. 5 Cr)",
+      "statutoryDueDate": "2026-12-31",
+      "extendedDueDate": "",
+      "notificationRef": "Sec 44 CGST Act · 31st Dec of subsequent FY",
+      "sourceUrl": "https://www.gst.gov.in/",
+      "effectiveDate": "2025-04-01",
+      "extensionHistory": []
+    },
+    {
+      "id": "tds-q1-2025-26",
+      "suite": "TDS/TCS",
+      "fy": "2025-26",
+      "ay": "2026-27",
+      "ty": "N/A",
+      "quarterOrPeriod": "Q1 (Apr-Jun)",
+      "returnType": "Forms 24Q / 26Q / 27Q",
+      "clientApplicability": "All TDS Deductors",
+      "statutoryDueDate": "2025-07-31",
+      "extendedDueDate": "",
+      "notificationRef": "Rule 31A(2) · 31st July",
+      "sourceUrl": "https://www.incometax.gov.in/",
+      "effectiveDate": "2025-04-01",
+      "extensionHistory": []
+    },
+    {
+      "id": "tcs-q1-2025-26",
+      "suite": "TDS/TCS",
+      "fy": "2025-26",
+      "ay": "2026-27",
+      "ty": "N/A",
+      "quarterOrPeriod": "Q1 (Apr-Jun)",
+      "returnType": "Form 27EQ (TCS)",
+      "clientApplicability": "All TCS Collectors",
+      "statutoryDueDate": "2025-07-15",
+      "extendedDueDate": "",
+      "notificationRef": "Rule 31AA(2) · 15th July",
+      "sourceUrl": "https://www.incometax.gov.in/",
+      "effectiveDate": "2025-04-01",
+      "extensionHistory": []
+    },
+    {
+      "id": "tds-q2-2025-26",
+      "suite": "TDS/TCS",
+      "fy": "2025-26",
+      "ay": "2026-27",
+      "ty": "N/A",
+      "quarterOrPeriod": "Q2 (Jul-Sep)",
+      "returnType": "Forms 24Q / 26Q / 27Q",
+      "clientApplicability": "All TDS Deductors",
+      "statutoryDueDate": "2025-10-31",
+      "extendedDueDate": "",
+      "notificationRef": "Rule 31A(2) · 31st October",
+      "sourceUrl": "https://www.incometax.gov.in/",
+      "effectiveDate": "2025-04-01",
+      "extensionHistory": []
+    },
+    {
+      "id": "tds-q3-2025-26",
+      "suite": "TDS/TCS",
+      "fy": "2025-26",
+      "ay": "2026-27",
+      "ty": "N/A",
+      "quarterOrPeriod": "Q3 (Oct-Dec)",
+      "returnType": "Forms 24Q / 26Q / 27Q",
+      "clientApplicability": "All TDS Deductors",
+      "statutoryDueDate": "2026-01-31",
+      "extendedDueDate": "",
+      "notificationRef": "Rule 31A(2) · 31st January",
+      "sourceUrl": "https://www.incometax.gov.in/",
+      "effectiveDate": "2025-04-01",
+      "extensionHistory": []
+    },
+    {
+      "id": "tds-q4-2025-26",
+      "suite": "TDS/TCS",
+      "fy": "2025-26",
+      "ay": "2026-27",
+      "ty": "N/A",
+      "quarterOrPeriod": "Q4 (Jan-Mar)",
+      "returnType": "Forms 24Q / 26Q / 27Q",
+      "clientApplicability": "All TDS Deductors",
+      "statutoryDueDate": "2026-05-31",
+      "extendedDueDate": "",
+      "notificationRef": "Rule 31A(2) · 31st May",
+      "sourceUrl": "https://www.incometax.gov.in/",
+      "effectiveDate": "2025-04-01",
+      "extensionHistory": []
+    },
+    {
+      "id": "it-nonaudit-2025-26",
+      "suite": "Income Tax",
+      "fy": "2025-26",
+      "ay": "2026-27",
+      "ty": "N/A",
+      "quarterOrPeriod": "AY 2026-27",
+      "returnType": "ITR-1 / ITR-2 / ITR-3 / ITR-4 (Non-Audit)",
+      "clientApplicability": "Individuals / HUF / Firms not subject to Audit",
+      "statutoryDueDate": "2026-07-31",
+      "extendedDueDate": "",
+      "notificationRef": "Sec 139(1) IT Act 1961",
+      "sourceUrl": "https://www.incometaxindia.gov.in/",
+      "effectiveDate": "2025-04-01",
+      "extensionHistory": []
+    },
+    {
+      "id": "it-audit-3cd-2025-26",
+      "suite": "Tax Audit",
+      "fy": "2025-26",
+      "ay": "2026-27",
+      "ty": "N/A",
+      "quarterOrPeriod": "AY 2026-27",
+      "returnType": "Form 3CA/3CB-3CD (Tax Audit Report)",
+      "clientApplicability": "Assessees liable to Tax Audit u/s 44AB",
+      "statutoryDueDate": "2026-09-30",
+      "extendedDueDate": "",
+      "notificationRef": "Sec 44AB / Explanation (ii) · 30th Sep",
+      "sourceUrl": "https://www.incometaxindia.gov.in/",
+      "effectiveDate": "2025-04-01",
+      "extensionHistory": []
+    },
+    {
+      "id": "it-audit-itr-2025-26",
+      "suite": "Income Tax",
+      "fy": "2025-26",
+      "ay": "2026-27",
+      "ty": "N/A",
+      "quarterOrPeriod": "AY 2026-27",
+      "returnType": "ITR-3 / ITR-5 / ITR-6 (Audit Cases)",
+      "clientApplicability": "Companies & Tax Audit Assessees",
+      "statutoryDueDate": "2026-10-31",
+      "extendedDueDate": "",
+      "notificationRef": "Sec 139(1) Explanation 2(a) · 31st Oct",
+      "sourceUrl": "https://www.incometaxindia.gov.in/",
+      "effectiveDate": "2025-04-01",
+      "extensionHistory": []
+    },
+    {
+      "id": "it-advtax-q4-2025-26",
+      "suite": "Income Tax",
+      "fy": "2025-26",
+      "ay": "2026-27",
+      "ty": "N/A",
+      "quarterOrPeriod": "4th Instalment (100%)",
+      "returnType": "Advance Tax Final Instalment",
+      "clientApplicability": "All Assessees with Tax Liability >= Rs. 10,000",
+      "statutoryDueDate": "2026-03-15",
+      "extendedDueDate": "",
+      "notificationRef": "Sec 211 · 15th March",
+      "sourceUrl": "https://www.incometax.gov.in/",
+      "effectiveDate": "2025-04-01",
+      "extensionHistory": []
+    }
+  ],
+  "portalLogs": [],
+  "portalCredentials": [],
+  "aaConsents": [],
+  "customBanks": [],
+  "importHistory": [],
+  "auditClauses": [],
+  "msmeEntries": [],
+  "udinRegister": [],
+  "rocFilings": [],
+  "dscTokens": [],
+  "feeInvoices": [],
+  "clientComms": [],
+  "complianceTasks": [],
+  "complianceChecklists": [
+    {
+      "id": "chk-gst-1",
+      "returnCategory": "GST",
+      "returnSubType": "GSTR-1",
+      "title": "Reconcile Outward Supplies (B2B/B2C/Exports) with Sales Register",
+      "description": "Verify HSN summary, debit/credit notes, and e-Invoice IRN alignment before GSTR-1 lock.",
+      "priority": "High",
+      "completed": false,
+      "updatedAt": "2026-11-15T17:09:26.254Z"
+    },
+    {
+      "id": "chk-gst-2",
+      "returnCategory": "GST",
+      "returnSubType": "GSTR-2B / 3B",
+      "title": "Match ITC against Auto-Drafted GSTR-2B (Sec 16(2)(aa))",
+      "description": "Flag missing supplier invoices, blocked Sec 17(5) credits, and Rule 37 180-day overdue creditors.",
+      "priority": "High",
+      "completed": false,
+      "updatedAt": "2026-11-15T17:09:26.254Z"
+    },
+    {
+      "id": "chk-gst-3",
+      "returnCategory": "GST",
+      "returnSubType": "GSTR-3B",
+      "title": "Verify PMT-06 Cash Ledger & Offset Electronic Credit Ledger",
+      "description": "Confirm IGST-first utilization sequence and RCM tax discharge prior to GSTR-3B submission.",
+      "priority": "Medium",
+      "completed": false,
+      "updatedAt": "2026-11-15T17:09:26.254Z"
+    },
+    {
+      "id": "chk-it-1",
+      "returnCategory": "IT",
+      "returnSubType": "AIS / 26AS",
+      "title": "Reconcile AIS, TIS & Form 26AS Credits with Books",
+      "description": "Match SFT interest, dividend, securities, and high-value transactions against client Trial Balance.",
+      "priority": "High",
+      "completed": false,
+      "updatedAt": "2026-11-15T17:09:26.254Z"
+    },
+    {
+      "id": "chk-it-2",
+      "returnCategory": "IT",
+      "returnSubType": "ITR-1..7 / ITR-U",
+      "title": "Compare Old vs New Regime (Sec 115BAC / IT Act 2025) & 234A/B/C",
+      "description": "Confirm optimal regime selection, Chapter VI-A proofs, and Advance Tax / Self-Assessment challan CIN.",
+      "priority": "High",
+      "completed": false,
+      "updatedAt": "2026-11-15T17:09:26.254Z"
+    },
+    {
+      "id": "chk-it-3",
+      "returnCategory": "IT",
+      "returnSubType": "Form 3CD",
+      "title": "Verify Clause 43B(h) MSME Creditors & Audit Applicability",
+      "description": "Confirm micro/small enterprise 15/45-day payment compliance and statutory audit thresholds.",
+      "priority": "Medium",
+      "completed": false,
+      "updatedAt": "2026-11-15T17:09:26.254Z"
+    },
+    {
+      "id": "chk-tds-1",
+      "returnCategory": "TDS",
+      "returnSubType": "24Q / 26Q / 27Q",
+      "title": "Validate Deductee PANs & Active Act Section Codes (1961 / 2025)",
+      "description": "Confirm valid 10-char PAN (20% higher rate check) and no mixing of FY 1961 vs TY 2025 sections.",
+      "priority": "High",
+      "completed": false,
+      "updatedAt": "2026-11-15T17:09:26.254Z"
+    },
+    {
+      "id": "chk-tds-2",
+      "returnCategory": "TDS",
+      "returnSubType": "Challan 281",
+      "title": "Reconcile Challan BSR Code, Deposit Date & Sec 201(1A) Interest",
+      "description": "Confirm OLTAS/CSI challan balance covers all mapped deductee deductions plus late fee u/s 234E.",
+      "priority": "High",
+      "completed": false,
+      "updatedAt": "2026-11-15T17:09:26.254Z"
+    },
+    {
+      "id": "chk-tds-3",
+      "returnCategory": "TDS",
+      "returnSubType": "FVU / 27A",
+      "title": "Run Structural TXT Check & Process Final FVU via Protean Utility",
+      "description": "Export NSDL caret-delimited TXT, run external Java FVU, and archive signed Form 27A receipt.",
+      "priority": "Medium",
+      "completed": false,
+      "updatedAt": "2026-11-15T17:09:26.254Z"
+    }
+  ],
+  "accountGroups": [],
+  "ledgerAccounts": [],
+  "costCentres": [],
+  "accountingVouchers": [],
+  "accountingImports": [],
+  "fixedAssets": [],
+  "proformaRecords": [],
+  "auditWorkpapers": [],
+  "payrollEmployees": [],
+  "payrollRuns": [],
+  "gstEInvoices": [],
+  "gstRegisters": [],
+  "gstLedgers": [],
+  "itrWorkbenches": {},
+  "bankAccounts": [],
+  "bankStatementLines": [],
+  "bankImportBatches": [],
+  "accountingEntries": [],
+  "tdsControlItems": [],
+  "globalForeignIncomes": [],
+  "residentialAssessments": [],
+  "ftcComputations": [],
+  "tpTransactions": [],
+  "companyTaxRecords": [],
+  "corporateDisallowances": [],
+  "boardResolutions": [],
+  "statutoryRegisters": [],
+  "payrollDepartments": [
+    {
+      "id": "dept-tax",
+      "code": "GENERAL",
+      "deptCode": "TAX",
+      "name": "Direct & International Tax",
+      "costCentre": "CC-TAX",
+      "active": true
+    },
+    {
+      "id": "dept-gst",
+      "code": "GENERAL",
+      "deptCode": "GST",
+      "name": "GST & Indirect Tax",
+      "costCentre": "CC-GST",
+      "active": true
+    },
+    {
+      "id": "dept-tds",
+      "code": "GENERAL",
+      "deptCode": "TDS",
+      "name": "TDS / TCS Compliance",
+      "costCentre": "CC-TDS",
+      "active": true
+    },
+    {
+      "id": "dept-audit",
+      "code": "GENERAL",
+      "deptCode": "AUD",
+      "name": "Statutory & Tax Audit",
+      "costCentre": "CC-AUD",
+      "active": true
+    },
+    {
+      "id": "dept-acct",
+      "code": "GENERAL",
+      "deptCode": "ACC",
+      "name": "Accounting & Payroll Advisory",
+      "costCentre": "CC-ACC",
+      "active": true
+    },
+    {
+      "id": "dept-admin",
+      "code": "GENERAL",
+      "deptCode": "ADM",
+      "name": "Practice Administration & HR",
+      "costCentre": "CC-ADM",
+      "active": true
+    }
+  ],
+  "payrollDesignations": [
+    {
+      "id": "des-partner",
+      "code": "GENERAL",
+      "title": "Principal Partner",
+      "grade": "L1",
+      "roleCategory": "Admin",
+      "defaultBasePay": 120000,
+      "active": true
+    },
+    {
+      "id": "des-mgr",
+      "code": "GENERAL",
+      "title": "Audit & Tax Manager",
+      "grade": "L2",
+      "roleCategory": "Manager",
+      "defaultBasePay": 65000,
+      "active": true
+    },
+    {
+      "id": "des-tl",
+      "code": "GENERAL",
+      "title": "Team Leader / Senior Executive",
+      "grade": "L3",
+      "roleCategory": "Team Leader",
+      "defaultBasePay": 42000,
+      "active": true
+    },
+    {
+      "id": "des-exec",
+      "code": "GENERAL",
+      "title": "Accounts & Compliance Executive",
+      "grade": "L4",
+      "roleCategory": "Team Leader",
+      "defaultBasePay": 28000,
+      "active": true
+    },
+    {
+      "id": "des-art",
+      "code": "GENERAL",
+      "title": "CA Article Assistant",
+      "grade": "A1",
+      "roleCategory": "Articles",
+      "defaultBasePay": 12000,
+      "active": true
+    }
+  ],
+  "payrollOnboardingList": [],
+  "payrollResignations": [],
+  "payrollEmployeeDocs": [],
+  "payrollAssets": [],
+  "payrollAnnouncements": [],
+  "authLoginEvents": [
+    {
+      "id": "evt-mx4hodh7",
+      "userId": "usr-admin-1",
+      "username": "admin",
+      "userName": "Principal Partner (Admin)",
+      "role": "Super Admin",
+      "eventType": "Login",
+      "timestamp": "2026-12-01T09:23:02.587Z",
+      "ipAddress": "127.0.0.1",
+      "userAgent": "node",
+      "sessionId": "sess-mx4hodh6-e4f58276c0d3f527"
+    },
+    {
+      "id": "evt-mwz986aw",
+      "userId": "usr-admin-1",
+      "username": "admin",
+      "userName": "Principal Partner (Admin)",
+      "role": "Admin",
+      "eventType": "Login",
+      "timestamp": "2026-11-27T17:27:38.983Z",
+      "ipAddress": "127.0.0.1",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+      "sessionId": "sess-mwz986av-c1e3f25b"
+    },
+    {
+      "id": "evt-mwz97n5g",
+      "userId": "usr-admin-1",
+      "username": "admin",
+      "userName": "Principal Partner (Admin)",
+      "role": "Admin",
+      "eventType": "Logout",
+      "timestamp": "2026-11-27T17:27:14.164Z",
+      "ipAddress": "127.0.0.1",
+      "sessionId": "sess-mwz963jp-70c7616a"
+    },
+    {
+      "id": "evt-mwz963jq",
+      "userId": "usr-admin-1",
+      "username": "admin",
+      "userName": "Principal Partner (Admin)",
+      "role": "Admin",
+      "eventType": "Login",
+      "timestamp": "2026-11-27T17:26:02.101Z",
+      "ipAddress": "127.0.0.1",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+      "sessionId": "sess-mwz963jp-70c7616a"
+    }
+  ],
+  "activeAuthSessions": [
+    {
+      "sessionId": "sess-mx4hodh6-e4f58276c0d3f527",
+      "userId": "usr-admin-1",
+      "username": "admin",
+      "userName": "Principal Partner (Admin)",
+      "role": "Super Admin",
+      "loginAt": "2026-12-01T09:23:02.587Z",
+      "lastActivityAt": "2026-12-01T09:23:02.587Z",
+      "expiresAt": "2026-12-01T21:23:02.586Z",
+      "ipAddress": "127.0.0.1",
+      "userAgent": "node"
+    },
+    {
+      "sessionId": "sess-mwz986av-c1e3f25b",
+      "userId": "usr-admin-1",
+      "username": "admin",
+      "userName": "Principal Partner (Admin)",
+      "role": "Admin",
+      "loginAt": "2026-11-27T17:27:38.983Z",
+      "lastActivityAt": "2026-11-27T17:27:38.983Z",
+      "expiresAt": "2026-11-27T19:27:38.983Z",
+      "ipAddress": "127.0.0.1",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
+    }
+  ],
+  "failedLoginAttempts": [],
+  "userActivityAudit": [
+    {
+      "id": "act-mx4hodh8",
+      "timestamp": "2026-12-01T09:23:02.587Z",
+      "userId": "usr-admin-1",
+      "userName": "Principal Partner (Admin)",
+      "role": "Super Admin",
+      "module": "Authentication",
+      "action": "LOGIN",
+      "targetSummary": "Signed in as @admin"
+    },
+    {
+      "id": "act-mwz986aw",
+      "timestamp": "2026-11-27T17:27:38.983Z",
+      "userId": "usr-admin-1",
+      "userName": "Principal Partner (Admin)",
+      "role": "Admin",
+      "module": "Authentication",
+      "action": "LOGIN",
+      "targetSummary": "Signed in as @admin"
+    },
+    {
+      "id": "act-mwz97n5g",
+      "timestamp": "2026-11-27T17:27:14.164Z",
+      "userId": "usr-admin-1",
+      "userName": "Principal Partner (Admin)",
+      "role": "Admin",
+      "module": "Authentication",
+      "action": "LOGOUT",
+      "targetSummary": "Locked workspace & signed out (@admin)"
+    },
+    {
+      "id": "act-mwz963jq",
+      "timestamp": "2026-11-27T17:26:02.101Z",
+      "userId": "usr-admin-1",
+      "userName": "Principal Partner (Admin)",
+      "role": "Admin",
+      "module": "Authentication",
+      "action": "LOGIN",
+      "targetSummary": "Signed in as @admin"
+    }
+  ],
+  "payrollPolicyConfig": {
+    "shiftStartTime": "09:30",
+    "shiftEndTime": "18:30",
+    "graceMinutes": 15,
+    "halfDayThresholdHours": 4.5,
+    "fullDayHours": 8,
+    "weeklyOffDays": [
+      0
+    ],
+    "overtimeMultiplier": 1.5,
+    "latePenaltyEveryN": 3,
+    "defaultPtState": "Maharashtra",
+    "salaryCalcBasis": "Calendar Days",
+    "autoMarkAttendanceOnLogin": true
+  },
+  "payrollAttendanceRecords": [],
+  "payrollHolidays": [
+    {
+      "id": "hol-2026-1",
+      "date": "2026-05-01",
+      "name": "Maharashtra / Labour Day",
+      "holidayType": "State / Festival",
+      "optional": false
+    },
+    {
+      "id": "hol-2026-2",
+      "date": "2026-08-15",
+      "name": "Independence Day",
+      "holidayType": "National",
+      "optional": false
+    },
+    {
+      "id": "hol-2026-3",
+      "date": "2026-10-02",
+      "name": "Gandhi Jayanti",
+      "holidayType": "National",
+      "optional": false
+    },
+    {
+      "id": "hol-2027-4",
+      "date": "2027-01-26",
+      "name": "Republic Day",
+      "holidayType": "National",
+      "optional": false
+    }
+  ],
+  "payrollBiometricDevices": [],
+  "payrollLeaveTypes": [
+    {
+      "id": "lv-cl",
+      "code": "GENERAL",
+      "name": "Casual Leave",
+      "shortCode": "CL",
+      "annualQuota": 12,
+      "paid": true,
+      "carryForward": false,
+      "encashable": false,
+      "active": true
+    },
+    {
+      "id": "lv-sl",
+      "code": "GENERAL",
+      "name": "Sick Leave",
+      "shortCode": "SL",
+      "annualQuota": 8,
+      "paid": true,
+      "carryForward": false,
+      "encashable": false,
+      "active": true
+    },
+    {
+      "id": "lv-el",
+      "code": "GENERAL",
+      "name": "Earned / Privilege Leave",
+      "shortCode": "EL",
+      "annualQuota": 15,
+      "paid": true,
+      "carryForward": true,
+      "encashable": true,
+      "active": true
+    },
+    {
+      "id": "lv-co",
+      "code": "GENERAL",
+      "name": "Compensatory Off",
+      "shortCode": "CO",
+      "annualQuota": 12,
+      "paid": true,
+      "carryForward": false,
+      "encashable": false,
+      "active": true
+    },
+    {
+      "id": "lv-lwp",
+      "code": "GENERAL",
+      "name": "Leave Without Pay",
+      "shortCode": "LWP",
+      "annualQuota": 365,
+      "paid": false,
+      "carryForward": false,
+      "encashable": false,
+      "active": true
+    }
+  ],
+  "payrollLeaveRequests": [],
+  "payrollLeaveBalances": [],
+  "payrollCompOffs": [],
+  "payrollStatutoryChallans": [],
+  "payrollBankBatches": [],
+  "payrollFnfSettlements": [],
+  "payrollMonthLocks": [],
+  "payrollTasks": [],
+  "payrollAppraisals": [],
+  "statutoryRuleVersions": [
+    {
+      "id": "rule-gst-ims-421",
+      "act": "CGST Act, 2017",
+      "rule": "CGST Rule 36(4) / IMS Advisory",
+      "section": "Sec 16(2)(aa) & Sec 38",
+      "form": "GSTR-2B / GSTR-3B",
+      "notification": "GSTN Advisory 2026/IMS-3.4",
+      "circular": "Invoice Management System JSON Schema v3.4",
+      "statutoryRate": "Input Tax Credit Matching",
+      "dueDate": "20th of succeeding month",
+      "validationRule": "Mandatory Accept/Reject/Pending IMS reconciliation tag",
+      "effectiveDate": "2026-05-01",
+      "fy": "2026-27",
+      "ay": "2027-28",
+      "ty": "2026-27",
+      "sourceWebsite": "https://www.gst.gov.in/",
+      "sourceDocument": "GSTN Developer Spec v3.4",
+      "updateVersion": "4.2.1",
+      "verificationStatus": "Verified",
+      "suite": "GST Suite"
+    }
+  ],
+  "updateHistory": [],
+  "suiteVersions": {
+    "GST Suite": "4.2.0",
+    "Income Tax & ITR Suite": "4.2.0",
+    "TDS/TCS Suite": "4.2.0",
+    "Accounting & Bank Reconciliation Suite": "4.2.0",
+    "Common Utilities & Maintenance Suite": "4.2.0",
+    "Centralized Master Data": "4.2.0"
+  },
+  "appVersion": "4.2.0",
+  "appUsers": [
+    {
+      "id": "usr-admin-1",
+      "name": "Principal Partner (Admin)",
+      "email": "admin@firm.local",
+      "role": "Super Admin",
+      "active": true,
+      "suiteAccess": {
+        "gst": true,
+        "incometax": true,
+        "tds": true,
+        "utilities": true,
+        "accounting": true,
+        "banking": true,
+        "proformas": true,
+        "audit": true,
+        "payroll": true,
+        "mis": true,
+        "global_tax": true,
+        "company_tax": true,
+        "updates": true
+      },
+      "allowedClientCodes": [],
+      "lastLoginAt": "2026-12-01T09:23:02.587Z",
+      "username": "admin",
+      "password": "scrypt$8845bed6db20e1a58a1b22aa52767054$f18898ea981653a6a6250bf09c77f8f24f8973c30d042ee0eb16d29657400db64364c08e8bfacadf6979b92dd028472f3e86c0adb61b5a2925338be5ca919ae6",
+      "lockTimeoutMinutes": 30,
+      "roleCategory": "Super Admin",
+      "canLogin": true,
+      "permissionDuration": "Permanent",
+      "allowedMenus": {
+        "payroll": [
+          "dashboard",
+          "employees",
+          "login_access",
+          "attendance",
+          "leave",
+          "runs",
+          "tds24q",
+          "tasks_perf",
+          "payroll_reports"
+        ]
+      },
+      "actionPermissions": {
+        "view": true,
+        "add": true,
+        "edit": true,
+        "delete": true,
+        "approve": true,
+        "print": true,
+        "download": true,
+        "salaryAccess": true,
+        "statutoryAccess": true
+      },
+      "clientPermissions": {
+        "createClient": true,
+        "editClient": true,
+        "deleteClient": true,
+        "viewClient": true,
+        "viewPortalCredentials": true,
+        "editPortalCredentials": true,
+        "uploadDocuments": true,
+        "deleteDocuments": true,
+        "downloadDocuments": true,
+        "approveClientMasterChanges": true,
+        "viewClientAuditLogs": true
+      },
+      "lastLogoutAt": "2026-11-27T17:27:14.164Z",
+      "accountStatus": "Active",
+      "authVersion": 1,
+      "clientAllocation": {
+        "mode": "all",
+        "clientCodes": [],
+        "clientGroupIds": [],
+        "departments": [],
+        "includeNewClientsInScope": true
+      },
+      "dashboardConfigId": "dcfg-usr-admin-1",
+      "dashboardConfigVersion": 1,
+      "createdAt": "2026-12-01T09:22:40.747Z"
+    }
+  ],
+  "appSettings": {
+    "activeFy": "2026-27",
+    "activeTy": "2026-27",
+    "dueDateAlertThresholdDays": 15,
+    "dscExpiryAlertDays": [
+      30,
+      15,
+      7,
+      3
+    ],
+    "emailReminderSignature": "Regards,\nTax Compliance Team",
+    "emailAlertsEnabled": true,
+    "smtpConfigured": false,
+    "defaultRetentionYears": 8,
+    "autoBackupBeforeRestore": true,
+    "pdfHeaderSubtitle": "TAXMASTER PRO · Statutory Compliance Dossier",
+    "pdfIncludeSignatureBlock": true,
+    "sec234eDailyFee": 200,
+    "interest201RateMonthly": 1.5,
+    "portalTimeoutSec": 6,
+    "updatePolicy": {
+      "autoCheckUpdates": true,
+      "autoDownloadUpdates": false,
+      "autoInstallNonStatutory": false,
+      "autoApplyVerifiedStatutory": false,
+      "requireApprovalTaxRates": true,
+      "requireApprovalSectionCodes": true,
+      "requireApprovalAccountingRules": true,
+      "requireApprovalDbChanges": true,
+      "requireApprovalMajorUpdates": true,
+      "monitoringFrequency": "Daily",
+      "trustedUpdateServerUrl": "https://updates.taxmasterpro.local/v1"
+    }
+  },
+  "backupHistory": [],
+  "errorLogs": [],
+  "noteTemplates": [
+    {
+      "id": "on_time",
+      "label": "✓ Paid & Filed On Time",
+      "target": "remarks",
+      "text": "All TDS deductions deposited on or before the 7th of succeeding month via e-tax payment; statement filed on time under standard guidelines with zero interest or fee."
+    },
+    {
+      "id": "delayed_challan",
+      "label": "⚠️ Delayed Deposit u/s 201(1A)",
+      "target": "remarks",
+      "text": "Challan deposited with delay. Statutory interest of 1.5% per month or part of a month u/s 201(1A) calculated and deposited under Minor Head 200/400."
+    },
+    {
+      "id": "late_fee_234e",
+      "label": "🚨 Late Fee u/s 234E Paid",
+      "target": "remarks",
+      "text": "Late filing fee under Section 234E at ₹200/day for default period included and paid in challan prior to statement upload on TRACES."
+    },
+    {
+      "id": "nil_return",
+      "label": "⚪ Nil TDS Return",
+      "target": "remarks",
+      "text": "Nil return filed. No deductee transaction exceeded statutory thresholds under applicable sections for this quarter."
+    },
+    {
+      "id": "sec_197_cert",
+      "label": "📜 Lower Deduction u/s 197",
+      "target": "remarks",
+      "text": "TDS deducted at lower / nil rate pursuant to valid certificate issued under Section 197 by Jurisdictional Assessing Officer; certificate details verified."
+    },
+    {
+      "id": "form16_gen",
+      "label": "📋 Form 16 / 16A Generated",
+      "target": "notes",
+      "text": "Quarterly return accepted at TRACES with RRR Token. Form 16/16A TDS certificates downloaded, digitally signed, and dispatched to all deductees within 15 days."
+    },
+    {
+      "id": "correction_c3",
+      "label": "🔄 Correction Statement C3/C5",
+      "target": "notes",
+      "text": "Correction statement filed to rectify deductee PANs and map unconsumed challans following TRACES defaults memo. Justification report reviewed."
+    },
+    {
+      "id": "audit_verified",
+      "label": "🛡️ Audit Checklist Completed",
+      "target": "notes",
+      "text": "Internal compliance audit checklist verified: BSR codes cross-checked with bank counterfoils, PANs authenticated on e-Filing portal, zero short deduction demand."
+    },
+    {
+      "id": "within_due_date",
+      "label": "✅ Return Filed Within Due Date",
+      "target": "remarks",
+      "text": "Return filed within the statutory due date. All challans and deductee entries reconciled prior to submission."
+    },
+    {
+      "id": "after_due_date",
+      "label": "⏰ Return Filed After Due Date",
+      "target": "remarks",
+      "text": "Return filed after the statutory due date; applicable Section 234E late filing fees and interest computed and discharged."
+    },
+    {
+      "id": "challan_completed",
+      "label": "💳 Challan Payment Completed",
+      "target": "remarks",
+      "text": "Challan payment completed through authorized bank / TIN-FC with verified BSR code and Challan Serial Number."
+    },
+    {
+      "id": "interest_payable",
+      "label": "📊 Interest Payable",
+      "target": "remarks",
+      "text": "Statutory interest under Section 201(1A) / 2025 Act equivalent calculated at applicable monthly rate and allocated to challan."
+    },
+    {
+      "id": "challan_mismatch",
+      "label": "⚠️ Challan Mismatch",
+      "target": "notes",
+      "text": "Challan amount or BSR/CSI mismatch noticed against OLTAS / TRACES record. Pending verification and correction."
+    },
+    {
+      "id": "deductee_pending",
+      "label": "📋 Deductee Details Pending",
+      "target": "notes",
+      "text": "Awaiting missing deductee PAN / address / invoice details from client accounting team before final validation."
+    },
+    {
+      "id": "successfully_processed",
+      "label": "🏛️ Return Successfully Processed",
+      "target": "notes",
+      "text": "Return processed at CPC-TDS / TRACES without defaults. Conso file & Form 16/16A download enabled."
+    },
+    {
+      "id": "dept_recon_pending",
+      "label": "🔍 Department Data Recon Pending",
+      "target": "notes",
+      "text": "Department Form 26AS / AIS / TIS reconciliation pending verification against client books of account."
+    }
+  ],
+  "ui": {
+    "fy": "2026-27",
+    "ty": "2026-27",
+    "yearMode": "fy",
+    "suite": "welcome",
+    "tab": "home",
+    "gstTab": "dashboard",
+    "itTab": "itr_1961",
+    "tdsSubView": "welcome",
+    "accountingTab": "dashboard",
+    "bankingTab": "dashboard",
+    "proformaTab": "catalog",
+    "auditTab": "dashboard",
+    "payrollTab": "dashboard",
+    "misTab": "dashboard",
+    "globalTaxTab": "residency",
+    "companyTaxTab": "dashboard",
+    "utilTab": "welcome",
+    "updateTab": "overview",
+    "theme": "light",
+    "qtab": "Q3",
+    "client": "",
+    "form": "all",
+    "status": "",
+    "search": "",
+    "dsearch": "",
+    "showPw": false
+  },
+  "dashboardTemplates": [
+    {
+      "id": "tpl-super-admin",
+      "name": "Partner & Super Admin Command",
+      "roleCategory": "Super Admin",
+      "description": "Full 13-suite governance overview, firm KPIs, client master & audit controls.",
+      "isSystemDefault": true,
+      "layoutPreset": "executive",
+      "sectionVisibility": {
+        "hero": true,
+        "kpis": true,
+        "spotlights": true,
+        "quickShortcuts": true,
+        "widgets": true,
+        "suitesGrid": true,
+        "notifications": true
+      },
+      "sectionOrder": [
+        "hero",
+        "kpis",
+        "spotlights",
+        "quickShortcuts",
+        "widgets",
+        "suitesGrid",
+        "notifications"
+      ],
+      "defaultSuiteAccess": {
+        "gst": true,
+        "incometax": true,
+        "tds": true,
+        "utilities": true,
+        "accounting": true,
+        "banking": true,
+        "proformas": true,
+        "audit": true,
+        "payroll": true,
+        "mis": true,
+        "global_tax": true,
+        "company_tax": true,
+        "updates": true
+      },
+      "cards": [
+        {
+          "suiteId": "accounting",
+          "order": 0,
+          "size": "md",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "suiteId": "incometax",
+          "order": 1,
+          "size": "md",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "suiteId": "gst",
+          "order": 2,
+          "size": "md",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "suiteId": "tds",
+          "order": 3,
+          "size": "md",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "suiteId": "audit",
+          "order": 4,
+          "size": "sm",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "suiteId": "proformas",
+          "order": 5,
+          "size": "sm",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "suiteId": "payroll",
+          "order": 6,
+          "size": "sm",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "suiteId": "banking",
+          "order": 7,
+          "size": "sm",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "suiteId": "mis",
+          "order": 8,
+          "size": "sm",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "suiteId": "global_tax",
+          "order": 9,
+          "size": "sm",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "suiteId": "company_tax",
+          "order": 10,
+          "size": "sm",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "suiteId": "utilities",
+          "order": 11,
+          "size": "sm",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "suiteId": "updates",
+          "order": 12,
+          "size": "sm",
+          "permissionState": "Interactive",
+          "visible": true
+        }
+      ],
+      "widgets": [
+        {
+          "widgetId": "kpiActiveEntities",
+          "label": "Active Entities & Clients",
+          "order": 0,
+          "size": "sm",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "widgetId": "kpiOpenDeadlines",
+          "label": "Due Dates & Filings Open",
+          "order": 1,
+          "size": "sm",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "widgetId": "kpiTaxableTurnover",
+          "label": "Taxable Turnover & Gross Income",
+          "order": 2,
+          "size": "sm",
+          "permissionState": "Visible",
+          "visible": true
+        },
+        {
+          "widgetId": "kpiPendingTasks",
+          "label": "Pending Practice Tasks",
+          "order": 3,
+          "size": "sm",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "widgetId": "spotlightClientMaster",
+          "label": "Centralized Client Master Spotlight",
+          "order": 4,
+          "size": "md",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "widgetId": "spotlightDocumentRepo",
+          "label": "Document Repository Spotlight",
+          "order": 5,
+          "size": "md",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "widgetId": "calendarDeadlines",
+          "label": "Statutory Compliance Deadlines",
+          "order": 6,
+          "size": "md",
+          "permissionState": "Visible",
+          "visible": true
+        },
+        {
+          "widgetId": "taskWorkload",
+          "label": "Active Workload & Overdue Tracker",
+          "order": 7,
+          "size": "md",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "widgetId": "recentRecords",
+          "label": "Recently Accessed Records",
+          "order": 8,
+          "size": "sm",
+          "permissionState": "Visible",
+          "visible": true
+        }
+      ],
+      "shortcuts": [
+        {
+          "shortcutId": "ql-itr-master",
+          "suiteId": "incometax",
+          "subTab": "master_workbook",
+          "label": "ITR Master Working",
+          "subtitle": "5 Heads Computation",
+          "order": 0,
+          "visible": true,
+          "permissionState": "Interactive"
+        },
+        {
+          "shortcutId": "ql-itr-forms",
+          "suiteId": "incometax",
+          "subTab": "formwise_itr",
+          "label": "Form-Wise ITR (1–7)",
+          "subtitle": "JSON & Validation",
+          "order": 1,
+          "visible": true,
+          "permissionState": "Interactive"
+        },
+        {
+          "shortcutId": "ql-gst-returns",
+          "suiteId": "gst",
+          "subTab": "returns_hub",
+          "label": "GSTR-1..11 Returns",
+          "subtitle": "3B · 2B Recon · JSON",
+          "order": 2,
+          "visible": true,
+          "permissionState": "Interactive"
+        },
+        {
+          "shortcutId": "ql-tds-filing",
+          "suiteId": "tds",
+          "subTab": "filing",
+          "label": "TDS Quarterly Returns",
+          "subtitle": "24Q · 26Q · 27Q · 27EQ",
+          "order": 3,
+          "visible": true,
+          "permissionState": "Interactive"
+        },
+        {
+          "shortcutId": "ql-acct-statements",
+          "suiteId": "accounting",
+          "subTab": "statements",
+          "label": "Financial Statements",
+          "subtitle": "TB · P&L · Schedule III BS",
+          "order": 4,
+          "visible": true,
+          "permissionState": "Interactive"
+        },
+        {
+          "shortcutId": "ql-util-clients",
+          "suiteId": "utilities",
+          "subTab": "clients",
+          "label": "Client Master & Vault",
+          "subtitle": "1:1 Synced Entities",
+          "order": 5,
+          "visible": true,
+          "permissionState": "Interactive"
+        }
+      ],
+      "summaryPreferences": {
+        "showFinancialFigures": true,
+        "showClientCounts": true,
+        "showAuditAlerts": true,
+        "showComplianceClock": true,
+        "defaultWelcomeGroup": "all"
+      },
+      "notificationScope": "all_firm",
+      "createdAt": "2026-04-01T00:00:00.000Z",
+      "updatedAt": "2026-04-01T00:00:00.000Z",
+      "createdBy": "System Blueprint"
+    },
+    {
+      "id": "tpl-manager",
+      "name": "Audit & Tax Manager Overview",
+      "roleCategory": "Manager",
+      "description": "Practice-wide tax, accounting, audit, and team workload management layout.",
+      "isSystemDefault": true,
+      "layoutPreset": "executive",
+      "sectionVisibility": {
+        "hero": true,
+        "kpis": true,
+        "spotlights": true,
+        "quickShortcuts": true,
+        "widgets": true,
+        "suitesGrid": true,
+        "notifications": true
+      },
+      "sectionOrder": [
+        "hero",
+        "kpis",
+        "spotlights",
+        "quickShortcuts",
+        "widgets",
+        "suitesGrid",
+        "notifications"
+      ],
+      "defaultSuiteAccess": {
+        "accounting": true,
+        "incometax": true,
+        "gst": true,
+        "tds": true,
+        "audit": true,
+        "proformas": true,
+        "mis": true,
+        "company_tax": true,
+        "global_tax": true,
+        "banking": true
+      },
+      "cards": [
+        {
+          "suiteId": "accounting",
+          "order": 0,
+          "size": "md",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "suiteId": "incometax",
+          "order": 1,
+          "size": "md",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "suiteId": "gst",
+          "order": 2,
+          "size": "md",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "suiteId": "tds",
+          "order": 3,
+          "size": "md",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "suiteId": "audit",
+          "order": 4,
+          "size": "sm",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "suiteId": "proformas",
+          "order": 5,
+          "size": "sm",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "suiteId": "payroll",
+          "order": 6,
+          "size": "sm",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "suiteId": "banking",
+          "order": 7,
+          "size": "sm",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "suiteId": "mis",
+          "order": 8,
+          "size": "sm",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "suiteId": "global_tax",
+          "order": 9,
+          "size": "sm",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "suiteId": "company_tax",
+          "order": 10,
+          "size": "sm",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "suiteId": "utilities",
+          "order": 11,
+          "size": "sm",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "suiteId": "updates",
+          "order": 12,
+          "size": "sm",
+          "permissionState": "Hidden",
+          "visible": false
+        }
+      ],
+      "widgets": [
+        {
+          "widgetId": "kpiActiveEntities",
+          "label": "Active Entities & Clients",
+          "order": 0,
+          "size": "sm",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "widgetId": "kpiOpenDeadlines",
+          "label": "Due Dates & Filings Open",
+          "order": 1,
+          "size": "sm",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "widgetId": "kpiTaxableTurnover",
+          "label": "Taxable Turnover & Gross Income",
+          "order": 2,
+          "size": "sm",
+          "permissionState": "Visible",
+          "visible": true
+        },
+        {
+          "widgetId": "kpiPendingTasks",
+          "label": "Pending Practice Tasks",
+          "order": 3,
+          "size": "sm",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "widgetId": "spotlightClientMaster",
+          "label": "Centralized Client Master Spotlight",
+          "order": 4,
+          "size": "md",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "widgetId": "spotlightDocumentRepo",
+          "label": "Document Repository Spotlight",
+          "order": 5,
+          "size": "md",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "widgetId": "calendarDeadlines",
+          "label": "Statutory Compliance Deadlines",
+          "order": 6,
+          "size": "md",
+          "permissionState": "Visible",
+          "visible": true
+        },
+        {
+          "widgetId": "taskWorkload",
+          "label": "Active Workload & Overdue Tracker",
+          "order": 7,
+          "size": "md",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "widgetId": "recentRecords",
+          "label": "Recently Accessed Records",
+          "order": 8,
+          "size": "sm",
+          "permissionState": "Visible",
+          "visible": true
+        }
+      ],
+      "shortcuts": [
+        {
+          "shortcutId": "ql-itr-master",
+          "suiteId": "incometax",
+          "subTab": "master_workbook",
+          "label": "ITR Master Working",
+          "subtitle": "5 Heads Computation",
+          "order": 0,
+          "visible": true,
+          "permissionState": "Interactive"
+        },
+        {
+          "shortcutId": "ql-itr-forms",
+          "suiteId": "incometax",
+          "subTab": "formwise_itr",
+          "label": "Form-Wise ITR (1–7)",
+          "subtitle": "JSON & Validation",
+          "order": 1,
+          "visible": true,
+          "permissionState": "Interactive"
+        },
+        {
+          "shortcutId": "ql-gst-returns",
+          "suiteId": "gst",
+          "subTab": "returns_hub",
+          "label": "GSTR-1..11 Returns",
+          "subtitle": "3B · 2B Recon · JSON",
+          "order": 2,
+          "visible": true,
+          "permissionState": "Interactive"
+        },
+        {
+          "shortcutId": "ql-tds-filing",
+          "suiteId": "tds",
+          "subTab": "filing",
+          "label": "TDS Quarterly Returns",
+          "subtitle": "24Q · 26Q · 27Q · 27EQ",
+          "order": 3,
+          "visible": true,
+          "permissionState": "Interactive"
+        },
+        {
+          "shortcutId": "ql-acct-statements",
+          "suiteId": "accounting",
+          "subTab": "statements",
+          "label": "Financial Statements",
+          "subtitle": "TB · P&L · Schedule III BS",
+          "order": 4,
+          "visible": true,
+          "permissionState": "Interactive"
+        },
+        {
+          "shortcutId": "ql-util-clients",
+          "suiteId": "utilities",
+          "subTab": "clients",
+          "label": "Client Master & Vault",
+          "subtitle": "1:1 Synced Entities",
+          "order": 5,
+          "visible": false,
+          "permissionState": "Hidden"
+        }
+      ],
+      "summaryPreferences": {
+        "showFinancialFigures": true,
+        "showClientCounts": true,
+        "showAuditAlerts": true,
+        "showComplianceClock": true,
+        "defaultWelcomeGroup": "all"
+      },
+      "notificationScope": "allocated_suites_only",
+      "createdAt": "2026-04-01T00:00:00.000Z",
+      "updatedAt": "2026-04-01T00:00:00.000Z",
+      "createdBy": "System Blueprint"
+    },
+    {
+      "id": "tpl-team-leader",
+      "name": "Team Leader Compliance Desk",
+      "roleCategory": "Team Leader",
+      "description": "Focused compliance deadlines, return filing suites, and pending task queue.",
+      "isSystemDefault": true,
+      "layoutPreset": "compliance_focus",
+      "sectionVisibility": {
+        "hero": true,
+        "kpis": true,
+        "spotlights": true,
+        "quickShortcuts": true,
+        "widgets": true,
+        "suitesGrid": true,
+        "notifications": true
+      },
+      "sectionOrder": [
+        "hero",
+        "kpis",
+        "spotlights",
+        "quickShortcuts",
+        "widgets",
+        "suitesGrid",
+        "notifications"
+      ],
+      "defaultSuiteAccess": {
+        "accounting": true,
+        "incometax": true,
+        "gst": true,
+        "tds": true,
+        "proformas": true,
+        "banking": true
+      },
+      "cards": [
+        {
+          "suiteId": "accounting",
+          "order": 0,
+          "size": "md",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "suiteId": "incometax",
+          "order": 1,
+          "size": "md",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "suiteId": "gst",
+          "order": 2,
+          "size": "md",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "suiteId": "tds",
+          "order": 3,
+          "size": "md",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "suiteId": "audit",
+          "order": 4,
+          "size": "sm",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "suiteId": "proformas",
+          "order": 5,
+          "size": "sm",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "suiteId": "payroll",
+          "order": 6,
+          "size": "sm",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "suiteId": "banking",
+          "order": 7,
+          "size": "sm",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "suiteId": "mis",
+          "order": 8,
+          "size": "sm",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "suiteId": "global_tax",
+          "order": 9,
+          "size": "sm",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "suiteId": "company_tax",
+          "order": 10,
+          "size": "sm",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "suiteId": "utilities",
+          "order": 11,
+          "size": "sm",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "suiteId": "updates",
+          "order": 12,
+          "size": "sm",
+          "permissionState": "Hidden",
+          "visible": false
+        }
+      ],
+      "widgets": [
+        {
+          "widgetId": "kpiActiveEntities",
+          "label": "Active Entities & Clients",
+          "order": 0,
+          "size": "sm",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "widgetId": "kpiOpenDeadlines",
+          "label": "Due Dates & Filings Open",
+          "order": 1,
+          "size": "sm",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "widgetId": "kpiTaxableTurnover",
+          "label": "Taxable Turnover & Gross Income",
+          "order": 2,
+          "size": "sm",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "widgetId": "kpiPendingTasks",
+          "label": "Pending Practice Tasks",
+          "order": 3,
+          "size": "sm",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "widgetId": "spotlightClientMaster",
+          "label": "Centralized Client Master Spotlight",
+          "order": 4,
+          "size": "md",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "widgetId": "spotlightDocumentRepo",
+          "label": "Document Repository Spotlight",
+          "order": 5,
+          "size": "md",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "widgetId": "calendarDeadlines",
+          "label": "Statutory Compliance Deadlines",
+          "order": 6,
+          "size": "md",
+          "permissionState": "Visible",
+          "visible": true
+        },
+        {
+          "widgetId": "taskWorkload",
+          "label": "Active Workload & Overdue Tracker",
+          "order": 7,
+          "size": "md",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "widgetId": "recentRecords",
+          "label": "Recently Accessed Records",
+          "order": 8,
+          "size": "sm",
+          "permissionState": "Visible",
+          "visible": true
+        }
+      ],
+      "shortcuts": [
+        {
+          "shortcutId": "ql-itr-master",
+          "suiteId": "incometax",
+          "subTab": "master_workbook",
+          "label": "ITR Master Working",
+          "subtitle": "5 Heads Computation",
+          "order": 0,
+          "visible": true,
+          "permissionState": "Interactive"
+        },
+        {
+          "shortcutId": "ql-itr-forms",
+          "suiteId": "incometax",
+          "subTab": "formwise_itr",
+          "label": "Form-Wise ITR (1–7)",
+          "subtitle": "JSON & Validation",
+          "order": 1,
+          "visible": true,
+          "permissionState": "Interactive"
+        },
+        {
+          "shortcutId": "ql-gst-returns",
+          "suiteId": "gst",
+          "subTab": "returns_hub",
+          "label": "GSTR-1..11 Returns",
+          "subtitle": "3B · 2B Recon · JSON",
+          "order": 2,
+          "visible": true,
+          "permissionState": "Interactive"
+        },
+        {
+          "shortcutId": "ql-tds-filing",
+          "suiteId": "tds",
+          "subTab": "filing",
+          "label": "TDS Quarterly Returns",
+          "subtitle": "24Q · 26Q · 27Q · 27EQ",
+          "order": 3,
+          "visible": true,
+          "permissionState": "Interactive"
+        },
+        {
+          "shortcutId": "ql-acct-statements",
+          "suiteId": "accounting",
+          "subTab": "statements",
+          "label": "Financial Statements",
+          "subtitle": "TB · P&L · Schedule III BS",
+          "order": 4,
+          "visible": true,
+          "permissionState": "Interactive"
+        },
+        {
+          "shortcutId": "ql-util-clients",
+          "suiteId": "utilities",
+          "subTab": "clients",
+          "label": "Client Master & Vault",
+          "subtitle": "1:1 Synced Entities",
+          "order": 5,
+          "visible": false,
+          "permissionState": "Hidden"
+        }
+      ],
+      "summaryPreferences": {
+        "showFinancialFigures": true,
+        "showClientCounts": true,
+        "showAuditAlerts": true,
+        "showComplianceClock": true,
+        "defaultWelcomeGroup": "all"
+      },
+      "notificationScope": "assigned_clients_only",
+      "createdAt": "2026-04-01T00:00:00.000Z",
+      "updatedAt": "2026-04-01T00:00:00.000Z",
+      "createdBy": "System Blueprint"
+    },
+    {
+      "id": "tpl-accountant",
+      "name": "Accountant & Books Desk",
+      "roleCategory": "Team Leader",
+      "description": "Double-entry books, bank BRS, Tally/Zoho bridge & GST/TDS return prep.",
+      "isSystemDefault": true,
+      "layoutPreset": "compact",
+      "sectionVisibility": {
+        "hero": true,
+        "kpis": true,
+        "spotlights": false,
+        "quickShortcuts": true,
+        "widgets": true,
+        "suitesGrid": true,
+        "notifications": true
+      },
+      "sectionOrder": [
+        "hero",
+        "kpis",
+        "spotlights",
+        "quickShortcuts",
+        "widgets",
+        "suitesGrid",
+        "notifications"
+      ],
+      "defaultSuiteAccess": {
+        "accounting": true,
+        "banking": true,
+        "gst": true,
+        "tds": true
+      },
+      "cards": [
+        {
+          "suiteId": "accounting",
+          "order": 0,
+          "size": "md",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "suiteId": "incometax",
+          "order": 1,
+          "size": "md",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "suiteId": "gst",
+          "order": 2,
+          "size": "md",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "suiteId": "tds",
+          "order": 3,
+          "size": "md",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "suiteId": "audit",
+          "order": 4,
+          "size": "sm",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "suiteId": "proformas",
+          "order": 5,
+          "size": "sm",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "suiteId": "payroll",
+          "order": 6,
+          "size": "sm",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "suiteId": "banking",
+          "order": 7,
+          "size": "sm",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "suiteId": "mis",
+          "order": 8,
+          "size": "sm",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "suiteId": "global_tax",
+          "order": 9,
+          "size": "sm",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "suiteId": "company_tax",
+          "order": 10,
+          "size": "sm",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "suiteId": "utilities",
+          "order": 11,
+          "size": "sm",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "suiteId": "updates",
+          "order": 12,
+          "size": "sm",
+          "permissionState": "Hidden",
+          "visible": false
+        }
+      ],
+      "widgets": [
+        {
+          "widgetId": "kpiActiveEntities",
+          "label": "Active Entities & Clients",
+          "order": 0,
+          "size": "sm",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "widgetId": "kpiOpenDeadlines",
+          "label": "Due Dates & Filings Open",
+          "order": 1,
+          "size": "sm",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "widgetId": "kpiTaxableTurnover",
+          "label": "Taxable Turnover & Gross Income",
+          "order": 2,
+          "size": "sm",
+          "permissionState": "Visible",
+          "visible": true
+        },
+        {
+          "widgetId": "kpiPendingTasks",
+          "label": "Pending Practice Tasks",
+          "order": 3,
+          "size": "sm",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "widgetId": "spotlightClientMaster",
+          "label": "Centralized Client Master Spotlight",
+          "order": 4,
+          "size": "md",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "widgetId": "spotlightDocumentRepo",
+          "label": "Document Repository Spotlight",
+          "order": 5,
+          "size": "md",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "widgetId": "calendarDeadlines",
+          "label": "Statutory Compliance Deadlines",
+          "order": 6,
+          "size": "md",
+          "permissionState": "Visible",
+          "visible": true
+        },
+        {
+          "widgetId": "taskWorkload",
+          "label": "Active Workload & Overdue Tracker",
+          "order": 7,
+          "size": "md",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "widgetId": "recentRecords",
+          "label": "Recently Accessed Records",
+          "order": 8,
+          "size": "sm",
+          "permissionState": "Visible",
+          "visible": true
+        }
+      ],
+      "shortcuts": [
+        {
+          "shortcutId": "ql-itr-master",
+          "suiteId": "incometax",
+          "subTab": "master_workbook",
+          "label": "ITR Master Working",
+          "subtitle": "5 Heads Computation",
+          "order": 0,
+          "visible": false,
+          "permissionState": "Hidden"
+        },
+        {
+          "shortcutId": "ql-itr-forms",
+          "suiteId": "incometax",
+          "subTab": "formwise_itr",
+          "label": "Form-Wise ITR (1–7)",
+          "subtitle": "JSON & Validation",
+          "order": 1,
+          "visible": false,
+          "permissionState": "Hidden"
+        },
+        {
+          "shortcutId": "ql-gst-returns",
+          "suiteId": "gst",
+          "subTab": "returns_hub",
+          "label": "GSTR-1..11 Returns",
+          "subtitle": "3B · 2B Recon · JSON",
+          "order": 2,
+          "visible": true,
+          "permissionState": "Interactive"
+        },
+        {
+          "shortcutId": "ql-tds-filing",
+          "suiteId": "tds",
+          "subTab": "filing",
+          "label": "TDS Quarterly Returns",
+          "subtitle": "24Q · 26Q · 27Q · 27EQ",
+          "order": 3,
+          "visible": true,
+          "permissionState": "Interactive"
+        },
+        {
+          "shortcutId": "ql-acct-statements",
+          "suiteId": "accounting",
+          "subTab": "statements",
+          "label": "Financial Statements",
+          "subtitle": "TB · P&L · Schedule III BS",
+          "order": 4,
+          "visible": true,
+          "permissionState": "Interactive"
+        },
+        {
+          "shortcutId": "ql-util-clients",
+          "suiteId": "utilities",
+          "subTab": "clients",
+          "label": "Client Master & Vault",
+          "subtitle": "1:1 Synced Entities",
+          "order": 5,
+          "visible": false,
+          "permissionState": "Hidden"
+        }
+      ],
+      "summaryPreferences": {
+        "showFinancialFigures": true,
+        "showClientCounts": true,
+        "showAuditAlerts": true,
+        "showComplianceClock": true,
+        "defaultWelcomeGroup": "all"
+      },
+      "notificationScope": "assigned_clients_only",
+      "createdAt": "2026-04-01T00:00:00.000Z",
+      "updatedAt": "2026-04-01T00:00:00.000Z",
+      "createdBy": "System Blueprint"
+    },
+    {
+      "id": "tpl-gst-exec",
+      "name": "GST Executive Desk",
+      "roleCategory": "Articles",
+      "description": "GSTR-1..11, 2B ITC reconciliation, E-Invoice and allocated GST clients only.",
+      "isSystemDefault": true,
+      "layoutPreset": "compact",
+      "sectionVisibility": {
+        "hero": true,
+        "kpis": true,
+        "spotlights": false,
+        "quickShortcuts": true,
+        "widgets": true,
+        "suitesGrid": true,
+        "notifications": true
+      },
+      "sectionOrder": [
+        "hero",
+        "kpis",
+        "spotlights",
+        "quickShortcuts",
+        "widgets",
+        "suitesGrid",
+        "notifications"
+      ],
+      "defaultSuiteAccess": {
+        "gst": true
+      },
+      "cards": [
+        {
+          "suiteId": "accounting",
+          "order": 0,
+          "size": "md",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "suiteId": "incometax",
+          "order": 1,
+          "size": "md",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "suiteId": "gst",
+          "order": 2,
+          "size": "md",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "suiteId": "tds",
+          "order": 3,
+          "size": "md",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "suiteId": "audit",
+          "order": 4,
+          "size": "sm",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "suiteId": "proformas",
+          "order": 5,
+          "size": "sm",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "suiteId": "payroll",
+          "order": 6,
+          "size": "sm",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "suiteId": "banking",
+          "order": 7,
+          "size": "sm",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "suiteId": "mis",
+          "order": 8,
+          "size": "sm",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "suiteId": "global_tax",
+          "order": 9,
+          "size": "sm",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "suiteId": "company_tax",
+          "order": 10,
+          "size": "sm",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "suiteId": "utilities",
+          "order": 11,
+          "size": "sm",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "suiteId": "updates",
+          "order": 12,
+          "size": "sm",
+          "permissionState": "Hidden",
+          "visible": false
+        }
+      ],
+      "widgets": [
+        {
+          "widgetId": "kpiActiveEntities",
+          "label": "Active Entities & Clients",
+          "order": 0,
+          "size": "sm",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "widgetId": "kpiOpenDeadlines",
+          "label": "Due Dates & Filings Open",
+          "order": 1,
+          "size": "sm",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "widgetId": "kpiTaxableTurnover",
+          "label": "Taxable Turnover & Gross Income",
+          "order": 2,
+          "size": "sm",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "widgetId": "kpiPendingTasks",
+          "label": "Pending Practice Tasks",
+          "order": 3,
+          "size": "sm",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "widgetId": "spotlightClientMaster",
+          "label": "Centralized Client Master Spotlight",
+          "order": 4,
+          "size": "md",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "widgetId": "spotlightDocumentRepo",
+          "label": "Document Repository Spotlight",
+          "order": 5,
+          "size": "md",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "widgetId": "calendarDeadlines",
+          "label": "Statutory Compliance Deadlines",
+          "order": 6,
+          "size": "md",
+          "permissionState": "Visible",
+          "visible": true
+        },
+        {
+          "widgetId": "taskWorkload",
+          "label": "Active Workload & Overdue Tracker",
+          "order": 7,
+          "size": "md",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "widgetId": "recentRecords",
+          "label": "Recently Accessed Records",
+          "order": 8,
+          "size": "sm",
+          "permissionState": "Visible",
+          "visible": true
+        }
+      ],
+      "shortcuts": [
+        {
+          "shortcutId": "ql-itr-master",
+          "suiteId": "incometax",
+          "subTab": "master_workbook",
+          "label": "ITR Master Working",
+          "subtitle": "5 Heads Computation",
+          "order": 0,
+          "visible": false,
+          "permissionState": "Hidden"
+        },
+        {
+          "shortcutId": "ql-itr-forms",
+          "suiteId": "incometax",
+          "subTab": "formwise_itr",
+          "label": "Form-Wise ITR (1–7)",
+          "subtitle": "JSON & Validation",
+          "order": 1,
+          "visible": false,
+          "permissionState": "Hidden"
+        },
+        {
+          "shortcutId": "ql-gst-returns",
+          "suiteId": "gst",
+          "subTab": "returns_hub",
+          "label": "GSTR-1..11 Returns",
+          "subtitle": "3B · 2B Recon · JSON",
+          "order": 2,
+          "visible": true,
+          "permissionState": "Interactive"
+        },
+        {
+          "shortcutId": "ql-tds-filing",
+          "suiteId": "tds",
+          "subTab": "filing",
+          "label": "TDS Quarterly Returns",
+          "subtitle": "24Q · 26Q · 27Q · 27EQ",
+          "order": 3,
+          "visible": false,
+          "permissionState": "Hidden"
+        },
+        {
+          "shortcutId": "ql-acct-statements",
+          "suiteId": "accounting",
+          "subTab": "statements",
+          "label": "Financial Statements",
+          "subtitle": "TB · P&L · Schedule III BS",
+          "order": 4,
+          "visible": false,
+          "permissionState": "Hidden"
+        },
+        {
+          "shortcutId": "ql-util-clients",
+          "suiteId": "utilities",
+          "subTab": "clients",
+          "label": "Client Master & Vault",
+          "subtitle": "1:1 Synced Entities",
+          "order": 5,
+          "visible": false,
+          "permissionState": "Hidden"
+        }
+      ],
+      "summaryPreferences": {
+        "showFinancialFigures": false,
+        "showClientCounts": true,
+        "showAuditAlerts": true,
+        "showComplianceClock": true,
+        "defaultWelcomeGroup": "all"
+      },
+      "notificationScope": "assigned_clients_only",
+      "createdAt": "2026-04-01T00:00:00.000Z",
+      "updatedAt": "2026-04-01T00:00:00.000Z",
+      "createdBy": "System Blueprint"
+    },
+    {
+      "id": "tpl-tds-exec",
+      "name": "TDS & Payroll Executive Desk",
+      "roleCategory": "Articles",
+      "description": "Quarterly 24Q/26Q/27Q/27EQ, Form 16/16A, FVU and ESS tasks.",
+      "isSystemDefault": true,
+      "layoutPreset": "compact",
+      "sectionVisibility": {
+        "hero": true,
+        "kpis": true,
+        "spotlights": false,
+        "quickShortcuts": true,
+        "widgets": true,
+        "suitesGrid": true,
+        "notifications": true
+      },
+      "sectionOrder": [
+        "hero",
+        "kpis",
+        "spotlights",
+        "quickShortcuts",
+        "widgets",
+        "suitesGrid",
+        "notifications"
+      ],
+      "defaultSuiteAccess": {
+        "tds": true,
+        "payroll": true
+      },
+      "cards": [
+        {
+          "suiteId": "accounting",
+          "order": 0,
+          "size": "md",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "suiteId": "incometax",
+          "order": 1,
+          "size": "md",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "suiteId": "gst",
+          "order": 2,
+          "size": "md",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "suiteId": "tds",
+          "order": 3,
+          "size": "md",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "suiteId": "audit",
+          "order": 4,
+          "size": "sm",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "suiteId": "proformas",
+          "order": 5,
+          "size": "sm",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "suiteId": "payroll",
+          "order": 6,
+          "size": "sm",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "suiteId": "banking",
+          "order": 7,
+          "size": "sm",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "suiteId": "mis",
+          "order": 8,
+          "size": "sm",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "suiteId": "global_tax",
+          "order": 9,
+          "size": "sm",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "suiteId": "company_tax",
+          "order": 10,
+          "size": "sm",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "suiteId": "utilities",
+          "order": 11,
+          "size": "sm",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "suiteId": "updates",
+          "order": 12,
+          "size": "sm",
+          "permissionState": "Hidden",
+          "visible": false
+        }
+      ],
+      "widgets": [
+        {
+          "widgetId": "kpiActiveEntities",
+          "label": "Active Entities & Clients",
+          "order": 0,
+          "size": "sm",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "widgetId": "kpiOpenDeadlines",
+          "label": "Due Dates & Filings Open",
+          "order": 1,
+          "size": "sm",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "widgetId": "kpiTaxableTurnover",
+          "label": "Taxable Turnover & Gross Income",
+          "order": 2,
+          "size": "sm",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "widgetId": "kpiPendingTasks",
+          "label": "Pending Practice Tasks",
+          "order": 3,
+          "size": "sm",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "widgetId": "spotlightClientMaster",
+          "label": "Centralized Client Master Spotlight",
+          "order": 4,
+          "size": "md",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "widgetId": "spotlightDocumentRepo",
+          "label": "Document Repository Spotlight",
+          "order": 5,
+          "size": "md",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "widgetId": "calendarDeadlines",
+          "label": "Statutory Compliance Deadlines",
+          "order": 6,
+          "size": "md",
+          "permissionState": "Visible",
+          "visible": true
+        },
+        {
+          "widgetId": "taskWorkload",
+          "label": "Active Workload & Overdue Tracker",
+          "order": 7,
+          "size": "md",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "widgetId": "recentRecords",
+          "label": "Recently Accessed Records",
+          "order": 8,
+          "size": "sm",
+          "permissionState": "Visible",
+          "visible": true
+        }
+      ],
+      "shortcuts": [
+        {
+          "shortcutId": "ql-itr-master",
+          "suiteId": "incometax",
+          "subTab": "master_workbook",
+          "label": "ITR Master Working",
+          "subtitle": "5 Heads Computation",
+          "order": 0,
+          "visible": false,
+          "permissionState": "Hidden"
+        },
+        {
+          "shortcutId": "ql-itr-forms",
+          "suiteId": "incometax",
+          "subTab": "formwise_itr",
+          "label": "Form-Wise ITR (1–7)",
+          "subtitle": "JSON & Validation",
+          "order": 1,
+          "visible": false,
+          "permissionState": "Hidden"
+        },
+        {
+          "shortcutId": "ql-gst-returns",
+          "suiteId": "gst",
+          "subTab": "returns_hub",
+          "label": "GSTR-1..11 Returns",
+          "subtitle": "3B · 2B Recon · JSON",
+          "order": 2,
+          "visible": false,
+          "permissionState": "Hidden"
+        },
+        {
+          "shortcutId": "ql-tds-filing",
+          "suiteId": "tds",
+          "subTab": "filing",
+          "label": "TDS Quarterly Returns",
+          "subtitle": "24Q · 26Q · 27Q · 27EQ",
+          "order": 3,
+          "visible": true,
+          "permissionState": "Interactive"
+        },
+        {
+          "shortcutId": "ql-acct-statements",
+          "suiteId": "accounting",
+          "subTab": "statements",
+          "label": "Financial Statements",
+          "subtitle": "TB · P&L · Schedule III BS",
+          "order": 4,
+          "visible": false,
+          "permissionState": "Hidden"
+        },
+        {
+          "shortcutId": "ql-util-clients",
+          "suiteId": "utilities",
+          "subTab": "clients",
+          "label": "Client Master & Vault",
+          "subtitle": "1:1 Synced Entities",
+          "order": 5,
+          "visible": false,
+          "permissionState": "Hidden"
+        }
+      ],
+      "summaryPreferences": {
+        "showFinancialFigures": false,
+        "showClientCounts": true,
+        "showAuditAlerts": true,
+        "showComplianceClock": true,
+        "defaultWelcomeGroup": "all"
+      },
+      "notificationScope": "assigned_clients_only",
+      "createdAt": "2026-04-01T00:00:00.000Z",
+      "updatedAt": "2026-04-01T00:00:00.000Z",
+      "createdBy": "System Blueprint"
+    },
+    {
+      "id": "tpl-article-denied",
+      "name": "Article / Staff Zero-Trust Starter",
+      "roleCategory": "Articles",
+      "description": "Blank default-deny layout showing only suites and clients explicitly allocated by Admin.",
+      "isSystemDefault": true,
+      "layoutPreset": "compact",
+      "sectionVisibility": {
+        "hero": true,
+        "kpis": true,
+        "spotlights": false,
+        "quickShortcuts": true,
+        "widgets": true,
+        "suitesGrid": true,
+        "notifications": true
+      },
+      "sectionOrder": [
+        "hero",
+        "kpis",
+        "spotlights",
+        "quickShortcuts",
+        "widgets",
+        "suitesGrid",
+        "notifications"
+      ],
+      "defaultSuiteAccess": {
+        "gst": false,
+        "incometax": false,
+        "tds": false,
+        "utilities": false,
+        "accounting": false,
+        "banking": false,
+        "proformas": false,
+        "audit": false,
+        "payroll": false,
+        "mis": false,
+        "global_tax": false,
+        "company_tax": false,
+        "updates": false
+      },
+      "cards": [
+        {
+          "suiteId": "accounting",
+          "order": 0,
+          "size": "md",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "suiteId": "incometax",
+          "order": 1,
+          "size": "md",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "suiteId": "gst",
+          "order": 2,
+          "size": "md",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "suiteId": "tds",
+          "order": 3,
+          "size": "md",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "suiteId": "audit",
+          "order": 4,
+          "size": "sm",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "suiteId": "proformas",
+          "order": 5,
+          "size": "sm",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "suiteId": "payroll",
+          "order": 6,
+          "size": "sm",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "suiteId": "banking",
+          "order": 7,
+          "size": "sm",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "suiteId": "mis",
+          "order": 8,
+          "size": "sm",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "suiteId": "global_tax",
+          "order": 9,
+          "size": "sm",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "suiteId": "company_tax",
+          "order": 10,
+          "size": "sm",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "suiteId": "utilities",
+          "order": 11,
+          "size": "sm",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "suiteId": "updates",
+          "order": 12,
+          "size": "sm",
+          "permissionState": "Hidden",
+          "visible": false
+        }
+      ],
+      "widgets": [
+        {
+          "widgetId": "kpiActiveEntities",
+          "label": "Active Entities & Clients",
+          "order": 0,
+          "size": "sm",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "widgetId": "kpiOpenDeadlines",
+          "label": "Due Dates & Filings Open",
+          "order": 1,
+          "size": "sm",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "widgetId": "kpiTaxableTurnover",
+          "label": "Taxable Turnover & Gross Income",
+          "order": 2,
+          "size": "sm",
+          "permissionState": "Hidden",
+          "visible": false
+        },
+        {
+          "widgetId": "kpiPendingTasks",
+          "label": "Pending Practice Tasks",
+          "order": 3,
+          "size": "sm",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "widgetId": "spotlightClientMaster",
+          "label": "Centralized Client Master Spotlight",
+          "order": 4,
+          "size": "md",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "widgetId": "spotlightDocumentRepo",
+          "label": "Document Repository Spotlight",
+          "order": 5,
+          "size": "md",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "widgetId": "calendarDeadlines",
+          "label": "Statutory Compliance Deadlines",
+          "order": 6,
+          "size": "md",
+          "permissionState": "Visible",
+          "visible": true
+        },
+        {
+          "widgetId": "taskWorkload",
+          "label": "Active Workload & Overdue Tracker",
+          "order": 7,
+          "size": "md",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "widgetId": "recentRecords",
+          "label": "Recently Accessed Records",
+          "order": 8,
+          "size": "sm",
+          "permissionState": "Visible",
+          "visible": true
+        }
+      ],
+      "shortcuts": [
+        {
+          "shortcutId": "ql-itr-master",
+          "suiteId": "incometax",
+          "subTab": "master_workbook",
+          "label": "ITR Master Working",
+          "subtitle": "5 Heads Computation",
+          "order": 0,
+          "visible": false,
+          "permissionState": "Hidden"
+        },
+        {
+          "shortcutId": "ql-itr-forms",
+          "suiteId": "incometax",
+          "subTab": "formwise_itr",
+          "label": "Form-Wise ITR (1–7)",
+          "subtitle": "JSON & Validation",
+          "order": 1,
+          "visible": false,
+          "permissionState": "Hidden"
+        },
+        {
+          "shortcutId": "ql-gst-returns",
+          "suiteId": "gst",
+          "subTab": "returns_hub",
+          "label": "GSTR-1..11 Returns",
+          "subtitle": "3B · 2B Recon · JSON",
+          "order": 2,
+          "visible": false,
+          "permissionState": "Hidden"
+        },
+        {
+          "shortcutId": "ql-tds-filing",
+          "suiteId": "tds",
+          "subTab": "filing",
+          "label": "TDS Quarterly Returns",
+          "subtitle": "24Q · 26Q · 27Q · 27EQ",
+          "order": 3,
+          "visible": false,
+          "permissionState": "Hidden"
+        },
+        {
+          "shortcutId": "ql-acct-statements",
+          "suiteId": "accounting",
+          "subTab": "statements",
+          "label": "Financial Statements",
+          "subtitle": "TB · P&L · Schedule III BS",
+          "order": 4,
+          "visible": false,
+          "permissionState": "Hidden"
+        },
+        {
+          "shortcutId": "ql-util-clients",
+          "suiteId": "utilities",
+          "subTab": "clients",
+          "label": "Client Master & Vault",
+          "subtitle": "1:1 Synced Entities",
+          "order": 5,
+          "visible": false,
+          "permissionState": "Hidden"
+        }
+      ],
+      "summaryPreferences": {
+        "showFinancialFigures": false,
+        "showClientCounts": true,
+        "showAuditAlerts": true,
+        "showComplianceClock": true,
+        "defaultWelcomeGroup": "all"
+      },
+      "notificationScope": "assigned_clients_only",
+      "createdAt": "2026-04-01T00:00:00.000Z",
+      "updatedAt": "2026-04-01T00:00:00.000Z",
+      "createdBy": "System Blueprint"
+    }
+  ],
+  "dashboardConfigs": {
+    "usr-admin-1": {
+      "configId": "dcfg-usr-admin-1",
+      "userId": "usr-admin-1",
+      "version": 1,
+      "status": "Published",
+      "templateId": "tpl-super-admin",
+      "templateName": "Partner & Super Admin Command",
+      "layoutPreset": "executive",
+      "sectionVisibility": {
+        "hero": true,
+        "kpis": true,
+        "spotlights": true,
+        "quickShortcuts": true,
+        "widgets": true,
+        "suitesGrid": true,
+        "notifications": true
+      },
+      "sectionOrder": [
+        "hero",
+        "kpis",
+        "spotlights",
+        "quickShortcuts",
+        "widgets",
+        "suitesGrid",
+        "notifications"
+      ],
+      "cards": [
+        {
+          "suiteId": "accounting",
+          "order": 0,
+          "size": "md",
+          "visible": true,
+          "permissionState": "Interactive"
+        },
+        {
+          "suiteId": "incometax",
+          "order": 1,
+          "size": "md",
+          "visible": true,
+          "permissionState": "Interactive"
+        },
+        {
+          "suiteId": "gst",
+          "order": 2,
+          "size": "md",
+          "visible": true,
+          "permissionState": "Interactive"
+        },
+        {
+          "suiteId": "tds",
+          "order": 3,
+          "size": "md",
+          "visible": true,
+          "permissionState": "Interactive"
+        },
+        {
+          "suiteId": "audit",
+          "order": 4,
+          "size": "sm",
+          "visible": true,
+          "permissionState": "Interactive"
+        },
+        {
+          "suiteId": "proformas",
+          "order": 5,
+          "size": "sm",
+          "visible": true,
+          "permissionState": "Interactive"
+        },
+        {
+          "suiteId": "payroll",
+          "order": 6,
+          "size": "sm",
+          "visible": true,
+          "permissionState": "Interactive"
+        },
+        {
+          "suiteId": "banking",
+          "order": 7,
+          "size": "sm",
+          "visible": true,
+          "permissionState": "Interactive"
+        },
+        {
+          "suiteId": "mis",
+          "order": 8,
+          "size": "sm",
+          "visible": true,
+          "permissionState": "Interactive"
+        },
+        {
+          "suiteId": "global_tax",
+          "order": 9,
+          "size": "sm",
+          "visible": true,
+          "permissionState": "Interactive"
+        },
+        {
+          "suiteId": "company_tax",
+          "order": 10,
+          "size": "sm",
+          "visible": true,
+          "permissionState": "Interactive"
+        },
+        {
+          "suiteId": "utilities",
+          "order": 11,
+          "size": "sm",
+          "visible": true,
+          "permissionState": "Interactive"
+        },
+        {
+          "suiteId": "updates",
+          "order": 12,
+          "size": "sm",
+          "visible": true,
+          "permissionState": "Interactive"
+        }
+      ],
+      "widgets": [
+        {
+          "widgetId": "kpiActiveEntities",
+          "label": "Active Entities & Clients",
+          "order": 0,
+          "size": "sm",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "widgetId": "kpiOpenDeadlines",
+          "label": "Due Dates & Filings Open",
+          "order": 1,
+          "size": "sm",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "widgetId": "kpiTaxableTurnover",
+          "label": "Taxable Turnover & Gross Income",
+          "order": 2,
+          "size": "sm",
+          "permissionState": "Visible",
+          "visible": true
+        },
+        {
+          "widgetId": "kpiPendingTasks",
+          "label": "Pending Practice Tasks",
+          "order": 3,
+          "size": "sm",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "widgetId": "spotlightClientMaster",
+          "label": "Centralized Client Master Spotlight",
+          "order": 4,
+          "size": "md",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "widgetId": "spotlightDocumentRepo",
+          "label": "Document Repository Spotlight",
+          "order": 5,
+          "size": "md",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "widgetId": "calendarDeadlines",
+          "label": "Statutory Compliance Deadlines",
+          "order": 6,
+          "size": "md",
+          "permissionState": "Visible",
+          "visible": true
+        },
+        {
+          "widgetId": "taskWorkload",
+          "label": "Active Workload & Overdue Tracker",
+          "order": 7,
+          "size": "md",
+          "permissionState": "Interactive",
+          "visible": true
+        },
+        {
+          "widgetId": "recentRecords",
+          "label": "Recently Accessed Records",
+          "order": 8,
+          "size": "sm",
+          "permissionState": "Visible",
+          "visible": true
+        }
+      ],
+      "shortcuts": [
+        {
+          "shortcutId": "ql-itr-master",
+          "suiteId": "incometax",
+          "subTab": "master_workbook",
+          "label": "ITR Master Working",
+          "subtitle": "5 Heads Computation",
+          "order": 0,
+          "visible": true,
+          "permissionState": "Interactive"
+        },
+        {
+          "shortcutId": "ql-itr-forms",
+          "suiteId": "incometax",
+          "subTab": "formwise_itr",
+          "label": "Form-Wise ITR (1–7)",
+          "subtitle": "JSON & Validation",
+          "order": 1,
+          "visible": true,
+          "permissionState": "Interactive"
+        },
+        {
+          "shortcutId": "ql-gst-returns",
+          "suiteId": "gst",
+          "subTab": "returns_hub",
+          "label": "GSTR-1..11 Returns",
+          "subtitle": "3B · 2B Recon · JSON",
+          "order": 2,
+          "visible": true,
+          "permissionState": "Interactive"
+        },
+        {
+          "shortcutId": "ql-tds-filing",
+          "suiteId": "tds",
+          "subTab": "filing",
+          "label": "TDS Quarterly Returns",
+          "subtitle": "24Q · 26Q · 27Q · 27EQ",
+          "order": 3,
+          "visible": true,
+          "permissionState": "Interactive"
+        },
+        {
+          "shortcutId": "ql-acct-statements",
+          "suiteId": "accounting",
+          "subTab": "statements",
+          "label": "Financial Statements",
+          "subtitle": "TB · P&L · Schedule III BS",
+          "order": 4,
+          "visible": true,
+          "permissionState": "Interactive"
+        },
+        {
+          "shortcutId": "ql-util-clients",
+          "suiteId": "utilities",
+          "subTab": "clients",
+          "label": "Client Master & Vault",
+          "subtitle": "1:1 Synced Entities",
+          "order": 5,
+          "visible": true,
+          "permissionState": "Interactive"
+        }
+      ],
+      "summaryPreferences": {
+        "showFinancialFigures": true,
+        "showClientCounts": true,
+        "showAuditAlerts": true,
+        "showComplianceClock": true,
+        "defaultWelcomeGroup": "all"
+      },
+      "notificationScope": "all_firm",
+      "updatedAt": "2026-12-01T09:22:40.748Z",
+      "updatedBy": "Governance Migration",
+      "publishedAt": "2026-12-01T09:22:40.748Z",
+      "publishedBy": "Governance Migration"
+    }
+  },
+  "dashboardConfigVersions": [],
+  "governanceAuditLogs": [],
+  "governanceRoles": [],
+  "governancePolicy": {
+    "requireAdminReauthForCriticalChanges": true,
+    "enforceDefaultDenyForNewUsers": true,
+    "invalidateSessionOnPermissionChange": true,
+    "maxFailedLoginAttempts": 10,
+    "defaultIdleLockMinutes": 20,
+    "updatedAt": "2026-12-01T09:22:40.747Z",
+    "updatedBy": "System"
+  }
+}

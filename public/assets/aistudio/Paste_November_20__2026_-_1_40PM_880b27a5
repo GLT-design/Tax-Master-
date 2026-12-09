@@ -1,0 +1,922 @@
+AI Studio Implementation Prompt
+Form-wise ITR Suite (ITR-1 to ITR-7, AY 2026-27) with Prefill Upload, Form Filling and Word Output
+Version 3 | 20 November 2026 | Architecture approved, build phase | Includes full Master Command (Appendix A)
+1. Paste-ready prompt for AI Studio
+Copy everything inside this section into AI Studio. Sections 2 onward are the detailed specification to attach or paste after it.
+Context. The architecture, database design and roadmap are approved. Do not re-propose them and do not pause for architecture approval. Upgrade the existing platform additively: do not remove, rename or break any existing suite, screen, database table or working feature, and run the existing regression tests before and after every change. Work module by module and tell me at the end of each module what changed.
+What to build. In the Direct Tax Suite, build every return form as its own form-wise workspace laid out exactly like the official utilities: ITR-1, ITR-2, ITR-3, ITR-4, ITR-5, ITR-6 and ITR-7, each showing its sheets in the same order and under the same names as the attached AY 2026-27 utility (Home or Income Details, Part A General, the schedules, Part B, Tax Paid, Verification). A tax professional who knows the utility must find every field where the utility puts it.
+Prefill is the main path. About 99 per cent of returns will be started by uploading prefilled files (JSON, and XML where it applies) and the rest will be keyed manually. Both paths must use the same data model, the same validations and the same screens, and both must work without glitches. When a prefilled file is uploaded, detect the form, validate it against the attached schema, and fill every screen from it automatically, with every field showing where its value came from (portal prefill, AIS or Form 26AS, imported schedule, books, computed, or manual entry).
+Word output. Generate a filled-form Word (.docx) document for each return from the same data model, in the layout of the official form, together with the tax computation, reconciliation and validation list. Provide a firm-letterhead Word template.
+Source of truth. Use the attached JSON schemas for structure, the attached CBDT validation-rule PDFs for rules, and the attached CSV templates for schedule imports. Use the attached utilities as read-only references for sheet and field layout, never execute their macros, and never bundle them into the product. Do not invent fields, XML layouts, rates, forms or portal facilities. Where something is missing (for example a prefill file sample), record a gap with a status and ask me.
+Non-negotiables. No portal passwords, OTPs, DSC PINs or private keys stored anywhere. No live filing, and never claim a return is filed: produce the validated JSON for manual upload. AI may explain and suggest but never silently changes a statutory value. Every computation shows its working and the provision applied. AI output is advisory and needs professional verification. No demo or sample data in production builds.
+Quality bar. Deliver against the acceptance checklist in Section 9. In particular, importing a prefilled file and exporting it again without edits must reproduce the same data, and every validation rule must have a passing and a failing test.
+Full requirement list. Appendix A contains my complete Master Command and every requirement in it stays in force. Where it asks for an audit, a gap analysis, a roadmap or a pause for approval (Phase 1, the closing instruction and the nine-stage sequence), that is already done and approved, so go straight to building. For sequencing, the form-wise ITR layout and the prefill workflow, Sections 1 to 9 of this document govern; where they are silent, follow the Master Command.
+2. Form-wise layout: the same order as the utilities
+Each form opens as its own workspace. The left navigation lists that form's sheets in the utility order, each with a status (not started, partly filled, complete, has errors), and a Summary page. Helper sheets inside the utilities (lookup tables, temporary values, help, old-year sheets) are not shown as screens; their content becomes reference data.
+Form	Versions (utility / JSON schema / validation PDF pages)	Navigation order to reproduce (main sheets)
+ITR-1	V1.2 / V1.1 / 22 pp	Income Details, HP, Schedule EA 10(13A), Schedule 24(b), Part A Gen 139(8A), TDS, TCS, Taxes Paid and Verification, Part B ATI, 80C, 80D, 80E/80EE/80EEA/80EEB, 80G, 80GGA, 80GGC, 80U-80DD, Summary
+ITR-2	V1.5 / V1.2 / 51 pp	Home, Part A General, Part A Gen 139(8A), Schedule S, House Property, CG, Schedule 112A, Schedule 115AD(1)(iii) proviso, VDA, OS, CYLA-BFLA, CFL, Unabsorbed Depreciation, 80-series and VI-A, AMT/AMTC, SPI-SI, EI, PTI, FSI, TPSA, Sch 5A, TR_FA, AL, GST, Tax Calculated, Part B TI-TTI, IT, ESOP, TDS, Part B ATI, Verification (also carries BP-related sheets, Part A BS, Manufacturing, Trading and P&L)
+ITR-3	V1.4 / V1.1 / 73 pp	Same family as ITR-2, using SPI-SI-IF in place of SPI-SI, with an additional old-asset-and-liability sheet (OLDAL)
+ITR-4	V1.2 / V1.1 / 24 pp	Income Details, HP, 44AE, Part A Gen 139(8A), Schedule EA 10(13A), Schedule 24(b), BP, TDS, TCS, IT, Part B ATI, Taxes Paid and Verification, 80C, 80D, 80DD-80U, 80E/80EE/80EEA/80EEB, 80G, 80GGC, AL, TaxCalc, Summary
+ITR-5	V1.6 / V1.1 / 77 pp	Home, Part A General (two pages), Part A Gen 139(8A), Balance Sheet, Manufacturing, Trading, Profit and Loss, Part A OI, Quantitative Details, House Property, BP, DPM-DOA, DEP-DCG, ESR, CG, 112A, 115AD(1)(iii)(p), VDA, OS, CYLA-BFLA, CFL, Unabsorbed Depreciation, ICDS, 10AA, 80-series, 80IAC, 80LA, 80P, VI-A, AMT/AMTC, Tax, SI, IF, DB, EI, PTI, TPSA, FSI, TR_FA, GST, Part B TI-TTI, Part B ATI, IT, 115TD, TDS, FD, Verification, Summary
+ITR-6	V1.2 / V1.0 / 75 pp	Home, Part A General, General 2, Subsidiary Details, Part A Gen 139(8A), Nature of Business, Balance Sheet (and Ind AS), Manufacturing, Trading, Profit and Loss (and Ind AS versions), Part A OI, Quantitative Details, Part A OL, Tax, House Property, VDA, BP, DPM-DOA, DEP-DCG, ESR, CG, 112A, 115AD(1)(b)(iii) proviso, OS, CYLA-BFLA, CFL, Unabsorbed Depreciation, ICDS, 10AA, 80G, 80GGA, RA, 80, 80M, 80GGB, 80GGC, 80IAC, 80LA, VI-A, SI, IF, DB, EI, PTI, MAT, MATC, BBS, TPSA, Schedule 115TD, FSI, TR_FA, SH-1 and SH-2, AL-1, AL-2
+ITR-7	V1.3 / V0.1 (provisional) / 51 pp	Home, PI, Audit, Part A Gen 139(8A), Schedules I, D, IA, DA, J, Balance Sheet, K, R, PP, ET, AI, A, VC, ER, EC, IE-1 to IE-4, HP, CGold, CG, OS, VDA, OA, BP, CYLA, PTI, SI, 115TD, 115BBI, FSI, TR, FA, SH, Part B TI and TTI, Part B ATI, IT, TCS, TDS, Verification
+
+Rule. The navigation, sheet names and field order above are taken from the attached utilities. If a utility and the JSON schema disagree on a field, follow the schema for data and the utility for layout, and record the difference in the gap register.
+ITR-7 warning. Its JSON schema is V0.1 while the utility is V1.3. Build the ITR-7 screens, but label its JSON export provisional until the released schema is supplied.
+3. Prefill ingestion pipeline
+This is the main path and must be built first and tested hardest. Every step below is mandatory.
+1.	Accept the upload. Supported inputs: prefilled JSON and XML for the return, a previously filed return JSON, AIS and Form 26AS exports, schedule CSVs (112A, 115AD, AL-1, AL-2, SH-1, SH-2, IT, TCS, TDS), Excel schedules, and ZIP bundles of these. Save the original file untouched with its SHA-256 checksum, uploader, time and client.
+2.	Identify. Detect which ITR form, assessment year and schema version the file belongs to from its content, not its file name. Reject unsupported versions with a message that names the version found and the versions supported.
+3.	Validate structure. Check the JSON against the matching draft-04 schema and list every violation with its JSON path. Parse XML with a safe parser (no external entities) and map it through a documented XML-to-model mapping. Never guess an XML layout: if no sample exists, report it as a gap.
+4.	Map. Convert schema paths into the platform's internal return model. Each field stores its value, its source, the file it came from, the JSON path and the time of import.
+5.	Preserve. Keep every key in the uploaded file, including keys the platform does not yet display, so that export does not lose data.
+6.	Populate. Fill every screen of the correct form workspace from the model: personal details, income schedules, deductions, tax paid (TDS, TCS, advance and self-assessment tax), bank accounts, asset and liability schedules and verification details.
+7.	Reconcile. Compare prefill against AIS, Form 26AS, books and imported schedules. Show each difference side by side with its amount and likely cause, and let the reviewer choose which value stands, with a mandatory reason.
+8.	Compute and validate. Recompute tax and run all Category A, B and D rules. Category A blocks export; B and D show warnings with the stated consequence.
+9.	Report. Show an import summary: fields filled, fields left empty, conflicts, warnings and errors, each clickable to the exact field.
+Behaviour rules
+•	Portal values are never silently overwritten. A user may change a prefilled value, but the original stays visible, the change needs a reason, and the audit trail records who changed it.
+•	Idempotent. Uploading the same file twice must not duplicate rows or change anything.
+•	Version adapters. If a prefill file uses an older or newer schema version, migrate it through an explicit adapter and list what was converted. Never convert silently.
+•	Large files. Schedules with thousands of rows (for example 112A securities) must import with progress shown and without freezing the screen.
+•	Partial failure. One bad row must not discard the rest. Import the valid rows, quarantine the bad ones and show them for correction.
+•	Round trip. Importing a file and exporting it without edits must give semantically identical JSON. This is the single most important test.
+•	Both paths, one model. A return begun by prefill can be edited manually, and a manually begun return can have a prefill file imported later, merging field by field under the reconcile rules.
+4. Manual entry and form filling
+•	Every field behaves as in the utility: read-only where the utility computes it, dropdowns with the utility's code lists (for example nature of business, country and state codes, bank and IFSC lists, ISIN list), and conditional sections that appear only when the triggering answer is given.
+•	Inline validation as the user types, with the rule source shown. Block only on Category A; show B and D as warnings with the consequence.
+•	Autosave on every change, recovery after a crash or closed tab, undo for the last actions, and a clear indicator of unsaved or failed saves.
+•	Tables (house properties, securities, bank accounts, TDS rows) support add, delete, duplicate, paste from Excel, and import from the schedule CSV template.
+•	Books-to-return mapping: ledger or statement line, then computation line, then schedule, then JSON path, stored as a versioned mapping. Show unmapped return fields and unmapped ledger lines.
+•	Tax computation with working for both regimes, advance tax, interest and the provision cited. The computation must agree with the utility's own computation for the same inputs.
+•	Multiple clients and years: every return is tied to client, form, assessment year and versions, and role-based permissions apply.
+5. Word (.docx) output
+•	Filled-form document per return, generated from the same data model as the screens, in the order and headings of the official form: Part A General, schedules, Part B TI and TTI, tax paid, verification.
+•	Companion pages: tax computation with working, reconciliation of prefill against AIS and 26AS, list of warnings and any open Category B or D items, and a document index of what was uploaded.
+•	Firm-letterhead Word template (.dotx) with logo, firm details, header and footer, and page numbers. Every page shows client name, PAN, form and assessment year.
+•	Build the document from real text and tables, not screenshots, so that the user can edit it in Word. Rows that run across pages repeat their header row.
+•	Mark the document Draft until the return is reviewed, and keep the version used to generate it.
+•	Also offer the same output as PDF and the computation as Excel, but Word is the primary format.
+6. Schemas, validation rules and imports to implement
+Schemas. Seven JSON schemas (draft-04): root ITR, then a form object. For ITR-6 the form object has 66 top-level sections and 295 shared definitions. Generate form models from the schemas rather than hand-coding them, and pin each return to utility version, schema version and validation-rules version.
+Validation rules. Convert every Category A, B and D rule in the seven PDFs into a rule record: id, form, category, schedule, scenario, condition, message, source page. Category A: return cannot be uploaded. Category B: uploadable but the taxpayer is warned of a possible 139(9) defect. Category D: uploadable but some claims may be disallowed unless the forms or particulars accompany the return. Publish a coverage report of rules implemented against rules listed. Rules that need data held only on the portal go on a visible gap list.
+Imports. CSV templates exactly as supplied for 112A and 115AD, AL-1 Tables A to J, AL-2 Tables A to I, SH-1 and SH-2 Tables 1 to 3, IT, TCS, TDS1 to TDS3. Accept only the template column layout and report errors row by row.
+7. Engineering rules to prevent glitches
+•	Define React components at module level, never inside another component's render. Components defined inside a parent re-create on every keystroke and make inputs lose focus after one character. This bug has already occurred in the single-file app.
+•	One data model, one source of truth per return. Screens, computations, validations, JSON export and Word export all read the same model.
+•	Money handled as integers or fixed-precision decimals, with rounding rules taken from the verified statute and the utility, and tested against the utility's own results.
+•	Every long operation (import, export, recompute) runs without freezing the screen, shows progress, can fail safely and can be retried.
+•	Error boundaries around every screen so one failing schedule cannot blank the whole workspace; a diagnostic message replaces any blank screen.
+•	Schema-valid output is checked on every export, not only in tests. An invalid file is never offered for download as final.
+•	No demo or sample data in production builds; fixtures live only in the test suite.
+•	Concurrent editing: if two users open the same return, show who is editing and prevent silent overwrites.
+•	Mobile and desktop layouts both tested; keyboard navigation through every table.
+8. What I need from you (gaps in the attachments)
+The archive contains blank schemas, utilities, validation rules, CSV templates and demo workbooks. It does not contain any prefilled file. Because the whole workflow depends on prefill, AI Studio cannot be told the real prefill structure without samples.
+Item to supply	Why it matters
+Anonymised prefilled JSON for each form you file (ITR-1 to ITR-7), downloaded from the portal	Defines the exact prefill structure, including keys outside the schema. Until supplied, the prefill structure is Assumed, not Verified.
+Any prefilled XML you use, with the form and year	The archive has no XML layout. No XML mapping may be built without a sample.
+A previously filed return JSON for the same clients and years	Used for the round-trip test and year-on-year comparison.
+AIS (JSON or PDF) and Form 26AS exports, anonymised	Needed for the reconcile step.
+Released ITR-7 JSON schema	The attached one is V0.1.
+Earlier-year utilities and schemas, if revised or belated returns are needed	The archive is AY 2026-27 only.
+
+Until samples arrive: build the pipeline against the schema, mark prefill structure as Assumed, and make the importer log every key it does not recognise so that real samples can be mapped quickly.
+9. Acceptance checklist
+#	Test	Pass condition
+1	Round trip	For every form, importing a prefilled JSON and exporting without edits gives semantically identical JSON, including unknown keys.
+2	Prefill fill	Each form workspace fills every screen from the prefill, with source shown on each field and an import summary.
+3	Manual parity	A return keyed manually produces the same JSON as the same data arriving by prefill.
+4	Schema validity	Every exported JSON validates against its attached schema; invalid files cannot be downloaded as final.
+5	Validation rules	Every rule record has a passing and a failing test; the coverage report is published for each form.
+6	Schedule CSV imports	Each template imports correctly, rejects wrong headers, and reports errors by row.
+7	Reconcile	Differences between prefill, AIS, 26AS and books are listed with amounts and require a reason to resolve.
+8	Computation	Tax computed for demo cases agrees with the utility's own computation.
+9	Word output	Filled-form .docx opens in Word, is editable, matches the official layout and carries the letterhead.
+10	Large files	A schedule with several thousand rows imports with progress and no freeze.
+11	Regression	All existing suites and features pass before and after the change.
+12	Security	No credentials, OTPs, DSC PINs or private keys stored; roles and client isolation verified; audit trail complete.
+
+AI-generated interpretations are advisory and require professional verification. The platform produces validated files for manual upload and does not file returns.
+MASTER COMMAND: DEVELOP A COMPLETE AI-POWERED GLOBAL TAXATION, CORPORATE COMPLIANCE & REGULATORY MANAGEMENT PLATFORM
+1. Overall Development Objective
+Upgrade my existing website/URL into a comprehensive, enterprise-grade, AI-powered Taxation, Accounting, Corporate Law and Regulatory Compliance Management Platform.
+Do not create an independent website or disturb the existing URL, existing suites, database, authentication, design system, working modules or existing functionalities.
+Integrate all new developments into the existing platform.
+The platform must cover:
+1. Indian Direct Taxation.
+2. Indian Indirect Taxation.
+3. TDS and TCS Compliance.
+4. International and Foreign Taxation.
+5. Double Taxation Avoidance Agreements (DTAA).
+6. Company Taxation and Corporate Compliance.
+7. Transfer Pricing and International Transactions.
+8. FEMA and Foreign Exchange Compliance.
+9. GST and Customs.
+10. Accounting, Auditing and Financial Reporting.
+11. ROC, MCA and Corporate Secretarial Compliance.
+12. Payroll, Labour Laws and Employee Taxation.
+13. Regulatory Research and Legal Updates.
+14. AI-powered Tax Planning and Advisory.
+15. Document Management and Automated Return Preparation.
+Every suite must operate independently while sharing a common infrastructure.
+2. Government Portal Research and Complete Extraction
+Conduct exhaustive page-by-page, section-by-section and field-by-field research of all relevant official government departments, regulatory authorities and statutory portals.
+This must be a comprehensive extraction exercise, not a superficial summary.
+For every relevant government portal, identify and document:
+•	Complete portal structure and navigation.
+•	Every relevant menu, submenu and dashboard.
+•	All services and facilities available.
+•	All applicable forms and annexures.
+•	All return filing procedures.
+•	All statutory rules and regulations.
+•	Every applicable notification, circular and instruction.
+•	All prescribed formats and templates.
+•	All downloadable utilities.
+•	All offline and online filing facilities.
+•	All XML, JSON, CSV and other data formats.
+•	All schemas, validations and utility specifications.
+•	DSC requirements and digital signature procedures.
+•	EVC, Aadhaar OTP and other authentication facilities.
+•	Challan creation, payment and reconciliation.
+•	Filing acknowledgements and certificates.
+•	Error codes and troubleshooting procedures.
+•	Refund, rectification, appeal and grievance facilities.
+•	Due dates, extensions, penalties, interest and consequences of non-compliance.
+•	API documentation and permitted integration facilities.
+•	Version history and amendments.
+For every form, utility, schema and filing procedure, maintain a separate technical specification.
+Mandatory source departments and portals
+A. Indian Direct Taxation. Research and integrate information from:
+•	Income Tax Department - e-Filing Portal.
+•	Central Board of Direct Taxes (CBDT).
+•	TRACES.
+•	Income Tax Business Application and applicable official services.
+•	Income Tax Rules and notifications.
+•	Income-tax Act, 1961, applicable historical provisions and transition requirements.
+•	Income-tax Act, 2025, effective provisions and rules.
+•	Official tax return preparation and filing utilities.
+•	PAN, TAN, AIS, TIS, Form 26AS and compliance facilities.
+Official sources: https://www.incometax.gov.in/ , https://www.incometaxindia.gov.in/ , https://www.tdscpc.gov.in/
+B. Indian Indirect Taxation. Research:
+•	GST Portal.
+•	CBIC.
+•	GSTN.
+•	ICEGATE.
+•	Customs and import/export procedures.
+•	E-Way Bill Portal.
+•	E-Invoice Portal.
+•	GST registration, returns, refunds and assessments.
+•	Input Tax Credit rules and reconciliations.
+•	GST audit and departmental notices.
+•	Customs valuation, classification and duty computation.
+Official sources: https://www.gst.gov.in/ , https://cbic.gov.in/ , https://www.icegate.gov.in/ , https://ewaybillgst.gov.in/
+C. Company Law and Corporate Compliance. Research:
+•	Ministry of Corporate Affairs (MCA).
+•	MCA21.
+•	Registrar of Companies (ROC).
+•	National Company Law Tribunal (NCLT).
+•	National Company Law Appellate Tribunal (NCLAT).
+•	Companies Act, 2013.
+•	Companies Rules and amendments.
+•	Annual filings and event-based filings.
+•	XBRL filing requirements.
+•	Director KYC and DIN.
+•	Share capital, allotments and transfers.
+•	Board meetings and statutory registers.
+•	Auditors' appointments and reporting.
+•	Beneficial ownership and related-party transactions.
+•	Strike-off, winding-up and liquidation.
+Official source: https://www.mca.gov.in/
+D. Foreign Exchange and International Trade. Research:
+•	Reserve Bank of India (RBI).
+•	Directorate General of Foreign Trade (DGFT).
+•	FEMA and applicable rules.
+•	Import and export documentation.
+•	Foreign inward and outward remittances.
+•	FIRC and BRC.
+•	ECB compliance.
+•	Overseas investments.
+•	Foreign assets and liabilities.
+•	Foreign exchange accounting and reporting.
+Official sources: https://www.rbi.org.in/ , https://www.dgft.gov.in/
+E. International Taxation. Research:
+•	OECD.
+•	United Nations tax resources.
+•	International tax treaties.
+•	Double Taxation Avoidance Agreements.
+•	Transfer pricing regulations.
+•	BEPS framework.
+•	Pillar One and Pillar Two.
+•	Multilateral Instrument (MLI).
+•	Foreign Tax Credit.
+•	Permanent Establishment.
+•	Withholding tax in foreign jurisdictions.
+•	Country-specific corporate tax laws.
+•	International tax reporting and disclosure obligations.
+Official sources: https://www.oecd.org/tax/ , https://www.un.org/ , https://www.incometax.gov.in/
+Use the official treaty texts and relevant domestic legislation of each country. Do not treat OECD model conventions as substitutes for actual bilateral treaty provisions.
+3. Develop a New Suite - INTERNATIONAL & FOREIGN TAXATION
+Create a completely new professional suite named: GLOBAL TAXATION & INTERNATIONAL TAX ADVISORY SUITE
+This suite must be designed for Indian businesses, foreign companies, multinational corporations, professionals, consultants and individuals with international income or investments.
+Module 1 - Foreign Income Taxation. Include:
+•	Foreign salary income.
+•	Foreign business income.
+•	Foreign professional income.
+•	Foreign interest income.
+•	Foreign dividend income.
+•	Foreign capital gains.
+•	Foreign rental income.
+•	Foreign partnership income.
+•	Foreign pension income.
+•	Foreign royalty and technical service fees.
+•	Foreign investment income.
+•	Foreign asset reporting.
+•	Foreign bank accounts.
+•	Foreign shares and securities.
+•	Foreign property transactions.
+Provide country-wise tax treatment, applicable Indian tax provisions, residential status implications and reporting requirements.
+Module 2 - Residential Status Determination. Create an intelligent residential status calculator covering:
+•	Resident and Ordinarily Resident.
+•	Resident but Not Ordinarily Resident.
+•	Non-Resident.
+•	Applicable day-count tests.
+•	Special residential status provisions.
+•	Departure and arrival dates.
+•	Multiple-country residence.
+•	Treaty residence.
+•	Tie-breaker rules.
+•	Supporting documentation.
+Generate an assessment report with the relevant statutory provisions and calculation workings.
+Module 3 - Double Taxation Avoidance Agreement (DTAA). Develop a comprehensive DTAA database. Include:
+•	Country-wise DTAA.
+•	Treaty articles.
+•	Tax rates.
+•	Dividend taxation.
+•	Interest taxation.
+•	Royalty taxation.
+•	Fees for Technical Services.
+•	Capital gains.
+•	Business profits.
+•	Permanent Establishment.
+•	Employment income.
+•	Independent personal services where applicable.
+•	Shipping and aircraft income.
+•	Other income.
+•	Mutual Agreement Procedure.
+•	Limitation of Benefits.
+•	Beneficial ownership.
+•	Treaty eligibility.
+•	MLI modifications.
+Provide an intelligent DTAA comparison engine. The user must be able to select two countries and compare the relevant treaty provisions, domestic tax rates, withholding rates, exemptions, conditions and documentation requirements.
+Module 4 - Foreign Tax Credit (FTC). Develop an automated Foreign Tax Credit computation system. Include:
+•	Foreign income identification.
+•	Country-wise income classification.
+•	Foreign tax paid.
+•	Foreign tax withholding.
+•	Indian tax attributable to foreign income.
+•	Applicable FTC limitation.
+•	Currency conversion.
+•	Supporting documents.
+•	Tax credit reconciliation.
+•	Form 67 requirements.
+•	Relevant Schedule TR reporting.
+•	Country-wise credit computation.
+•	Carry-forward or adjustment only where legally permitted.
+Generate detailed computation sheets and supporting working papers.
+Module 5 - Transfer Pricing. Include:
+•	Associated enterprise identification.
+•	International transactions.
+•	Specified domestic transactions where applicable.
+•	Arm's Length Price calculation.
+•	Comparable uncontrolled price method.
+•	Resale price method.
+•	Cost-plus method.
+•	Profit split method.
+•	Transactional net margin method.
+•	Other prescribed method.
+•	Benchmarking analysis.
+•	Comparable company database.
+•	Functional, Asset and Risk analysis.
+•	Intercompany agreements.
+•	Transfer pricing documentation.
+•	Accountant's report in Form 3CEB.
+•	Country-by-Country Reporting.
+•	Master File and Local File.
+•	Advance Pricing Agreements.
+•	Safe Harbour Rules.
+•	Secondary adjustments.
+Provide detailed working papers and statutory compliance tracking.
+Module 6 - Global Corporate Taxation. Provide country-wise corporate taxation covering:
+•	Corporate income tax.
+•	Minimum alternate or minimum tax regimes where applicable.
+•	Capital gains taxation.
+•	Dividend distribution and withholding.
+•	Loss utilisation.
+•	Depreciation and capital allowances.
+•	Deductible and disallowable expenditure.
+•	Tax incentives.
+•	Tax holidays.
+•	Carry-forward of losses.
+•	Tax assessments.
+•	Tax audits.
+•	Corporate tax returns.
+•	Advance tax and instalment requirements.
+•	Country-specific statutory reporting.
+Initially prioritise India, USA, UK, UAE, Singapore, Canada, Australia, Germany and other major business jurisdictions. Do not assume that the same provisions apply across countries.
+Module 7 - International Business Structuring. Include:
+•	Foreign subsidiary.
+•	Branch office.
+•	Liaison office.
+•	Project office.
+•	Joint ventures.
+•	Holding companies.
+•	Overseas investments.
+•	Cross-border mergers.
+•	Repatriation of profits.
+•	Dividend remittance.
+•	Management fees.
+•	Royalty arrangements.
+•	Intercompany loans.
+•	Permanent Establishment risk.
+•	Substance and beneficial ownership.
+Generate tax impact comparisons and compliance requirements without presenting unverified structures as legally permissible.
+4. Develop a New Suite - COMPANY TAXATION & CORPORATE COMPLIANCE
+Create a dedicated suite named: COMPANY TAXATION & CORPORATE COMPLIANCE SUITE
+Include the following modules:
+1. Company incorporation and registration.
+2. PAN, TAN, GSTIN and statutory registrations.
+3. Corporate income tax computation.
+4. MAT and applicable tax regimes.
+5. Advance tax computation.
+6. Tax audit and statutory audit.
+7. Form 3CA, 3CB and 3CD.
+8. Depreciation and fixed asset register.
+9. Deferred tax computation.
+10. Book profit computation.
+11. Related-party transactions.
+12. Director remuneration.
+13. Dividend taxation.
+14. Share capital and reserves.
+15. Loans and borrowings.
+16. Interest disallowance.
+17. Section 43B compliance.
+18. Section 40(a) disallowances.
+19. Section 40A(3) and related provisions.
+20. Section 14A disallowance.
+21. Loss carry-forward and set-off.
+22. Tax provisions and deferred tax.
+23. Tax return preparation.
+24. ITR-6 preparation and validation.
+25. MCA annual filings.
+26. AOC-4 and MGT-7/MGT-7A.
+27. DIR-3 KYC.
+28. ADT-1 and auditor compliance.
+29. XBRL filing.
+30. Board and shareholder resolutions.
+31. Statutory registers.
+32. Secretarial compliance.
+33. Related-party disclosures.
+34. Corporate governance.
+35. Strike-off and liquidation compliance.
+Include all applicable forms and their current prescribed versions. Provide a company-wise annual compliance calendar with automated reminders.
+5. Expand the Existing Direct Tax Suite
+The existing Direct Tax Suite must be upgraded without removing any existing functionality. Cover:
+•	Individual taxation.
+•	HUF taxation.
+•	Firm taxation.
+•	LLP taxation.
+•	Company taxation.
+•	Trust taxation.
+•	Association of Persons.
+•	Non-resident taxation.
+•	Capital gains.
+•	Business and professional income.
+•	House property.
+•	Salary taxation.
+•	Other sources.
+•	Tax planning.
+•	Advance tax.
+•	TDS/TCS.
+•	Tax audit.
+•	Assessment.
+•	Appeals.
+•	Rectification.
+•	Refunds.
+•	Tax notices and responses.
+•	Return preparation and validation.
+Include every applicable ITR form, schedules, annexures, supporting statements, utility and schema. For each ITR, provide a field-by-field mapping between books of accounts, financial statements, tax computation and the official return schema.
+6. Expand the Existing Indirect Tax Suite
+Develop the complete GST and Customs ecosystem. Include:
+•	GST registration.
+•	GSTR-1.
+•	GSTR-3B.
+•	GSTR-9.
+•	GSTR-9C.
+•	GSTR-2B reconciliation.
+•	ITC eligibility.
+•	Reverse charge mechanism.
+•	E-invoicing.
+•	E-Way Bill.
+•	GST refunds.
+•	GST notices.
+•	GST appeals.
+•	GST audit.
+•	GST annual reconciliation.
+•	GST liability computation.
+•	Interest and late fee.
+•	Customs duty computation.
+•	Import and export compliance.
+•	Bill of Entry.
+•	Shipping Bill.
+•	ICEGATE integration.
+•	HSN/SAC classification.
+•	Rate notifications.
+•	Exemptions.
+•	Advance rulings.
+All forms and return schemas must be version-controlled.
+7. Develop a Centralised Forms, Schemas, Utilities & DSC Repository
+This is one of the most important requirements. Create a central repository accessible from every suite. For every statutory form or utility, capture:
+•	Form number and name.
+•	Applicable Act and Rules.
+•	Purpose.
+•	Eligibility.
+•	Applicability.
+•	Due date.
+•	Filing authority.
+•	Required attachments.
+•	Field-by-field instructions.
+•	Data format.
+•	XML/JSON schema.
+•	Validation rules.
+•	Mandatory and optional fields.
+•	Official utility download.
+•	Utility version.
+•	Schema version.
+•	DSC requirements.
+•	EVC requirements.
+•	Filing procedure.
+•	Acknowledgement procedure.
+•	Error codes.
+•	Amendment history.
+•	Official source reference.
+DSC and authentication management. Include:
+•	Class of digital signature accepted by the relevant authority.
+•	Signatory eligibility.
+•	DSC registration.
+•	DSC validity.
+•	Token detection and troubleshooting.
+•	Signing utility compatibility.
+•	Signature verification.
+•	EVC and OTP workflows.
+•	Authorised signatory mapping.
+•	Filing authentication history.
+Never store private signing keys, DSC token PINs, Aadhaar OTPs or portal passwords in the application.
+Utility management. Maintain an official utility library covering:
+•	Return preparation utilities.
+•	Return validation utilities.
+•	FVU utilities.
+•	Schema packages.
+•	Offline utilities.
+•	Java-based utilities.
+•	Excel templates.
+•	XML converters.
+•	JSON validators.
+•	Digital signing utilities.
+•	Bulk filing utilities.
+•	Reconciliation utilities.
+Where permitted, provide a verified official download link and installation instructions. Do not redistribute government software without permission.
+8. AI-Powered Regulatory Intelligence Engine
+Develop a central AI research and regulatory intelligence engine. It must continuously monitor relevant official government websites and regulatory publications. Track:
+•	New Acts.
+•	Amendments.
+•	Rules.
+•	Notifications.
+•	Circulars.
+•	Press releases.
+•	Forms.
+•	Utility releases.
+•	Schema changes.
+•	Due date extensions.
+•	Tax rate revisions.
+•	Judicial decisions.
+•	Important departmental instructions.
+•	Changes in filing procedures.
+For each update, display:
+1. Department.
+2. Applicable Act.
+3. Notification/circular number.
+4. Publication date.
+5. Effective date.
+6. Relevant sections/rules.
+7. Previous position.
+8. Revised position.
+9. Impacted forms.
+10. Impacted suites.
+11. Required action.
+12. Compliance deadline.
+13. Official source link.
+Create a notification centre with filters for Direct Tax, GST, TDS, TCS, MCA, International Tax and other departments. Provide an AI-generated impact assessment explaining what needs to be changed in the existing platform whenever a statutory amendment occurs.
+Never automatically change statutory calculations merely because an AI model has interpreted a notification. Require validated rules, test cases and authorised approval.
+9. AI-Powered TDS & TCS Enhancement - Existing TDSSuiteWorkspace
+Upgrade the existing TDSSuiteWorkspace by adding two dedicated modules.
+A. AI-Powered TDS Insights & Tax Optimisation Panel. Create a professional AI insights panel within TDSSuiteWorkspace. It must analyse historical TDS/TCS records, deductor data, challans, deductions, returns and reconciliation history. Display:
+1. Potential TDS Savings
+•	Identify incorrect or excessive deductions.
+•	Identify transactions requiring a different TDS treatment.
+•	Identify applicable lower or nil deduction certificate opportunities.
+•	Identify transactions where exemption or non-deduction provisions may apply.
+•	Identify missed threshold considerations.
+•	Identify potential rate differences.
+•	Compare deductions with applicable statutory requirements.
+Do not suggest artificial tax avoidance or unsupported exemptions.
+2. Deductor Error Intelligence. Analyse historical records and identify:
+•	Incorrect PAN.
+•	Invalid TAN.
+•	Wrong section codes.
+•	Incorrect deduction rates.
+•	Incorrect payment or credit dates.
+•	Incorrect challan details.
+•	Short deduction.
+•	Short payment.
+•	Excess deduction.
+•	Duplicate entries.
+•	Incorrect assessment year.
+•	Incorrect quarter.
+•	Invalid deductee classification.
+•	Challan mismatch.
+•	Incorrect interest computation.
+•	Missing certificates.
+•	FVU validation failures.
+3. Upcoming Quarterly Return Optimisation. Before each quarterly filing, AI must:
+•	Review previous-quarter errors.
+•	Compare current-quarter transactions.
+•	Identify missing deductee records.
+•	Identify challan mismatches.
+•	Identify potential short deductions.
+•	Identify late deductions and deposits.
+•	Calculate potential interest and late filing fees.
+•	Identify correction statement requirements.
+•	Predict possible validation errors.
+•	Suggest corrective action before filing.
+4. AI Insights Dashboard. Display:
+•	Estimated compliance savings.
+•	Potential excess deduction.
+•	Pending corrections.
+•	High-risk deductors.
+•	Historical error trends.
+•	Upcoming filing risks.
+•	Suggested corrective actions.
+•	Estimated interest exposure.
+•	Unresolved notices.
+•	Quarterly compliance health.
+Every AI recommendation must display its statutory basis, calculation, source reference, confidence level and supporting transaction records. Do not display an estimated saving as an actual tax saving until legally validated.
+B. TDS/TCS Prioritised Compliance Checklist. Create a separate module named: TDS & TCS COMPLIANCE CONTROL CENTRE
+Provide a dynamic checklist with checkboxes, status, priority, due date, responsible person and remarks. The checklist must include:
+Deductor Verification
+•	TAN verification.
+•	PAN verification.
+•	Deductor master verification.
+•	Deductee master verification.
+•	Applicable section verification.
+•	Correct rate verification.
+•	Threshold verification.
+•	Lower/Nil deduction certificate verification.
+Transaction Verification
+•	Books of accounts reconciliation.
+•	Payment and credit date verification.
+•	Deduction amount verification.
+•	Non-deduction exception verification.
+•	Duplicate transaction identification.
+•	Short deduction identification.
+Challan and Payment Verification
+•	Challan generation verification.
+•	Challan payment confirmation.
+•	CIN verification.
+•	BSR code verification.
+•	Challan serial number verification.
+•	Challan amount verification.
+•	Challan allocation.
+•	Challan matching with deductee records.
+•	Interest and late fee verification.
+Return Preparation
+•	Quarterly transaction reconciliation.
+•	Deductee-wise statement preparation.
+•	PAN validation.
+•	Section code validation.
+•	Challan mapping.
+•	Previous return comparison.
+•	Correction statement review.
+•	Form-specific validation.
+FVU and Filing
+•	Correct FVU version verification.
+•	Latest schema verification.
+•	File validation.
+•	Error and warning resolution.
+•	FVU generation.
+•	Final return review.
+•	DSC/EVC authentication, where applicable.
+•	Return filing.
+•	Acknowledgement verification.
+•	TRACES processing status.
+•	Form 16/16A generation and distribution, as applicable.
+The checklist must automatically update based on the relevant quarter, financial year, applicable forms and current statutory due dates. Provide colour-coded priority indicators, completion percentage, pending items and escalation alerts. Allow authorised users to assign tasks, add remarks, attach documents and maintain an audit trail.
+10. Unified AI Document Intelligence System
+Develop a common document intelligence engine across all suites. Support:
+•	PDF.
+•	Scanned PDF.
+•	Excel.
+•	CSV.
+•	Word.
+•	XML.
+•	JSON.
+•	Images.
+•	ZIP files.
+•	Government-generated acknowledgements.
+•	Tax notices.
+•	Bank statements.
+•	Ledgers.
+•	Trial balances.
+•	Financial statements.
+•	Invoices.
+•	Challans.
+•	Certificates.
+The AI engine must:
+1. Read scanned documents using OCR.
+2. Extract structured information.
+3. Identify document type.
+4. Classify the financial year and assessment year.
+5. Identify PAN, TAN, GSTIN and CIN where relevant.
+6. Extract transaction details.
+7. Compare extracted details against books and returns.
+8. Identify discrepancies.
+9. Generate reconciliation reports.
+10. Maintain document-to-transaction traceability.
+Every extracted value must retain its source document, page number and confidence level. Require human verification for low-confidence or legally material data.
+11. Unified Accounting & Reconciliation Engine
+Develop a common accounting integration layer. Include:
+•	Tally integration.
+•	Tally XML import/export.
+•	Excel import.
+•	Bank statement import.
+•	Ledger import.
+•	Trial balance import.
+•	Financial statement import.
+•	GST reconciliation.
+•	TDS reconciliation.
+•	TCS reconciliation.
+•	AIS and Form 26AS reconciliation.
+•	Purchase and sales reconciliation.
+•	Bank reconciliation.
+•	Foreign currency reconciliation.
+Provide mapping between accounting ledgers and applicable statutory forms. Do not claim direct integration with bank servers or government portals unless an authorised API, supported connector or approved authentication method is available.
+12. Professional Dashboard & Welcome Screen
+Maintain one central Welcome Screen displaying:
+•	Company name.
+•	Professional platform name.
+•	All available suites.
+•	Suite descriptions.
+•	Notifications.
+•	Pending compliance.
+•	Important due dates.
+•	Recent activities.
+•	Regulatory updates.
+Each suite must open independently. Provide a consistent navigation structure and a Back to Welcome Screen option. Maintain a dignified, professional, premium enterprise design. Avoid excessive animations, flashy colours, crowded cards and unnecessary visual effects. Use a restrained professional colour palette, clear typography, organised tables, consistent icons and properly spaced layouts.
+13. Common User, Client & Deductor Management
+Create a centralised master database for:
+•	Clients.
+•	Companies.
+•	Individuals.
+•	Firms.
+•	LLPs.
+•	Deductors.
+•	Deductees.
+•	Directors.
+•	Authorised signatories.
+•	Foreign entities.
+•	Branches.
+•	Financial years.
+•	Assessment years.
+•	Statutory registrations.
+Provide role-based access:
+•	Super Administrator.
+•	Administrator.
+•	Partner.
+•	Manager.
+•	Tax Professional.
+•	Accountant.
+•	Reviewer.
+•	Client.
+•	Read-only user.
+Maintain separate client data permissions and complete activity logs.
+14. Client Collaboration and Screen-Sharing System
+Integrate secure client communication facilities. Provide:
+•	Microsoft Teams meeting integration.
+•	AnyDesk external support links.
+•	UltraViewer external support links.
+•	Secure meeting scheduling.
+•	Voice and video communication through supported services.
+•	Client document sharing.
+•	Meeting notes.
+•	Task assignments.
+•	Communication history.
+Never expose remote access credentials or permit unattended access without explicit authorisation.
+15. Security, Backup and Data Protection
+Implement enterprise-grade security. Include:
+•	Multi-factor authentication.
+•	Role-based access.
+•	Encryption in transit and at rest.
+•	Secure document storage.
+•	Client data isolation.
+•	Session management.
+•	Login history.
+•	Activity logs.
+•	Audit trails.
+•	Database backup.
+•	Disaster recovery.
+•	Version control.
+•	Secure API management.
+•	Data retention controls.
+•	Consent management.
+•	Security monitoring.
+Do not collect or store portal passwords, DSC PINs, OTPs or private cryptographic keys.
+16. Mandatory Technical Architecture
+Build the platform using a modular architecture. Separate:
+•	Frontend.
+•	Backend.
+•	Database.
+•	Authentication.
+•	Document storage.
+•	AI services.
+•	Tax computation engine.
+•	Regulatory database.
+•	Integration services.
+•	Notification services.
+•	Reporting engine.
+All modules must use reusable common components. Do not create duplicate databases for every suite. Maintain a central regulatory database with country, jurisdiction, Act, section, rule, form, schema version, effective date and source URL. Implement:
+•	API versioning.
+•	Database migrations.
+•	Error handling.
+•	Logging.
+•	Automated testing.
+•	Backup and restore.
+•	Performance optimisation.
+•	Security testing.
+•	Audit logging.
+17. Legal Accuracy and Regulatory Validation
+This is a critical requirement. All taxation calculations and statutory outputs must be based on verified legal provisions. For every provision, store:
+•	Jurisdiction.
+•	Act.
+•	Section.
+•	Rule.
+•	Notification.
+•	Circular.
+•	Effective date.
+•	Applicable financial year.
+•	Applicable assessment year.
+•	Source URL.
+•	Last verified date.
+•	Amendment history.
+Clearly distinguish:
+1. Current law.
+2. Historical law.
+3. Proposed legislation.
+4. Superseded provisions.
+5. Judicial interpretations.
+6. Administrative guidance.
+For Indian taxation, specifically handle the transition between the Income-tax Act, 1961 and the Income-tax Act, 2025, including applicable commencement and transitional provisions. Never apply a new provision retrospectively without statutory authority. Every computation must show its working, applicable provision and assumptions. Provide a clear disclaimer that AI-generated interpretations are advisory and require professional verification.
+18. Implementation and Quality Assurance
+Do not simply generate static screens or dummy dashboards. Every button, tab, form, report, upload, download, filter, search, calculation and workflow must function. For each module:
+•	Develop the frontend.
+•	Develop backend logic.
+•	Connect the database.
+•	Implement validations.
+•	Test calculations.
+•	Test user permissions.
+•	Test document uploads.
+•	Test exports.
+•	Test error handling.
+•	Test mobile and desktop layouts.
+•	Verify all existing functionalities.
+Create automated unit tests, integration tests, regression tests and end-to-end tests. Use official sample files and test environments wherever available. Never perform live government filings or payments during testing.
+19. Mandatory Development Sequence
+Implement this project in controlled phases.
+Phase 1 - Existing Platform Audit. Inspect the entire existing URL, codebase, database, modules, APIs, screens and dependencies. Prepare a complete inventory of all existing features. Identify missing modules, incomplete workflows, duplicate functionality and technical weaknesses. Do not delete or overwrite existing working features.
+Phase 2 - Government Portal Research. Prepare a comprehensive portal-wise inventory of Acts, Rules, Forms, Schemas, Utilities, DSC requirements, APIs, notifications and filing processes. Create a source-linked regulatory repository.
+Phase 3 - Core Infrastructure. Develop the common database, authentication, client master, document management, regulatory update engine and integration framework.
+Phase 4 - New Suites. Develop: 1. Global Taxation & International Tax Advisory Suite. 2. Company Taxation & Corporate Compliance Suite.
+Phase 5 - Existing Suite Enhancement. Upgrade: 1. Direct Tax Suite. 2. Indirect Tax Suite. 3. TDS/TCS Suite. 4. Accounting and Audit Suite. 5. Other existing suites.
+Phase 6 - AI Integration. Implement:
+•	AI Tax Research.
+•	AI Tax Computation Assistance.
+•	AI Regulatory Updates.
+•	AI Document Intelligence.
+•	AI Reconciliation.
+•	AI TDS Insights.
+•	AI Compliance Checklist.
+•	AI Error Detection.
+•	AI Tax Planning.
+Phase 7 - Testing and Deployment. Complete all testing, security verification, performance optimisation and production deployment.
+20. Final Acceptance Requirements
+The project will be considered complete only when:
+1. Every existing suite continues to work.
+2. Every new suite is accessible through the existing URL.
+3. Every module is connected to the actual database.
+4. Every statutory form has an identified applicable version.
+5. Every schema has a documented version and validation process.
+6. Every official utility has a verified source and version.
+7. DSC and authentication workflows are documented and tested safely.
+8. Tax computations are supported by traceable statutory provisions.
+9. International taxation supports country-specific legal rules.
+10. DTAA provisions are linked to actual treaty texts.
+11. TDS AI Insights operates on actual authorised historical records.
+12. The TDS/TCS Compliance Checklist works dynamically.
+13. All uploaded documents can be processed and reconciled.
+14. Every report can be generated and exported.
+15. Regulatory updates can be tracked and reviewed.
+16. All user activities are auditable.
+17. All modules pass the prescribed test cases.
+IMPORTANT FINAL INSTRUCTION
+Work systematically and do not compromise on statutory accuracy, data security, functional completeness or professional presentation.
+Do not invent forms, government APIs, statutory provisions, tax rates, schemas or filing facilities.
+Where information is unavailable, identify the gap and provide a transparent status rather than fabricating a solution.
+Where government portals restrict automated access, use permitted official downloads, APIs, public documentation or manual administrator-assisted updates. Never bypass CAPTCHA, authentication, DSC safeguards or access restrictions.
+Do not claim that a government filing, payment or registration has been completed unless the relevant authority has confirmed it.
+First conduct a complete audit of my existing URL and provide a gap-analysis report, architecture plan, module inventory, development roadmap and implementation dependencies.
+Thereafter, implement the project module by module without disturbing the existing working system.
+The final objective is to create a reliable, professional, comprehensive AI-powered Indian and Global Taxation & Corporate Compliance Platform that can be used by practising tax professionals, Chartered Accountants, corporate finance departments, consultants and international businesses.
+Additional features I strongly recommend
+There are several important areas that should not be missed when building a taxation platform of this scale. Include country-wise:
+•	Income tax laws and corporate tax rates.
+•	Tax return forms and filing calendars.
+•	Withholding tax rates.
+•	Treaty provisions.
+•	VAT, GST and sales tax.
+•	Foreign tax credit.
+•	Transfer pricing.
+•	Country-specific statutory disclosures.
+•	Currency conversion and tax reporting.
+B. Judicial Decisions & Case Law Research
+•	Supreme Court decisions.
+•	High Court decisions.
+•	ITAT decisions.
+•	GST appellate decisions.
+•	NCLT/NCLAT decisions.
+•	International tax judgments.
+•	Citation and precedent tracking.
+•	AI comparison of judgments with existing provisions.
+C. Advanced Tax Computation Laboratory
+•	Compare alternative tax regimes.
+•	Compare company tax structures.
+•	Compute tax liabilities under different scenarios.
+•	Calculate foreign tax credit.
+•	Calculate DTAA benefits.
+•	Calculate tax interest and penalties.
+•	Generate detailed computation workings.
+D. Complete Audit & Assurance Suite
+•	Statutory audit.
+•	Tax audit.
+•	Internal audit.
+•	Concurrent audit.
+•	GST audit and reconciliation.
+•	IFC and risk assessment.
+•	Audit working papers.
+•	Evidence management.
+•	Automated audit observations.
+•	Management representation letters.
+E. AI Professional Advisory Assistant
+•	Ask questions across all taxation laws.
+•	Upload a notice and receive a structured explanation.
+•	Generate draft replies to notices.
+•	Prepare tax opinions with statutory references.
+•	Compare old and amended provisions.
+•	Prepare client advisory reports.
+•	Identify compliance risks.
+•	Generate professional letters and reports.
+4. Important: How to execute this in Google AI Studio
+I recommend that you do not ask AI Studio to build everything in one attempt. It could create attractive interfaces without implementing the actual statutory logic. Use this execution sequence:
+Stage 1: Complete existing URL audit.
+Stage 2: Government portal and statutory research.
+Stage 3: Forms, schemas and utilities repository.
+Stage 4: Database and architecture.
+Stage 5: International taxation suite.
+Stage 6: Company taxation suite.
+Stage 7: Upgrade existing suites.
+Stage 8: AI intelligence and automation.
+Stage 9: Testing and deployment.
+One particularly important instruction: Ask AI Studio to produce a portal-wise master inventory before development. For example, it should identify every relevant form, its purpose, applicability, schema, utility, filing procedure, official source and latest applicable version. This inventory becomes the foundation of the entire platform.
+Also, Google AI Studio must be given access to your existing project's source code or connected development environment. A URL alone may not provide access to the backend, database or existing application logic.
+One final instruction to give AI Studio before starting. I would send this as a separate command after providing the master specification:
+Before starting development, I want you to operate as a senior taxation-domain architect, Chartered Accountancy technology specialist, international tax researcher, regulatory compliance expert and enterprise software architect.
+Do not start by generating UI screens.
+First examine my entire existing application and prepare a detailed master gap-analysis document.
+I am not fully familiar with all the statutory, technical and international taxation requirements. Therefore, you must independently identify missing modules, government forms, filing utilities, schemas, legal provisions, regulatory requirements, integrations, security controls and professional workflows that I may not have mentioned.
+For every proposed module, explain its purpose, applicable legislation, dependencies, data requirements, technical requirements and implementation priority.
+Identify what can be automated, what requires official government API access, what requires licensed utilities and what requires human professional approval.
+Separate verified statutory information from assumptions and proposed features.
+Do not remove, redesign destructively or overwrite any existing working functionality.
+Present the complete implementation roadmap and wait for my approval of the architecture before making major structural changes.
+My objective is not to build a demonstration project. My objective is to develop a fully functional, reliable, secure and professionally usable taxation and corporate compliance platform.
+My strongest recommendation: Make the regulatory database and statutory computation engine the foundation of the platform. The AI should sit on top of these verified systems, not independently invent tax rules. That distinction will determine whether your platform becomes a genuinely useful professional taxation product rather than just an AI-powered dashboard.
+You can also set up a recurring regulatory monitoring task to identify new tax notifications, forms, schemas and utility releases and prepare an implementation-impact report.

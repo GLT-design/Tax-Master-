@@ -1,0 +1,1026 @@
+{
+  "entities": {
+    "UserPrivateProfile": {
+      "title": "UserPrivateProfile",
+      "description": "Authenticated user private profile isolated under /users/{userId}/private/profile",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "PayrollWorkspace": {
+      "title": "PayrollWorkspace",
+      "description": "Root Cloud Sync workspace holding real-time Payroll Dashboard KPI summary and sync metadata",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "firmName": { "type": "string", "maxLength": 160 },
+        "clientCode": { "type": "string", "maxLength": 64 },
+        "fy": { "type": "string", "maxLength": 24 },
+        "syncRevision": { "type": "integer" },
+        "totalEmployees": { "type": "integer" },
+        "presentToday": { "type": "integer" },
+        "absentToday": { "type": "integer" },
+        "pendingLeaveApprovals": { "type": "integer" },
+        "pendingAttendanceApprovals": { "type": "integer" },
+        "latestMonth": { "type": "string", "maxLength": 16 },
+        "monthlyPayrollNet": { "type": "number" },
+        "monthlyPayrollGross": { "type": "number" },
+        "pendingPayrollApprovals": { "type": "integer" },
+        "nextStatutoryDue": { "type": "string", "maxLength": 80 },
+        "pendingStatutoryLiability": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "firmName",
+        "clientCode",
+        "fy",
+        "syncRevision",
+        "totalEmployees",
+        "presentToday",
+        "absentToday",
+        "pendingLeaveApprovals",
+        "pendingAttendanceApprovals",
+        "latestMonth",
+        "monthlyPayrollNet",
+        "monthlyPayrollGross",
+        "pendingPayrollApprovals",
+        "nextStatutoryDue",
+        "pendingStatutoryLiability",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudPayrollEmployee": {
+      "title": "CloudPayrollEmployee",
+      "description": "Centralized Employee Master profile synced to Firestore using the central Employee ID schema",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "employeeId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "empCode": { "type": "string", "maxLength": 40 },
+        "fullName": { "type": "string", "maxLength": 140 },
+        "pan": { "type": "string", "maxLength": 16 },
+        "email": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "designation": { "type": "string", "maxLength": 100 },
+        "department": { "type": "string", "maxLength": 100 },
+        "doj": { "type": "string", "maxLength": 20 },
+        "dob": { "type": "string", "maxLength": 20 },
+        "employmentType": { "type": "string", "maxLength": 40 },
+        "workMode": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "maxLength": 32 },
+        "taxRegime": { "type": "string", "enum": ["New", "Old"] },
+        "monthlyBasic": { "type": "number" },
+        "monthlyHra": { "type": "number" },
+        "monthlyAllowances": { "type": "number" },
+        "specialAllowance": { "type": "number" },
+        "pfApplicable": { "type": "boolean" },
+        "esiApplicable": { "type": "boolean" },
+        "lwfApplicable": { "type": "boolean" },
+        "ptMonthly": { "type": "number" },
+        "bankName": { "type": "string", "maxLength": 80 },
+        "bankAccountMasked": { "type": "string", "maxLength": 32 },
+        "ifscCode": { "type": "string", "maxLength": 16 },
+        "qrToken": { "type": "string", "maxLength": 120 },
+        "hasPhoto": { "type": "boolean" },
+        "linkedUserId": { "type": "string", "maxLength": 128 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "workspaceId",
+        "employeeId",
+        "empCode",
+        "fullName",
+        "pan",
+        "designation",
+        "department",
+        "doj",
+        "status",
+        "taxRegime",
+        "monthlyBasic",
+        "monthlyHra",
+        "monthlyAllowances",
+        "pfApplicable",
+        "esiApplicable",
+        "lwfApplicable",
+        "ptMonthly",
+        "qrToken",
+        "hasPhoto",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudEmployeeDocumentMeta": {
+      "title": "CloudEmployeeDocumentMeta",
+      "description": "Employee Document Vault metadata synced to cloud linked by central employeeId",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "docId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "employeeId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "empCode": { "type": "string", "maxLength": 40 },
+        "employeeName": { "type": "string", "maxLength": 140 },
+        "docCategory": { "type": "string", "maxLength": 60 },
+        "title": { "type": "string", "maxLength": 180 },
+        "fileName": { "type": "string", "maxLength": 180 },
+        "verified": { "type": "boolean" },
+        "verifiedBy": { "type": "string", "maxLength": 120 },
+        "uploadedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "workspaceId",
+        "docId",
+        "employeeId",
+        "empCode",
+        "employeeName",
+        "docCategory",
+        "title",
+        "fileName",
+        "verified",
+        "uploadedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudCopilotBrief": {
+      "title": "CloudCopilotBrief",
+      "description": "Gemini AI Payroll & Compliance Copilot advisory insight synced to cloud",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "briefId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "topic": { "type": "string", "maxLength": 120 },
+        "promptSummary": { "type": "string", "maxLength": 600 },
+        "responseText": { "type": "string", "maxLength": 8000 },
+        "modelName": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "workspaceId",
+        "briefId",
+        "topic",
+        "promptSummary",
+        "responseText",
+        "modelName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ClientWorkspaceSummary": {
+      "title": "ClientWorkspaceSummary",
+      "description": "Root Cloud Sync workspace for Centralized Client Master & 18-Folder Document Repository KPI summary",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "firmName": { "type": "string", "maxLength": 160 },
+        "fy": { "type": "string", "maxLength": 24 },
+        "syncRevision": { "type": "integer" },
+        "totalClients": { "type": "integer" },
+        "activeClients": { "type": "integer" },
+        "totalCentralDocs": { "type": "integer" },
+        "pendingApprovals": { "type": "integer" },
+        "pendingKycCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "firmName",
+        "fy",
+        "syncRevision",
+        "totalClients",
+        "activeClients",
+        "totalCentralDocs",
+        "pendingApprovals",
+        "pendingKycCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudCentralClient": {
+      "title": "CloudCentralClient",
+      "description": "Centralized Client Master record synced 1:1 across suites (strictly masked PII; no raw Aadhaar/bank numbers)",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientDocId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientId": { "type": "string", "maxLength": 40 },
+        "code": { "type": "string", "maxLength": 40 },
+        "name": { "type": "string", "maxLength": 160 },
+        "pan": { "type": "string", "maxLength": 16 },
+        "tan": { "type": "string", "maxLength": 16 },
+        "gstin": { "type": "string", "maxLength": 20 },
+        "constitutionCategory": {
+          "type": "string",
+          "enum": ["INDIVIDUAL", "HUF", "PROPRIETORSHIP", "PARTNERSHIP", "LLP", "COMPANY", "TRUST_INSTITUTION", "HNI"]
+        },
+        "constitutionSubtype": { "type": "string", "maxLength": 100 },
+        "lifecycleStatus": { "type": "string", "enum": ["Active", "Inactive", "Suspended", "Closed"] },
+        "priorityLevel": { "type": "string", "enum": ["Normal", "Important", "Critical", "HNI"] },
+        "kycStatus": { "type": "string", "enum": ["Verified", "Pending KYC", "Incomplete"] },
+        "isHni": { "type": "boolean" },
+        "bankAccountMasked": { "type": "string", "maxLength": 32 },
+        "aadhaarMasked": { "type": "string", "maxLength": 24 },
+        "assignedManager": { "type": "string", "maxLength": 120 },
+        "clientGroupName": { "type": "string", "maxLength": 120 },
+        "suitesSummary": { "type": "string", "maxLength": 200 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "workspaceId",
+        "clientDocId",
+        "clientId",
+        "code",
+        "name",
+        "pan",
+        "constitutionCategory",
+        "lifecycleStatus",
+        "kycStatus",
+        "isHni",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudClientPortalCred": {
+      "title": "CloudClientPortalCred",
+      "description": "Encrypted Government Portal Credential Profile (zero plaintext passwords, OTPs, or DSC private keys)",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "credId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientCode": { "type": "string", "maxLength": 40 },
+        "branchOrGstin": { "type": "string", "maxLength": 40 },
+        "portalId": { "type": "string", "maxLength": 64 },
+        "portalName": { "type": "string", "maxLength": 160 },
+        "portalCategory": { "type": "string", "maxLength": 64 },
+        "maskedLoginId": { "type": "string", "maxLength": 64 },
+        "hasEncryptedPassword": { "type": "boolean" },
+        "encryptedEnvelopeJson": { "type": "string", "maxLength": 1500 },
+        "authMode": { "type": "string", "maxLength": 48 },
+        "responsibleStaff": { "type": "string", "maxLength": 120 },
+        "expiryDate": { "type": "string", "maxLength": 24 },
+        "status": { "type": "string", "enum": ["Active", "Expiring Soon", "Expired", "Disabled", "Verification Pending"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "workspaceId",
+        "credId",
+        "clientCode",
+        "portalId",
+        "portalName",
+        "portalCategory",
+        "maskedLoginId",
+        "hasEncryptedPassword",
+        "authMode",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudCentralRepoDoc": {
+      "title": "CloudCentralRepoDoc",
+      "description": "Metadata for 18-folder & FY-organized Master Document Repository (no base64 blobs)",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "docId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientId": { "type": "string", "maxLength": 40 },
+        "clientCode": { "type": "string", "maxLength": 40 },
+        "categoryFolder": { "type": "string", "maxLength": 40 },
+        "subfolderCode": { "type": "string", "maxLength": 8 },
+        "subfolderName": { "type": "string", "maxLength": 140 },
+        "suiteName": { "type": "string", "maxLength": 60 },
+        "fy": { "type": "string", "maxLength": 24 },
+        "title": { "type": "string", "maxLength": 180 },
+        "fileName": { "type": "string", "maxLength": 180 },
+        "sha256Hash": { "type": "string", "maxLength": 80 },
+        "versionNumber": { "type": "integer" },
+        "approvalStatus": { "type": "string", "enum": ["Draft", "Pending Review", "Approved", "Rejected", "Archived"] },
+        "expiryDate": { "type": "string", "maxLength": 24 },
+        "preparedBy": { "type": "string", "maxLength": 120 },
+        "reviewedBy": { "type": "string", "maxLength": 120 },
+        "isArchived": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "workspaceId",
+        "docId",
+        "clientId",
+        "clientCode",
+        "categoryFolder",
+        "subfolderCode",
+        "subfolderName",
+        "suiteName",
+        "fy",
+        "title",
+        "fileName",
+        "sha256Hash",
+        "versionNumber",
+        "approvalStatus",
+        "isArchived",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudClientChangeApproval": {
+      "title": "CloudClientChangeApproval",
+      "description": "Maker-checker approval queue for sensitive PAN, GSTIN, Bank Details & Constitution edits",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reqId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientCode": { "type": "string", "maxLength": 40 },
+        "clientName": { "type": "string", "maxLength": 160 },
+        "changeCategory": { "type": "string", "maxLength": 64 },
+        "summaryText": { "type": "string", "maxLength": 600 },
+        "requestedBy": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["Pending Approval", "Approved", "Rejected"] },
+        "reviewedBy": { "type": "string", "maxLength": 120 },
+        "reviewRemarks": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "workspaceId",
+        "reqId",
+        "clientCode",
+        "clientName",
+        "changeCategory",
+        "summaryText",
+        "requestedBy",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudSyncWorkspace": {
+      "title": "CloudSyncWorkspace",
+      "description": "Enterprise Cloud Sync root summary across suites, ERP connectors, and conflict queue",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "firmName": { "type": "string", "maxLength": 160 },
+        "fy": { "type": "string", "maxLength": 24 },
+        "syncRevision": { "type": "integer" },
+        "clientCount": { "type": "integer" },
+        "voucherCount": { "type": "integer" },
+        "pendingQueueCount": { "type": "integer" },
+        "openConflictCount": { "type": "integer" },
+        "connectedErps": { "type": "integer" },
+        "updatedBy": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "workspaceId",
+        "firmName",
+        "fy",
+        "syncRevision",
+        "clientCount",
+        "voucherCount",
+        "pendingQueueCount",
+        "openConflictCount",
+        "connectedErps",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudSyncRecord": {
+      "title": "CloudSyncRecord",
+      "description": "Idempotent cross-suite Cloud Sync record metadata",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recordId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "globalId": { "type": "string", "maxLength": 128 },
+        "clientId": { "type": "string", "maxLength": 64 },
+        "organizationId": { "type": "string", "maxLength": 64 },
+        "sourceSuite": { "type": "string", "maxLength": 40 },
+        "entityType": { "type": "string", "maxLength": 64 },
+        "entityLabel": { "type": "string", "maxLength": 160 },
+        "versionNumber": { "type": "integer" },
+        "idempotencyKey": { "type": "string", "maxLength": 160 },
+        "payloadHash": { "type": "string", "maxLength": 80 },
+        "syncStatus": { "type": "string", "enum": ["Synced", "Pending", "Failed", "Conflict"] },
+        "modifiedBy": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "workspaceId",
+        "recordId",
+        "globalId",
+        "clientId",
+        "organizationId",
+        "sourceSuite",
+        "entityType",
+        "entityLabel",
+        "versionNumber",
+        "idempotencyKey",
+        "payloadHash",
+        "syncStatus",
+        "modifiedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudConnectorConfig": {
+      "title": "CloudConnectorConfig",
+      "description": "Sanitized external connector status metadata (strictly zero tokens/passwords)",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "connectorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "connectorType": { "type": "string", "maxLength": 40 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["Connected", "Disconnected", "Not Configured", "Syncing", "Error"] },
+        "clientCode": { "type": "string", "maxLength": 40 },
+        "autoSyncEnabled": { "type": "boolean" },
+        "lastSyncedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "workspaceId",
+        "connectorId",
+        "connectorType",
+        "displayName",
+        "status",
+        "clientCode",
+        "autoSyncEnabled",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudAccountingWorkbench": {
+      "title": "CloudAccountingWorkbench",
+      "description": "Accounting Data Preparation Workbench state summary per client and FY",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workbenchId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientCode": { "type": "string", "maxLength": 40 },
+        "fy": { "type": "string", "maxLength": 24 },
+        "stagedImportCount": { "type": "integer" },
+        "mappingRuleCount": { "type": "integer" },
+        "openScrutinyCount": { "type": "integer" },
+        "approvedAdjustmentsCount": { "type": "integer" },
+        "workpapersSignedCount": { "type": "integer" },
+        "snapshotHash": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "workspaceId",
+        "workbenchId",
+        "clientCode",
+        "fy",
+        "stagedImportCount",
+        "mappingRuleCount",
+        "openScrutinyCount",
+        "approvedAdjustmentsCount",
+        "workpapersSignedCount",
+        "snapshotHash",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GovernanceWorkspace": {
+      "title": "GovernanceWorkspace",
+      "description": "Centralized Admin Control, User Governance & Individual Dashboard Configuration workspace summary",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "firmName": { "type": "string", "maxLength": 160 },
+        "syncRevision": { "type": "integer" },
+        "totalUsers": { "type": "integer" },
+        "activeUsers": { "type": "integer" },
+        "templateCount": { "type": "integer" },
+        "updatedBy": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "workspaceId",
+        "firmName",
+        "syncRevision",
+        "totalUsers",
+        "activeUsers",
+        "templateCount",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudUserGovernanceProfile": {
+      "title": "CloudUserGovernanceProfile",
+      "description": "Permanent operator governance profile keyed by unique User ID (strictly zero plaintext passwords or hashes)",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "maxLength": 80 },
+        "displayName": { "type": "string", "maxLength": 140 },
+        "role": { "type": "string", "enum": ["Super Admin", "Admin", "Manager", "Team Leader", "Articles", "Reviewer", "Staff"] },
+        "accountStatus": { "type": "string", "enum": ["Active", "Pending Setup", "Suspended", "Locked"] },
+        "authVersion": { "type": "integer" },
+        "allocatedSuitesCount": { "type": "integer" },
+        "clientAllocationMode": { "type": "string", "enum": ["all", "selected", "group", "department", "assigned_only"] },
+        "dashboardConfigId": { "type": "string", "maxLength": 128 },
+        "dashboardConfigVersion": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "workspaceId",
+        "userId",
+        "username",
+        "displayName",
+        "role",
+        "accountStatus",
+        "authVersion",
+        "allocatedSuitesCount",
+        "clientAllocationMode",
+        "dashboardConfigId",
+        "dashboardConfigVersion",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudUserDashboardConfig": {
+      "title": "CloudUserDashboardConfig",
+      "description": "Individual permanently stored Dashboard configuration snapshot per User ID",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "configId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "version": { "type": "integer" },
+        "status": { "type": "string", "enum": ["Draft", "Published"] },
+        "layoutPreset": { "type": "string", "enum": ["executive", "compact", "compliance_focus", "custom"] },
+        "notificationScope": { "type": "string", "enum": ["all_firm", "allocated_suites_only", "assigned_clients_only"] },
+        "configJson": { "type": "string", "maxLength": 24000 },
+        "updatedBy": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "workspaceId",
+        "configId",
+        "userId",
+        "version",
+        "status",
+        "layoutPreset",
+        "notificationScope",
+        "configJson",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudDashboardTemplate": {
+      "title": "CloudDashboardTemplate",
+      "description": "Reusable role-based Dashboard layout template cloned into individual user dashboards",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "templateId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "roleCategory": { "type": "string", "enum": ["Super Admin", "Admin", "Manager", "Team Leader", "Articles"] },
+        "isSystemDefault": { "type": "boolean" },
+        "templateJson": { "type": "string", "maxLength": 24000 },
+        "createdBy": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "workspaceId",
+        "templateId",
+        "name",
+        "roleCategory",
+        "isSystemDefault",
+        "templateJson",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudGovernanceAuditLog": {
+      "title": "CloudGovernanceAuditLog",
+      "description": "Immutable administrative governance & security audit trail entry",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "logId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorId": { "type": "string", "maxLength": 128 },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "actorRole": { "type": "string", "maxLength": 48 },
+        "targetUserId": { "type": "string", "maxLength": 128 },
+        "category": { "type": "string", "maxLength": 48 },
+        "action": { "type": "string", "maxLength": 80 },
+        "summary": { "type": "string", "maxLength": 600 },
+        "timestampIso": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "workspaceId",
+        "logId",
+        "actorId",
+        "actorName",
+        "actorRole",
+        "category",
+        "action",
+        "summary",
+        "timestampIso",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudAiWorkforceWorkspace": {
+      "title": "CloudAiWorkforceWorkspace",
+      "description": "CA360 Enterprise Autonomous AI Workforce summary workspace",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "firmName": { "type": "string", "maxLength": 160 },
+        "assignmentsCount": { "type": "integer" },
+        "workingPapersCount": { "type": "integer" },
+        "openExceptionsCount": { "type": "integer" },
+        "updatedBy": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "workspaceId",
+        "firmName",
+        "assignmentsCount",
+        "workingPapersCount",
+        "openExceptionsCount",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudAiAssignment": {
+      "title": "CloudAiAssignment",
+      "description": "Master AI Agent multi-department engagement metadata synced per client and FY",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assignmentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientCode": { "type": "string", "maxLength": 40 },
+        "clientName": { "type": "string", "maxLength": 160 },
+        "fy": { "type": "string", "maxLength": 24 },
+        "governingItAct": { "type": "string", "enum": ["ACT_1961", "ACT_2025"] },
+        "status": { "type": "string", "enum": ["Queued", "Running", "Quality Check", "Awaiting Human Review", "Approved", "Rejected", "Blocked"] },
+        "approvalStage": { "type": "string", "enum": ["AI_PREPARATION", "AI_QUALITY_CHECK", "PROFESSIONAL_REVIEW", "FINAL_AUTHORISATION"] },
+        "summaryMarkdown": { "type": "string", "maxLength": 16000 },
+        "requestedByUserId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "workspaceId",
+        "assignmentId",
+        "clientCode",
+        "clientName",
+        "fy",
+        "governingItAct",
+        "status",
+        "approvalStage",
+        "summaryMarkdown",
+        "requestedByUserId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudAiWorkingPaper": {
+      "title": "CloudAiWorkingPaper",
+      "description": "Departmental AI audit & compliance working paper summary record",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workingPaperId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assignmentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientCode": { "type": "string", "maxLength": 40 },
+        "fy": { "type": "string", "maxLength": 24 },
+        "department": { "type": "string", "maxLength": 48 },
+        "title": { "type": "string", "maxLength": 220 },
+        "approvalStage": { "type": "string", "enum": ["AI_PREPARATION", "AI_QUALITY_CHECK", "PROFESSIONAL_REVIEW", "FINAL_AUTHORISATION"] },
+        "findingsSummary": { "type": "string", "maxLength": 4000 },
+        "preparedBy": { "type": "string", "maxLength": 120 },
+        "authorizedBy": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "workspaceId",
+        "workingPaperId",
+        "assignmentId",
+        "clientCode",
+        "fy",
+        "department",
+        "title",
+        "approvalStage",
+        "findingsSummary",
+        "preparedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudAiException": {
+      "title": "CloudAiException",
+      "description": "Audit or compliance exception raised by AI specialist departments",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "exceptionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assignmentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientCode": { "type": "string", "maxLength": 40 },
+        "fy": { "type": "string", "maxLength": 24 },
+        "department": { "type": "string", "maxLength": 48 },
+        "title": { "type": "string", "maxLength": 220 },
+        "riskLevel": { "type": "string", "enum": ["Critical", "High", "Medium", "Low"] },
+        "exposureAmount": { "type": "number" },
+        "resolutionStatus": { "type": "string", "enum": ["Open", "Under Review", "Resolved", "Accepted Risk", "False Positive"] },
+        "resolvedBy": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "workspaceId",
+        "exceptionId",
+        "assignmentId",
+        "clientCode",
+        "fy",
+        "department",
+        "title",
+        "riskLevel",
+        "exposureAmount",
+        "resolutionStatus",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudAiCalcTrace": {
+      "title": "CloudAiCalcTrace",
+      "description": "Deterministic calculation provenance ('Why This Number?') verified by Dept O QC",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "traceId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assignmentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientCode": { "type": "string", "maxLength": 40 },
+        "fy": { "type": "string", "maxLength": 24 },
+        "governingAct": { "type": "string", "maxLength": 32 },
+        "metricKey": { "type": "string", "maxLength": 120 },
+        "statutoryProvision": { "type": "string", "maxLength": 200 },
+        "validatedByQualityControl": { "type": "boolean" },
+        "traceJson": { "type": "string", "maxLength": 16000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "workspaceId",
+        "traceId",
+        "assignmentId",
+        "clientCode",
+        "fy",
+        "governingAct",
+        "metricKey",
+        "statutoryProvision",
+        "validatedByQualityControl",
+        "traceJson",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudAiAuditLog": {
+      "title": "CloudAiAuditLog",
+      "description": "Append-only AI Workforce execution, DLP redaction & sign-off audit log",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "logId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128 },
+        "department": { "type": "string", "maxLength": 48 },
+        "action": { "type": "string", "maxLength": 80 },
+        "outcome": { "type": "string", "enum": ["Allowed", "Denied", "Completed", "Failed", "Approved", "Rejected"] },
+        "summary": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "workspaceId",
+        "logId",
+        "userId",
+        "department",
+        "action",
+        "outcome",
+        "summary",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudAiPolicy": {
+      "title": "CloudAiPolicy",
+      "description": "Firm-wide AI Workforce autonomy, DLP PII redaction, and quota policy",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "policyId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "defaultMaxAutonomyLevel": { "type": "integer" },
+        "requirePartnerStage4SignOff": { "type": "boolean" },
+        "redactPiiBeforeModel": { "type": "boolean" },
+        "dailyFirmTokenBudget": { "type": "integer" },
+        "updatedBy": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "workspaceId",
+        "policyId",
+        "defaultMaxAutonomyLevel",
+        "requirePartnerStage4SignOff",
+        "redactPiiBeforeModel",
+        "dailyFirmTokenBudget",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/private/profile": {
+      "schema": { "$ref": "#/entities/UserPrivateProfile" },
+      "description": "Private user profile isolated per authenticated UID"
+    },
+    "/payrollWorkspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/PayrollWorkspace" },
+      "description": "Payroll suite real-time summary & cloud sync workspace"
+    },
+    "/payrollWorkspaces/{workspaceId}/employees/{employeeId}": {
+      "schema": { "$ref": "#/entities/CloudPayrollEmployee" },
+      "description": "Centralized Employee Master records linked by central employeeId"
+    },
+    "/payrollWorkspaces/{workspaceId}/vaultDocs/{docId}": {
+      "schema": { "$ref": "#/entities/CloudEmployeeDocumentMeta" },
+      "description": "Employee Document Vault metadata linked to central employeeId"
+    },
+    "/payrollWorkspaces/{workspaceId}/copilotBriefs/{briefId}": {
+      "schema": { "$ref": "#/entities/CloudCopilotBrief" },
+      "description": "Saved Gemini AI Payroll Copilot briefs & compliance advisories"
+    },
+    "/clientWorkspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/ClientWorkspaceSummary" },
+      "description": "Centralized Client Master & Unified Document Repository Cloud Sync workspace"
+    },
+    "/clientWorkspaces/{workspaceId}/clients/{clientDocId}": {
+      "schema": { "$ref": "#/entities/CloudCentralClient" },
+      "description": "Canonical 1:1 Centralized Client Master records with masked PII"
+    },
+    "/clientWorkspaces/{workspaceId}/portalCreds/{credId}": {
+      "schema": { "$ref": "#/entities/CloudClientPortalCred" },
+      "description": "Client Government Portal credential profiles (AES-256 encrypted only; zero plaintext passwords/OTPs)"
+    },
+    "/clientWorkspaces/{workspaceId}/repoDocs/{docId}": {
+      "schema": { "$ref": "#/entities/CloudCentralRepoDoc" },
+      "description": "18-Folder & FY-scoped Document Repository metadata & SHA-256 index"
+    },
+    "/clientWorkspaces/{workspaceId}/changeApprovals/{reqId}": {
+      "schema": { "$ref": "#/entities/CloudClientChangeApproval" },
+      "description": "Maker-checker approval requests for sensitive Client Master mutations"
+    },
+    "/cloudSyncWorkspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/CloudSyncWorkspace" },
+      "description": "Enterprise Cloud Sync workspace metadata across suites & ERP connectors"
+    },
+    "/cloudSyncWorkspaces/{workspaceId}/syncRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/CloudSyncRecord" },
+      "description": "Idempotent cross-suite Cloud Sync records"
+    },
+    "/cloudSyncWorkspaces/{workspaceId}/connectorConfigs/{connectorId}": {
+      "schema": { "$ref": "#/entities/CloudConnectorConfig" },
+      "description": "Sanitized external connector statuses without secrets"
+    },
+    "/cloudSyncWorkspaces/{workspaceId}/accountingWorkbenches/{workbenchId}": {
+      "schema": { "$ref": "#/entities/CloudAccountingWorkbench" },
+      "description": "Accounting Data Preparation Workbench cloud status summary"
+    },
+    "/governanceWorkspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/GovernanceWorkspace" },
+      "description": "Centralized Admin Control & Individual Dashboard sync workspace summary"
+    },
+    "/governanceWorkspaces/{workspaceId}/userGovernanceProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/CloudUserGovernanceProfile" },
+      "description": "Permanent operator governance profile synced per unique User ID"
+    },
+    "/governanceWorkspaces/{workspaceId}/dashboardConfigs/{configId}": {
+      "schema": { "$ref": "#/entities/CloudUserDashboardConfig" },
+      "description": "Individual permanently stored Dashboard configuration per User ID"
+    },
+    "/governanceWorkspaces/{workspaceId}/dashboardTemplates/{templateId}": {
+      "schema": { "$ref": "#/entities/CloudDashboardTemplate" },
+      "description": "Reusable role-based Dashboard templates"
+    },
+    "/governanceWorkspaces/{workspaceId}/governanceAuditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/CloudGovernanceAuditLog" },
+      "description": "Immutable governance & security audit trail"
+    },
+    "/aiWorkforceWorkspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/CloudAiWorkforceWorkspace" },
+      "description": "CA360 Enterprise AI Workforce cloud sync workspace"
+    },
+    "/aiWorkforceWorkspaces/{workspaceId}/assignments/{assignmentId}": {
+      "schema": { "$ref": "#/entities/CloudAiAssignment" },
+      "description": "Master AI Agent multi-department assignments"
+    },
+    "/aiWorkforceWorkspaces/{workspaceId}/workingPapers/{workingPaperId}": {
+      "schema": { "$ref": "#/entities/CloudAiWorkingPaper" },
+      "description": "Departmental AI Working Papers & 4-stage approval tracking"
+    },
+    "/aiWorkforceWorkspaces/{workspaceId}/exceptions/{exceptionId}": {
+      "schema": { "$ref": "#/entities/CloudAiException" },
+      "description": "AI Audit & compliance exceptions with resolution workflow"
+    },
+    "/aiWorkforceWorkspaces/{workspaceId}/calcTraces/{traceId}": {
+      "schema": { "$ref": "#/entities/CloudAiCalcTrace" },
+      "description": "Deterministic calculation provenance ('Why This Number?') records"
+    },
+    "/aiWorkforceWorkspaces/{workspaceId}/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/CloudAiAuditLog" },
+      "description": "Immutable AI Workforce activity & DLP redaction audit logs"
+    },
+    "/aiWorkforceWorkspaces/{workspaceId}/policies/{policyId}": {
+      "schema": { "$ref": "#/entities/CloudAiPolicy" },
+      "description": "Firm-wide AI autonomy, DLP PII redaction & quota policies"
+    }
+  }
+}

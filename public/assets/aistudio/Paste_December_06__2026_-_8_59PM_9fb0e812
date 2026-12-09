@@ -1,0 +1,1333 @@
+# TAXMASTER PRO PRACTICE HUB
+# MASTER COMMAND — COMPLETE FUNCTIONAL AUDIT, DUPLICATE FEATURE ELIMINATION, MODULE RESTRUCTURING AND ADVANCED DOCUMENT INTELLIGENCE SYSTEM
+
+## 1. PRIMARY OBJECTIVE
+
+Conduct a complete functional, structural and technical audit of the ENTIRE TAXMASTER PRO PRACTICE HUB.
+
+This instruction applies to every suite, every main tab, every sub-tab, every submenu, every dashboard, every button, every document uploader, every integration and every workflow.
+
+This is not merely a UI redesign.
+
+It is a complete functional restructuring and correction of the existing application.
+
+The objectives are:
+
+1. Identify all duplicate and overlapping functions throughout the application.
+2. Consolidate identical functions into one centralised functional module.
+3. Remove unnecessary duplicate navigation entries and duplicate screens.
+4. Retain every genuinely different feature and its functionality.
+5. Organise all modules into a logical professional CA practice workflow.
+6. Correct all document upload and analysis problems.
+7. Correct JSON parsing, mapping and data extraction.
+8. Correct multiple-file upload and document identification.
+9. Ensure each uploaded document retains its own original filename and extracted information.
+10. Prevent information from different files or different clients from getting mixed up.
+11. Ensure that extracted information is properly saved against the correct client and financial/tax year.
+12. Preserve all existing databases, client records, documents, calculations, integrations and authentication.
+
+Do not rebuild the application from scratch.
+
+First inspect the existing application architecture and then implement the corrections within the existing system.
+
+---
+
+# PART A — COMPLETE APPLICATION-WIDE FUNCTIONAL AUDIT
+
+## 2. AUDIT EVERY TAB AND SUB-TAB
+
+Inspect every existing module and its complete navigation hierarchy.
+
+The audit must cover:
+
+1. Welcome Screen.
+2. Locking System.
+3. Authentication and Login.
+4. Executive Dashboard.
+5. Admin Dashboard.
+6. GST Suite.
+7. Income Tax & ITR Suite.
+8. TDS & TCS Suite.
+9. Accounting & Banking Suite.
+10. Audit & Assurance Suite.
+11. Company & ROC Compliance Suite.
+12. Payroll & Employee Compliance Suite.
+13. Client Master and Document Repository.
+14. Utilities and Other Features.
+15. DSC Management.
+16. Backup and Restore.
+17. Cloud Storage and Synchronisation.
+18. User Management.
+19. Role and Permission Management.
+20. Reports and Analytics.
+21. Integrations and Official Portal Links.
+22. Every additional existing module and submenu.
+
+Do not ignore hidden menus, expandable menus, nested tabs, secondary navigation, modal windows or settings pages.
+
+Inspect the actual functionality behind each button, not merely its displayed name.
+
+## 3. DUPLICATE FUNCTION IDENTIFICATION
+
+Identify duplicate features appearing under different names.
+
+For example:
+
+- Master Working & Workflow.
+- Detailed Working Paper.
+- Tax Working Paper.
+- Computation Working.
+
+If these perform the same or overlapping underlying function, consolidate them into one properly structured functional workspace.
+
+However, do not remove features merely because their names appear similar.
+
+Before consolidation, verify:
+
+- Underlying functionality.
+- Data source.
+- Database collections.
+- Input fields.
+- Output and reports.
+- Calculations.
+- Integrations.
+- User permissions.
+- Existing dependencies.
+
+If two features perform genuinely different operations, retain them as separate sub-functions within one properly named module.
+
+### Mandatory rule
+
+ONE FUNCTIONAL CAPABILITY = ONE AUTHORITATIVE IMPLEMENTATION.
+
+The same functionality must not be developed independently in multiple places.
+
+Where the same capability is needed in different suites, provide a common reusable service with appropriate suite-specific configuration and permissions.
+
+## 4. CREATE A CENTRAL FEATURE REGISTRY
+
+Create or update a centralised application feature registry.
+
+For every feature, maintain:
+
+- Unique Feature ID.
+- Standardised Feature Name.
+- Parent Suite.
+- Parent Module.
+- Description.
+- Actual functionality.
+- Input requirements.
+- Output requirements.
+- Database references.
+- Integration references.
+- User permissions.
+- Navigation location.
+- Status.
+- Duplicate or overlapping feature references.
+
+Use this registry to identify duplicate functionality.
+
+Maintain one authoritative implementation for each consolidated capability.
+
+Do not introduce duplicate APIs, duplicate calculations or duplicate database collections.
+
+### Duplicate consolidation procedure
+
+For every identified duplicate:
+
+1. Identify the authoritative implementation.
+2. Identify all existing screens using the same capability.
+3. Map their existing data dependencies.
+4. Merge the navigation entries.
+5. Preserve all genuinely distinct operations.
+6. Redirect existing internal references to the authoritative implementation.
+7. Migrate existing data safely where required.
+8. Test all existing workflows.
+9. Remove redundant UI entries only after verification.
+
+Do not delete database records simply because their menu entries are being consolidated.
+
+---
+
+# PART B — COMPLETE SUITE-WISE FUNCTIONAL RESTRUCTURING
+
+## 5. GST SUITE
+
+Conduct a complete audit and consolidate duplicate GST functions.
+
+Organise the GST Suite into the following functional groups:
+
+A. GST Client Management
+- GST Registration.
+- GSTIN Master.
+- Client-wise GST records.
+- Registration amendments.
+- Cancellation and restoration records.
+
+B. GST Returns
+- GSTR-1.
+- GSTR-3B.
+- GSTR-9.
+- GSTR-9C.
+- Other applicable returns.
+
+C. GST Reconciliation
+- GSTR-2A.
+- GSTR-2B.
+- Purchase register.
+- Sales register.
+- ITC reconciliation.
+- Vendor reconciliation.
+- Books versus portal reconciliation.
+
+D. GST Accounting and Payments
+- Tax liability.
+- Input tax credit.
+- Electronic cash ledger.
+- Electronic credit ledger.
+- Electronic liability register.
+- Challan management.
+
+E. GST Documents and Imports
+- JSON uploads.
+- Excel uploads.
+- PDF uploads.
+- Purchase invoices.
+- Sales invoices.
+- E-Invoice data.
+- E-Way Bill data.
+
+F. GST Notices and Compliance
+- Notices.
+- Demands.
+- Orders.
+- Refunds.
+- Appeals.
+- Compliance calendar.
+
+Remove duplicate functions while retaining all distinct GST workflows.
+
+## 6. INCOME TAX & ITR SUITE
+
+Create ONE unified:
+
+INCOME TAX & ITR COMPLIANCE HUB.
+
+Maintain exactly TWO statutory Act selection slots:
+
+SLOT 1: INCOME-TAX ACT, 1961.
+
+SLOT 2: INCOME-TAX ACT, 2025.
+
+Consolidate all overlapping Income Tax functions into the following common navigation:
+
+1. Master Tax Working Papers & Workflow.
+2. Form-wise ITR Filing.
+3. Tax Computation & Registers.
+4. Client Comparison.
+5. Pre-filled Data & Documents.
+6. AIS/TIS/Form 26AS.
+7. Loss Carry Forward & Tax Challans.
+8. Notices & Assessments.
+9. Due Dates & Official Portals.
+10. Act Comparison & Transition Map.
+
+Where appropriate, combine related entries into one functional workspace rather than creating multiple independent buttons.
+
+The two statutory Act engines must remain separate wherever applicable legal provisions, tax rates, forms, rules, terminology, computation methods or effective dates differ.
+
+Do not assume that all forms and provisions apply identically under both Acts.
+
+Preserve historical tax calculations and filed returns.
+
+## 7. TDS & TCS SUITE
+
+Consolidate duplicate TDS functions into:
+
+A. Return Management.
+- Form 138.
+- Form 140.
+- Form 144.
+- Form 143.
+- Applicable correction returns.
+
+B. Deductor Management.
+- Deductor master.
+- TAN records.
+- Deductee records.
+- PAN validation.
+
+C. Challan and Reconciliation.
+- Challan matching.
+- Deductee reconciliation.
+- Book adjustments.
+- Short deduction.
+- Short payment.
+- Default management.
+
+D. RPU/FVU Processing.
+- Return preparation.
+- Validation.
+- FVU generation.
+- Correction processing.
+- Filing status.
+
+E. TDS/TCS Documents and Certificates.
+- Form 16.
+- Form 16A.
+- Applicable certificates.
+- TRACES downloads.
+
+Do not duplicate the same challan, reconciliation or filing functions under different navigation names.
+
+## 8. ACCOUNTING & BANKING SUITE
+
+Consolidate all overlapping accounting functionality.
+
+Organise into:
+
+1. Client and Entity Accounting Master.
+2. Bank Statement Import.
+3. Bank Reconciliation.
+4. Cash Book.
+5. Bank Book.
+6. General Ledger.
+7. Purchase and Sales Registers.
+8. Journal and Adjustment Entries.
+9. Trial Balance.
+10. Double-Entry Books.
+11. Schedule III Financial Statements.
+12. Balance Sheet.
+13. Profit & Loss Account.
+14. Cash Flow Statement.
+15. Depreciation.
+16. Tally Prime Bridge.
+17. Zoho Books Bridge.
+18. Supported SAP Imports.
+19. Accounting Reports.
+
+If the same ledger or reconciliation capability appears in multiple places, connect those screens to the same authoritative service.
+
+Ensure imported names and amounts display correctly.
+
+## 9. AUDIT & ASSURANCE SUITE
+
+Organise into:
+
+1. Audit Client Master.
+2. Audit Planning.
+3. Risk Assessment.
+4. Audit Programme.
+5. Working Papers.
+6. Vouching and Verification.
+7. Audit Evidence.
+8. Statutory Audit.
+9. Tax Audit.
+10. Form 3CA/3CB/3CD.
+11. Audit Observations.
+12. Review and Approval.
+13. Audit Reports.
+
+Do not create duplicate working-paper storage or duplicate audit evidence repositories.
+
+## 10. COMPANY & ROC SUITE
+
+Organise into:
+
+1. Company Master.
+2. LLP Master.
+3. Director and Partner Records.
+4. MCA/ROC Filing.
+5. Annual Compliance.
+6. Board and AGM Records.
+7. Statutory Registers.
+8. Financial Statement Filing.
+9. DSC Management.
+10. Notices and Orders.
+11. Compliance Calendar.
+
+## 11. PAYROLL & EMPLOYEE COMPLIANCE
+
+Organise into:
+
+1. Employee Master.
+2. Attendance.
+3. Leave Management.
+4. Salary Processing.
+5. Payroll Register.
+6. Payslips.
+7. Salary TDS.
+8. PF.
+9. ESI.
+10. Employee Statutory Returns.
+11. Payroll Reports.
+12. Employee Access and Approval.
+
+Ensure attendance, payroll and statutory calculations are connected without duplicating employee records.
+
+## 12. CLIENT MASTER AND DOCUMENT REPOSITORY
+
+Maintain ONE CENTRAL CLIENT MASTER.
+
+Client information must synchronise appropriately across GST, Income Tax, TDS, Accounting, Audit, ROC and other authorised suites.
+
+Maintain appropriate client classifications:
+
+- Individual.
+- HUF.
+- Sole Proprietorship.
+- Partnership Firm.
+- LLP.
+- Company.
+- Trust.
+- Other applicable entities.
+
+Maintain one authoritative document repository with appropriate suite-specific document views.
+
+Do not create separate duplicate client masters or duplicate document copies unnecessarily.
+
+Preserve client-level access permissions.
+
+---
+
+# PART C — CRITICAL CORRECTION: PRE-FILLED DATA / DOCUMENTS / FORM 26AS
+
+## 13. COMPLETE REBUILD OF DOCUMENT ANALYSIS WORKFLOW
+
+The existing Pre-filled Data / Documents / Form 26AS module is not analysing uploaded files correctly.
+
+This problem must be treated as a priority technical correction.
+
+Do not simply change the uploader interface.
+
+Inspect and correct the entire document-processing pipeline from file selection through parsing, extraction, analysis, validation, database saving and display.
+
+### Required supported file types
+
+Support all formats appropriate to the relevant module:
+
+- JSON.
+- Excel XLS.
+- Excel XLSX.
+- CSV.
+- PDF.
+- XML.
+- ZIP containing supported files.
+- Scanned PDF.
+- JPG.
+- JPEG.
+- PNG.
+
+Support native structured files and scanned documents using appropriate separate processing methods.
+
+Do not treat every file as a JSON document.
+
+Do not convert an uploaded file into another format unless the processing workflow requires it.
+
+## 14. MULTIPLE-FILE UPLOAD — CRITICAL BUG FIX
+
+The existing system has a serious issue:
+
+When multiple files are uploaded, the second or subsequent upload can overwrite the first uploaded filename or display incorrect document details.
+
+Completely correct this behaviour.
+
+### Mandatory upload architecture
+
+Every uploaded file must be treated as an independent document record.
+
+Assign each file:
+
+- Unique Document ID.
+- Original File Name.
+- Original File Extension.
+- Stored File Name.
+- Client ID.
+- PAN or relevant entity identifier, if extracted.
+- Document Category.
+- Assessment Year.
+- Financial Year or Tax Year, as applicable.
+- Act Reference, where applicable.
+- Upload Date and Time.
+- Uploaded By.
+- File Size.
+- MIME Type.
+- Processing Status.
+- Extraction Status.
+- Validation Status.
+- Storage Location.
+- Extraction Results.
+- Error Information, if any.
+
+### Absolute filename preservation rule
+
+NEVER use one shared filename variable for an entire multi-file upload batch.
+
+NEVER replace the previous document's original filename when another file is uploaded.
+
+NEVER use the latest uploaded filename to update all records.
+
+Each file must retain its own original filename permanently.
+
+Example:
+
+User uploads five files:
+
+1. ABC_PAN.pdf
+2. ABC_AIS_2026-27.json
+3. ABC_26AS_2026-27.pdf
+4. ABC_ITR_PreFilled.json
+5. ABC_Bank_Statement.xlsx
+
+The system must create five independent document records.
+
+Each record must retain its respective original filename and extracted details.
+
+The processing of one file must not overwrite, modify or corrupt another file's information.
+
+### Multi-file upload behaviour
+
+Allow users to:
+
+- Select multiple files together.
+- Drag and drop multiple files.
+- Upload files in batches.
+- Upload additional files without deleting existing ones.
+- View individual processing status.
+- Retry failed files individually.
+- Remove an incorrect file before final confirmation.
+- Download the original uploaded file.
+- View extracted information separately.
+- View file-specific errors.
+
+Show a separate processing result for each file.
+
+One failed file must not prevent other valid files from being processed.
+
+---
+
+# PART D — ADVANCED JSON ANALYSIS AND DATA EXTRACTION
+
+## 15. JSON FILE ANALYSIS ENGINE
+
+The existing JSON analysis is not functioning satisfactorily.
+
+Inspect the actual JSON structures being uploaded and implement format-aware parsing.
+
+Do not assume all JSON files use the same schema.
+
+Identify the file's source and expected document type before processing.
+
+Support the appropriate schemas and formats used by the relevant official Indian tax systems, including applicable Income Tax return JSON, AIS/TIS-related data exports and other supported structured tax documents.
+
+For every JSON file:
+
+1. Validate file readability.
+2. Parse JSON syntax.
+3. Identify the JSON schema or format.
+4. Identify document category.
+5. Identify the relevant taxpayer or entity.
+6. Extract available PAN or identifier.
+7. Extract assessment year or applicable tax year.
+8. Extract the relevant financial information.
+9. Identify applicable schedules.
+10. Extract available tax payments and TDS information.
+11. Identify deductions and exemptions where present.
+12. Identify refund and demand information where present.
+13. Validate data types and mandatory fields.
+14. Identify missing fields.
+15. Detect inconsistencies.
+16. Save the extracted data against the correct document record.
+17. Display the extracted information in a structured format.
+
+### JSON-specific safeguards
+
+- Preserve the original JSON file unchanged.
+- Do not discard unknown fields.
+- Do not silently replace null values with zero.
+- Do not treat missing data as zero.
+- Do not misinterpret strings as numbers.
+- Preserve negative amounts.
+- Preserve dates and identifiers accurately.
+- Support nested objects and arrays.
+- Support large files within configured processing limits.
+- Report schema validation errors.
+- Record the parser version and processing result.
+
+If a JSON file is invalid or unsupported, display a clear error rather than producing fabricated or incomplete results.
+
+## 16. EXTRACT AND DISPLAY ACTUAL INFORMATION
+
+The extracted information must not be limited to the uploaded filename.
+
+Where available, extract and display:
+
+### Taxpayer Details
+- Name.
+- PAN.
+- Address.
+- Status.
+- Date of Birth or Incorporation, where available.
+- Relevant entity category.
+
+### Tax Period Details
+- Assessment Year.
+- Financial Year.
+- Tax Year, where applicable.
+- Relevant Act.
+- Return type.
+- Filing status, where available.
+
+### Financial Information
+- Salary Income.
+- House Property Income.
+- Business or Professional Income.
+- Capital Gains.
+- Other Sources.
+- Gross Total Income.
+- Deductions.
+- Total Taxable Income.
+- Tax Liability.
+- Tax Payments.
+- TDS.
+- Advance Tax.
+- Self-Assessment Tax.
+- Refund.
+- Demand.
+
+Extract only fields actually present and supported by the source document.
+
+Display unavailable fields as Not Available rather than inventing values.
+
+---
+
+# PART E — FORM 26AS / AIS / TIS ANALYSIS
+
+## 17. FORM 26AS DOCUMENT PROCESSING
+
+Create a dedicated Form 26AS analysis workflow inside the unified Pre-filled Data & Documents workspace.
+
+Support the appropriate available PDF and structured source formats.
+
+Extract available information such as:
+
+- Taxpayer PAN.
+- Taxpayer Name, where present.
+- Assessment Year.
+- Deductor Name.
+- Deductor TAN.
+- Section.
+- Amount Paid or Credited.
+- Tax Deducted.
+- Tax Deposited.
+- Transaction or payment details.
+- Challan details.
+- Other available information.
+
+Do not assume every field is present in every Form 26AS format.
+
+Provide a structured table for the extracted entries.
+
+Allow:
+- Search.
+- Sort.
+- Filter.
+- Export.
+- Print.
+- Client-wise comparison.
+- Year-wise comparison.
+
+## 18. AIS AND TIS ANALYSIS
+
+Provide a separate processing and display layer for AIS and TIS data.
+
+Identify available information including:
+
+- Salary information.
+- Interest income.
+- Dividend income.
+- Securities transactions.
+- Property transactions.
+- Other reported transactions.
+- Tax payments.
+- TDS information.
+- Information source.
+- Relevant financial year.
+
+Where feedback or source categorisation exists, preserve it.
+
+Do not merge AIS/TIS and Form 26AS into one undifferentiated dataset.
+
+Provide a unified comparison workspace while preserving their original source records.
+
+## 19. RECONCILIATION ENGINE
+
+Compare available information between:
+
+- AIS.
+- TIS.
+- Form 26AS.
+- ITR pre-filled data.
+- Client-provided information.
+- Tax computation.
+- Books and other relevant records.
+
+Display:
+
+1. Matching entries.
+2. Missing entries.
+3. Duplicate entries.
+4. Amount differences.
+5. PAN mismatches.
+6. Assessment Year mismatches.
+7. Source discrepancies.
+8. Unclassified transactions.
+9. Entries requiring manual verification.
+
+Never automatically modify the client's tax computation based on an extracted value.
+
+Require authorised review before accepting or transferring extracted data into a tax return or final computation.
+
+---
+
+# PART F — MULTIPLE-FILE INTELLIGENT CLASSIFICATION
+
+## 20. AUTOMATIC DOCUMENT IDENTIFICATION
+
+After uploading multiple files, the system must identify each document independently.
+
+Use:
+
+- File extension.
+- MIME type.
+- Document structure.
+- JSON schema.
+- PDF text.
+- OCR where necessary.
+- Document headings.
+- Extracted identifiers.
+- PAN.
+- Client name.
+- Assessment Year.
+- Financial Year.
+- Tax document classification.
+
+Do not depend exclusively on filenames to identify document contents.
+
+### Example upload
+
+Suppose the user uploads:
+
+ABC_AIS.json
+
+ABC_26AS.pdf
+
+ABC_ITR_PreFilled.json
+
+ABC_Form16.pdf
+
+ABC_BankStatement.xlsx
+
+ABC_PAN.pdf
+
+The system should classify each document independently.
+
+| Original filename | Expected classification |
+|---|---|
+| ABC_AIS.json | AIS |
+| ABC_26AS.pdf | Form 26AS |
+| ABC_ITR_PreFilled.json | ITR Pre-filled Data |
+| ABC_Form16.pdf | Form 16 |
+| ABC_BankStatement.xlsx | Bank Statement |
+| ABC_PAN.pdf | PAN Document |
+
+The classification above is an expected test scenario, not permission to assume that every file contains the expected data.
+
+Verify actual document contents before final classification.
+
+### Document identification confidence
+
+Display:
+
+- High Confidence.
+- Medium Confidence.
+- Low Confidence.
+- Manual Review Required.
+
+If document identification is uncertain, ask the user to confirm the document category.
+
+Never silently assign an uncertain file to an incorrect category.
+
+## 21. CLIENT AND PAN MATCHING
+
+Every uploaded document must be matched against the Central Client Master.
+
+Use a controlled matching process.
+
+Priority:
+
+1. Verified PAN or relevant entity identifier.
+2. Existing client ID.
+3. Verified name and entity details.
+4. User confirmation.
+
+If the PAN in the document does not match the selected client:
+
+Display a warning.
+
+If two clients have similar names:
+
+Do not automatically merge their documents.
+
+If the document belongs to a different client:
+
+Do not save it under the selected client's permanent tax records without confirmation.
+
+Maintain an upload review queue for unresolved client identification.
+
+## 22. PREVENT DUPLICATE UPLOADS
+
+Implement duplicate detection using:
+
+- File checksum.
+- Original filename.
+- File size.
+- Client ID.
+- Document category.
+- Relevant tax year.
+
+A duplicate file must not silently overwrite the original.
+
+Display:
+
+- Already Uploaded.
+- New Version Available.
+- Different Document.
+- Possible Duplicate.
+- Requires Confirmation.
+
+Allow authorised users to upload a revised version while retaining the earlier version and upload history.
+
+---
+
+# PART G — DATA STORAGE AND PROCESSING ARCHITECTURE
+
+## 23. INDEPENDENT DOCUMENT PROCESSING
+
+Implement a separate processing pipeline for each file.
+
+The processing stages must be:
+
+UPLOAD
+→ FILE IDENTIFICATION
+→ UNIQUE DOCUMENT RECORD
+→ STORAGE
+→ FORMAT DETECTION
+→ TEXT EXTRACTION / JSON PARSING / OCR
+→ DOCUMENT CLASSIFICATION
+→ DATA EXTRACTION
+→ VALIDATION
+→ CLIENT MATCHING
+→ TAX YEAR MATCHING
+→ REVIEW
+→ APPROVED DATA STORAGE
+→ DISPLAY AND REPORTING.
+
+Each stage must maintain its own processing status.
+
+Use the existing backend and storage architecture wherever possible.
+
+Do not create a duplicate database system.
+
+### Important technical implementation requirements
+
+Use unique document identifiers.
+
+Use batch identifiers for grouping multiple uploads.
+
+Use a separate processing job for each document.
+
+Use isolated processing state for each file.
+
+Do not share mutable extraction objects between files.
+
+Do not use a single global filename, PAN, assessment year or extracted-data object for an entire batch.
+
+Use atomic database updates where appropriate.
+
+Use safe retry mechanisms.
+
+Prevent duplicate processing jobs.
+
+Maintain version history.
+
+Ensure that partial processing failures do not corrupt previously saved records.
+
+## 24. DATABASE AND STORAGE SAFEGUARDS
+
+Before modifying database structures:
+
+1. Inspect existing collections and schemas.
+2. Identify existing document storage references.
+3. Map current records.
+4. Prepare backward-compatible migrations if required.
+5. Take an appropriate backup.
+6. Test migration on non-production data.
+7. Verify existing document references.
+8. Preserve historical upload records.
+
+Do not reset Firestore or any existing production database.
+
+Do not overwrite existing file metadata.
+
+Do not delete original files after extraction.
+
+Maintain a link between the original file, extracted data and approved tax records.
+
+---
+
+# PART H — DOCUMENT ANALYSIS RESULTS SCREEN
+
+## 25. CREATE A PROPER DOCUMENT PROCESSING DASHBOARD
+
+Redesign the Pre-filled Data & Documents screen.
+
+At the top display:
+
+- Upload Documents.
+- Upload Multiple Files.
+- Drag and Drop.
+- Select Client.
+- Select Assessment Year / Financial Year.
+- Select Document Category.
+- Automatic Identification.
+
+Below, display a document processing table.
+
+Required columns:
+
+1. Sl. No.
+2. Original File Name.
+3. Document Type.
+4. Client Name.
+5. PAN.
+6. Assessment Year / Financial Year.
+7. Upload Date.
+8. Extraction Status.
+9. Validation Status.
+10. Review Status.
+11. Actions.
+
+Actions:
+
+- View Original.
+- View Extracted Data.
+- Compare.
+- Validate.
+- Approve.
+- Retry.
+- Download.
+- View History.
+
+Each row must show the actual details belonging to that particular file.
+
+Do not repeat the same filename or extracted details across all rows.
+
+## 26. DOCUMENT DETAIL VIEW
+
+When a document is selected, open its own detail screen.
+
+Display:
+
+LEFT PANEL:
+- Original uploaded document.
+- File preview.
+- Original filename.
+- Document metadata.
+
+RIGHT PANEL:
+- Extracted taxpayer details.
+- PAN.
+- Assessment Year.
+- Document category.
+- Extracted financial information.
+- Validation errors.
+- Missing fields.
+- Confidence level.
+
+BOTTOM SECTION:
+- Reconciliation.
+- Manual corrections.
+- Reviewer comments.
+- Approval status.
+- Processing history.
+
+Allow authorised users to correct extraction errors.
+
+Retain both the original extracted value and the manually corrected value in the audit history.
+
+---
+
+# PART I — ERROR REPORTING AND SYSTEM DIAGNOSTICS
+
+## 27. DOCUMENT PROCESSING ERROR LOG
+
+Create a document processing error log.
+
+Record:
+
+- Document ID.
+- Original filename.
+- Processing stage.
+- Error category.
+- Error description.
+- Processing timestamp.
+- Retry count.
+- Parser version.
+- User action.
+- Final status.
+
+Provide meaningful errors such as:
+
+- Unsupported File Format.
+- Invalid JSON.
+- Corrupt PDF.
+- OCR Failed.
+- Unknown Document Type.
+- PAN Mismatch.
+- Assessment Year Mismatch.
+- Missing Mandatory Fields.
+- Duplicate Document.
+- Extraction Incomplete.
+- Storage Failure.
+- Permission Denied.
+
+Do not display a generic success message when extraction has failed.
+
+Do not mark a document as successfully analysed merely because it was uploaded.
+
+Upload success, extraction success, validation success and approval success must be separate statuses.
+
+---
+
+# PART J — TESTING AND QUALITY ASSURANCE
+
+## 28. MANDATORY MULTI-FILE TESTING
+
+Create a test environment with representative sample documents.
+
+Test the following:
+
+TEST 1:
+Upload one valid Income Tax JSON file.
+
+Expected:
+- Original filename retained.
+- JSON parsed.
+- Correct document classification.
+- Extracted details displayed.
+- No fabricated values.
+
+TEST 2:
+Upload five different documents simultaneously.
+
+Expected:
+- Five unique document records.
+- Five original filenames retained.
+- Five independent processing jobs.
+- Correct file-specific extracted details.
+- No filename overwriting.
+
+TEST 3:
+Upload ten files with similar filenames.
+
+Expected:
+- Every file retains its own unique Document ID.
+- Metadata remains independent.
+- No cross-file information mixing.
+
+TEST 4:
+Upload multiple JSON files for different clients.
+
+Expected:
+- Correct PAN matching.
+- Correct client assignment.
+- No mixing of taxpayer information.
+
+TEST 5:
+Upload AIS, TIS and Form 26AS together.
+
+Expected:
+- Separate document classification.
+- Separate source records.
+- Correct extracted information.
+- Unified reconciliation view.
+
+TEST 6:
+Upload a mixture of JSON, PDF, XLSX, CSV and scanned PDF.
+
+Expected:
+- Format-specific processing.
+- Correct document classification.
+- Independent extraction.
+- Clear failure reporting where processing is unsupported.
+
+TEST 7:
+Upload the same file twice.
+
+Expected:
+- Duplicate detection.
+- No silent overwrite.
+- Version history preserved.
+
+TEST 8:
+Upload a document with a PAN different from the selected client.
+
+Expected:
+- Mismatch warning.
+- No automatic incorrect client assignment.
+
+TEST 9:
+Upload a corrupt JSON file.
+
+Expected:
+- Clear parsing error.
+- Original file retained.
+- No fabricated extraction result.
+
+TEST 10:
+Upload additional files after a previous successful batch.
+
+Expected:
+- Earlier records remain unchanged.
+- New files receive new document IDs.
+- Existing filenames and metadata remain intact.
+
+TEST 11:
+Simulate one failed file within a multi-file batch.
+
+Expected:
+- Other valid files continue processing.
+- Failed file can be retried independently.
+- Batch status accurately reflects partial completion.
+
+TEST 12:
+Open previously uploaded documents.
+
+Expected:
+- Original document accessible.
+- Extracted details available.
+- Correct client and year association.
+- Complete processing history available.
+
+## 29. COMPLETE APPLICATION REGRESSION TESTING
+
+After consolidating duplicate functions, verify every affected module.
+
+Test:
+
+- Navigation.
+- Existing buttons.
+- Search.
+- Filters.
+- Import.
+- Export.
+- Calculations.
+- Reports.
+- User permissions.
+- Client permissions.
+- Approval workflows.
+- Database operations.
+- File storage.
+- Integrations.
+- Dashboard widgets.
+- Cross-suite data references.
+
+Do not remove an existing feature until its replacement has been verified.
+
+---
+
+# PART K — IMPLEMENTATION AND CHANGE CONTROL
+
+## 30. REQUIRED IMPLEMENTATION SEQUENCE
+
+STAGE 1:
+Complete application-wide feature inventory.
+
+STAGE 2:
+Identify duplicate and overlapping functions.
+
+STAGE 3:
+Prepare the old-to-new feature mapping.
+
+STAGE 4:
+Identify authoritative implementations.
+
+STAGE 5:
+Prepare the unified navigation architecture.
+
+STAGE 6:
+Inspect the document upload and analysis architecture.
+
+STAGE 7:
+Correct independent multi-file upload handling.
+
+STAGE 8:
+Correct JSON parsing and schema validation.
+
+STAGE 9:
+Correct PDF, Excel and OCR extraction.
+
+STAGE 10:
+Implement AIS/TIS/26AS analysis and reconciliation.
+
+STAGE 11:
+Correct client and PAN matching.
+
+STAGE 12:
+Implement document history and duplicate detection.
+
+STAGE 13:
+Redesign the document processing interface.
+
+STAGE 14:
+Connect all consolidated functions.
+
+STAGE 15:
+Complete regression testing.
+
+STAGE 16:
+Provide screenshots and implementation reports.
+
+### STRICT CHANGE CONTROL
+
+Do not make destructive changes to production data.
+
+Do not delete database collections.
+
+Do not remove working features.
+
+Do not create duplicate database structures.
+
+Do not introduce sample or demo records into production.
+
+Do not silently discard extracted information.
+
+Do not overwrite uploaded files.
+
+Do not replace original filenames.
+
+Do not claim that JSON analysis works unless it has been tested against representative valid and invalid files.
+
+If an existing function cannot be safely consolidated, retain it and report the reason.
+
+If a technical issue requires a migration, explain the migration and its impact before applying destructive changes.
+
+---
+
+# PART L — FINAL ACCEPTANCE REPORT
+
+## 31. PROVIDE A COMPLETE IMPLEMENTATION REPORT
+
+After implementation, provide the following:
+
+A. APPLICATION-WIDE AUDIT
+- Total suites inspected.
+- Total tabs inspected.
+- Total sub-tabs inspected.
+- Duplicate functions identified.
+- Duplicate functions consolidated.
+- Distinct functions retained.
+- Unresolved duplicate functions.
+
+B. DOCUMENT INTELLIGENCE
+- File formats tested.
+- JSON schemas tested.
+- Multiple-file upload test results.
+- Filename preservation test.
+- PAN matching test.
+- Assessment Year matching test.
+- AIS/TIS/26AS analysis results.
+- Reconciliation test results.
+- Duplicate upload test.
+- Error handling test.
+
+C. DATA SAFETY
+- Existing records preserved.
+- Existing documents preserved.
+- Database changes.
+- Migration results.
+- Backup verification.
+- Integration verification.
+
+D. FUNCTIONAL TESTING
+For every feature, report:
+
+PASS
+PARTIAL
+FAIL
+NOT TESTED
+
+Do not report an untested function as successful.
+
+Provide screenshots of:
+1. Consolidated navigation.
+2. GST Suite.
+3. Income Tax & ITR Suite.
+4. Two separate Act slots.
+5. TDS Suite.
+6. Accounting Suite.
+7. Audit Suite.
+8. Company & ROC Suite.
+9. Payroll Suite.
+10. Client Document Repository.
+11. Multiple-file upload screen.
+12. JSON extraction results.
+13. Form 26AS analysis.
+14. AIS/TIS reconciliation.
+15. Individual document detail screen.
+16. Document processing error log.
+
+# FINAL EXECUTION DIRECTIVE
+
+Conduct a complete functional restructuring of the existing TAXMASTER PRO PRACTICE HUB.
+
+Inspect every suite, every tab, every sub-tab and every underlying functionality.
+
+Remove genuine duplicate functions appearing under different names and consolidate them into one authoritative functional module.
+
+Do not remove distinct functionality.
+
+Give every suite a logical, professional and properly organised navigation structure.
+
+MOST IMPORTANTLY, COMPLETELY CORRECT THE PRE-FILLED DATA / DOCUMENTS / FORM 26AS UPLOAD AND ANALYSIS SYSTEM.
+
+Every uploaded file must be independently identified, processed, analysed and stored.
+
+Every file must retain its original filename and its own unique document identity.
+
+Multiple uploaded files must never overwrite each other's names, taxpayer information, PAN, assessment year, financial details or extraction results.
+
+JSON files must be parsed according to their actual supported schemas.
+
+PDF, Excel, scanned documents and structured tax data must be processed using the appropriate extraction method.
+
+AIS, TIS, Form 26AS and ITR pre-filled data must be separately identified and correctly analysed, with a common reconciliation workspace.
+
+All extracted information must be validated before being used in tax computations or returns.
+
+Preserve the original uploaded documents and complete processing history.
+
+Maintain one Central Client Master, existing authentication, existing permissions, existing integrations and all existing production records.
+
+Do not rebuild the platform from scratch.
+
+Do not replace functional modules with sample screens.
+
+Do not introduce dummy data.
+
+Do not mark incomplete extraction as successful.
+
+The final platform must have one authoritative implementation for every common function, zero unnecessary duplicate navigation entries, reliable multi-file processing, accurate JSON extraction and properly controlled client-wise document management.
+
+**TAXMASTER PRO — ONE INTEGRATED CA PRACTICE PLATFORM. ONE AUTHORITATIVE FUNCTION PER CAPABILITY. ACCURATE DOCUMENT INTELLIGENCE. COMPLETE DATA TRACEABILITY. ZERO CROSS-FILE DATA MIXING.**

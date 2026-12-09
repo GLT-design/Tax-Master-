@@ -1,0 +1,1252 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isVerifiedEmail() && request.auth.uid == uid;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedEmail() && request.auth.token.email == 'ramucg1977@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() ||
+        (isVerifiedEmail() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isNonNegNumber(val) {
+      return (val is int || val is float) && val >= 0;
+    }
+
+    function isNonNegInt(val) {
+      return val is int && val >= 0;
+    }
+
+    // Validation Helpers (Strictly synchronized with firebase-blueprint.json)
+    function isValidUserPrivateProfile(data, uid) {
+      return data.keys().hasAll(['ownerId', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == uid
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspace(data) {
+      return data.keys().hasAll([
+          'ownerId', 'firmName', 'clientCode', 'fy', 'syncRevision',
+          'totalEmployees', 'presentToday', 'absentToday',
+          'pendingLeaveApprovals', 'pendingAttendanceApprovals',
+          'latestMonth', 'monthlyPayrollNet', 'monthlyPayrollGross',
+          'pendingPayrollApprovals', 'nextStatutoryDue', 'pendingStatutoryLiability',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'firmName', 'clientCode', 'fy', 'syncRevision',
+          'totalEmployees', 'presentToday', 'absentToday',
+          'pendingLeaveApprovals', 'pendingAttendanceApprovals',
+          'latestMonth', 'monthlyPayrollNet', 'monthlyPayrollGross',
+          'pendingPayrollApprovals', 'nextStatutoryDue', 'pendingStatutoryLiability',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.firmName is string && data.firmName.size() >= 1 && data.firmName.size() <= 160
+        && data.clientCode is string && data.clientCode.size() >= 1 && data.clientCode.size() <= 64
+        && data.fy is string && data.fy.size() >= 4 && data.fy.size() <= 24
+        && isNonNegInt(data.syncRevision)
+        && isNonNegInt(data.totalEmployees)
+        && isNonNegInt(data.presentToday)
+        && isNonNegInt(data.absentToday)
+        && isNonNegInt(data.pendingLeaveApprovals)
+        && isNonNegInt(data.pendingAttendanceApprovals)
+        && data.latestMonth is string && data.latestMonth.size() >= 4 && data.latestMonth.size() <= 16
+        && isNonNegNumber(data.monthlyPayrollNet)
+        && isNonNegNumber(data.monthlyPayrollGross)
+        && isNonNegInt(data.pendingPayrollApprovals)
+        && data.nextStatutoryDue is string && data.nextStatutoryDue.size() >= 1 && data.nextStatutoryDue.size() <= 80
+        && isNonNegNumber(data.pendingStatutoryLiability)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEmployee(data, workspaceId, employeeId) {
+      return data.keys().hasAll([
+          'ownerId', 'workspaceId', 'employeeId', 'empCode', 'fullName', 'pan',
+          'designation', 'department', 'doj', 'status', 'taxRegime',
+          'monthlyBasic', 'monthlyHra', 'monthlyAllowances',
+          'pfApplicable', 'esiApplicable', 'lwfApplicable', 'ptMonthly',
+          'qrToken', 'hasPhoto', 'active', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'workspaceId', 'employeeId', 'empCode', 'fullName', 'pan',
+          'email', 'phone', 'designation', 'department', 'doj', 'dob',
+          'employmentType', 'workMode', 'status', 'taxRegime',
+          'monthlyBasic', 'monthlyHra', 'monthlyAllowances', 'specialAllowance',
+          'pfApplicable', 'esiApplicable', 'lwfApplicable', 'ptMonthly',
+          'bankName', 'bankAccountMasked', 'ifscCode', 'qrToken', 'hasPhoto',
+          'linkedUserId', 'active', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isValidId(data.workspaceId) && data.workspaceId == workspaceId
+        && isValidId(data.employeeId) && data.employeeId == employeeId
+        && data.empCode is string && data.empCode.size() >= 1 && data.empCode.size() <= 40
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 140
+        && data.pan is string && data.pan.size() >= 1 && data.pan.size() <= 16
+        && (!('email' in data) || (data.email is string && data.email.size() <= 160))
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 32))
+        && data.designation is string && data.designation.size() >= 1 && data.designation.size() <= 100
+        && data.department is string && data.department.size() >= 1 && data.department.size() <= 100
+        && data.doj is string && data.doj.size() >= 4 && data.doj.size() <= 20
+        && (!('dob' in data) || (data.dob is string && data.dob.size() <= 20))
+        && (!('employmentType' in data) || (data.employmentType is string && data.employmentType.size() <= 40))
+        && (!('workMode' in data) || (data.workMode is string && data.workMode.size() <= 40))
+        && data.status is string && data.status.size() >= 1 && data.status.size() <= 32
+        && data.taxRegime in ['New', 'Old']
+        && isNonNegNumber(data.monthlyBasic)
+        && isNonNegNumber(data.monthlyHra)
+        && isNonNegNumber(data.monthlyAllowances)
+        && (!('specialAllowance' in data) || isNonNegNumber(data.specialAllowance))
+        && data.pfApplicable is bool
+        && data.esiApplicable is bool
+        && data.lwfApplicable is bool
+        && isNonNegNumber(data.ptMonthly)
+        && (!('bankName' in data) || (data.bankName is string && data.bankName.size() <= 80))
+        && (!('bankAccountMasked' in data) || (data.bankAccountMasked is string && data.bankAccountMasked.size() <= 32))
+        && (!('ifscCode' in data) || (data.ifscCode is string && data.ifscCode.size() <= 16))
+        && data.qrToken is string && data.qrToken.size() >= 1 && data.qrToken.size() <= 120
+        && data.hasPhoto is bool
+        && (!('linkedUserId' in data) || (data.linkedUserId is string && data.linkedUserId.size() <= 128))
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVaultDoc(data, workspaceId, docId) {
+      return data.keys().hasAll([
+          'ownerId', 'workspaceId', 'docId', 'employeeId', 'empCode', 'employeeName',
+          'docCategory', 'title', 'fileName', 'verified', 'uploadedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'workspaceId', 'docId', 'employeeId', 'empCode', 'employeeName',
+          'docCategory', 'title', 'fileName', 'verified', 'verifiedBy', 'uploadedAt', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isValidId(data.workspaceId) && data.workspaceId == workspaceId
+        && isValidId(data.docId) && data.docId == docId
+        && isValidId(data.employeeId)
+        && data.empCode is string && data.empCode.size() >= 1 && data.empCode.size() <= 40
+        && data.employeeName is string && data.employeeName.size() >= 1 && data.employeeName.size() <= 140
+        && data.docCategory is string && data.docCategory.size() >= 1 && data.docCategory.size() <= 60
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 180
+        && data.verified is bool
+        && (!('verifiedBy' in data) || (data.verifiedBy is string && data.verifiedBy.size() <= 120))
+        && data.uploadedAt is string && data.uploadedAt.size() >= 4 && data.uploadedAt.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCopilotBrief(data, workspaceId, briefId) {
+      return data.keys().hasAll([
+          'ownerId', 'workspaceId', 'briefId', 'topic', 'promptSummary', 'responseText', 'modelName', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'workspaceId', 'briefId', 'topic', 'promptSummary', 'responseText', 'modelName', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isValidId(data.workspaceId) && data.workspaceId == workspaceId
+        && isValidId(data.briefId) && data.briefId == briefId
+        && data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 120
+        && data.promptSummary is string && data.promptSummary.size() >= 1 && data.promptSummary.size() <= 600
+        && data.responseText is string && data.responseText.size() >= 1 && data.responseText.size() <= 8000
+        && data.modelName is string && data.modelName.size() >= 1 && data.modelName.size() <= 64
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isWorkspaceOwner(workspaceId) {
+      return isVerifiedEmail() &&
+        get(/databases/$(database)/documents/payrollWorkspaces/$(workspaceId)).data.ownerId == request.auth.uid;
+    }
+
+    function workspaceExistsForWrite(workspaceId) {
+      return existsAfter(/databases/$(database)/documents/payrollWorkspaces/$(workspaceId)) &&
+        getAfter(/databases/$(database)/documents/payrollWorkspaces/$(workspaceId)).data.ownerId == request.auth.uid;
+    }
+
+    /* ---------- CENTRALIZED CLIENT MASTER & DOCUMENT REPO HELPERS ---------- */
+    function isValidClientWorkspace(data) {
+      return data.keys().hasAll([
+          'ownerId', 'firmName', 'fy', 'syncRevision',
+          'totalClients', 'activeClients', 'totalCentralDocs',
+          'pendingApprovals', 'pendingKycCount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'firmName', 'fy', 'syncRevision',
+          'totalClients', 'activeClients', 'totalCentralDocs',
+          'pendingApprovals', 'pendingKycCount', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.firmName is string && data.firmName.size() >= 1 && data.firmName.size() <= 160
+        && data.fy is string && data.fy.size() >= 4 && data.fy.size() <= 24
+        && isNonNegInt(data.syncRevision)
+        && isNonNegInt(data.totalClients)
+        && isNonNegInt(data.activeClients)
+        && isNonNegInt(data.totalCentralDocs)
+        && isNonNegInt(data.pendingApprovals)
+        && isNonNegInt(data.pendingKycCount)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCloudClient(data, workspaceId, clientDocId) {
+      return data.keys().hasAll([
+          'ownerId', 'workspaceId', 'clientDocId', 'clientId', 'code', 'name', 'pan',
+          'constitutionCategory', 'lifecycleStatus', 'kycStatus', 'isHni', 'active',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'workspaceId', 'clientDocId', 'clientId', 'code', 'name', 'pan',
+          'tan', 'gstin', 'constitutionCategory', 'constitutionSubtype',
+          'lifecycleStatus', 'priorityLevel', 'kycStatus', 'isHni',
+          'bankAccountMasked', 'aadhaarMasked', 'assignedManager', 'clientGroupName',
+          'suitesSummary', 'active', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isValidId(data.workspaceId) && data.workspaceId == workspaceId
+        && isValidId(data.clientDocId) && data.clientDocId == clientDocId
+        && data.clientId is string && data.clientId.size() >= 1 && data.clientId.size() <= 40
+        && data.code is string && data.code.size() >= 1 && data.code.size() <= 40
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
+        && data.pan is string && data.pan.size() >= 1 && data.pan.size() <= 16
+        && (!('tan' in data) || (data.tan is string && data.tan.size() <= 16))
+        && (!('gstin' in data) || (data.gstin is string && data.gstin.size() <= 20))
+        && data.constitutionCategory in ['INDIVIDUAL', 'HUF', 'PROPRIETORSHIP', 'PARTNERSHIP', 'LLP', 'COMPANY', 'TRUST_INSTITUTION', 'HNI']
+        && (!('constitutionSubtype' in data) || (data.constitutionSubtype is string && data.constitutionSubtype.size() <= 100))
+        && data.lifecycleStatus in ['Active', 'Inactive', 'Suspended', 'Closed']
+        && (!('priorityLevel' in data) || data.priorityLevel in ['Normal', 'Important', 'Critical', 'HNI'])
+        && data.kycStatus in ['Verified', 'Pending KYC', 'Incomplete']
+        && data.isHni is bool
+        && (!('bankAccountMasked' in data) || (data.bankAccountMasked is string && data.bankAccountMasked.size() <= 32))
+        && (!('aadhaarMasked' in data) || (data.aadhaarMasked is string && data.aadhaarMasked.size() <= 24))
+        && (!('assignedManager' in data) || (data.assignedManager is string && data.assignedManager.size() <= 120))
+        && (!('clientGroupName' in data) || (data.clientGroupName is string && data.clientGroupName.size() <= 120))
+        && (!('suitesSummary' in data) || (data.suitesSummary is string && data.suitesSummary.size() <= 200))
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCloudPortalCred(data, workspaceId, credId) {
+      return data.keys().hasAll([
+          'ownerId', 'workspaceId', 'credId', 'clientCode', 'portalId', 'portalName',
+          'portalCategory', 'maskedLoginId', 'hasEncryptedPassword', 'authMode', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'workspaceId', 'credId', 'clientCode', 'branchOrGstin', 'portalId', 'portalName',
+          'portalCategory', 'maskedLoginId', 'hasEncryptedPassword', 'encryptedEnvelopeJson',
+          'authMode', 'responsibleStaff', 'expiryDate', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isValidId(data.workspaceId) && data.workspaceId == workspaceId
+        && isValidId(data.credId) && data.credId == credId
+        && data.clientCode is string && data.clientCode.size() >= 1 && data.clientCode.size() <= 40
+        && (!('branchOrGstin' in data) || (data.branchOrGstin is string && data.branchOrGstin.size() <= 40))
+        && data.portalId is string && data.portalId.size() >= 1 && data.portalId.size() <= 64
+        && data.portalName is string && data.portalName.size() >= 1 && data.portalName.size() <= 160
+        && data.portalCategory is string && data.portalCategory.size() >= 1 && data.portalCategory.size() <= 64
+        && data.maskedLoginId is string && data.maskedLoginId.size() >= 1 && data.maskedLoginId.size() <= 64
+        && data.hasEncryptedPassword is bool
+        && (!('encryptedEnvelopeJson' in data) || (data.encryptedEnvelopeJson is string && data.encryptedEnvelopeJson.size() <= 1500))
+        && data.authMode is string && data.authMode.size() >= 1 && data.authMode.size() <= 48
+        && (!('responsibleStaff' in data) || (data.responsibleStaff is string && data.responsibleStaff.size() <= 120))
+        && (!('expiryDate' in data) || (data.expiryDate is string && data.expiryDate.size() <= 24))
+        && data.status in ['Active', 'Expiring Soon', 'Expired', 'Disabled', 'Verification Pending']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCloudRepoDoc(data, workspaceId, docId) {
+      return data.keys().hasAll([
+          'ownerId', 'workspaceId', 'docId', 'clientId', 'clientCode', 'categoryFolder',
+          'subfolderCode', 'subfolderName', 'suiteName', 'fy', 'title', 'fileName',
+          'sha256Hash', 'versionNumber', 'approvalStatus', 'isArchived', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'workspaceId', 'docId', 'clientId', 'clientCode', 'categoryFolder',
+          'subfolderCode', 'subfolderName', 'suiteName', 'fy', 'title', 'fileName',
+          'sha256Hash', 'versionNumber', 'approvalStatus', 'expiryDate', 'preparedBy',
+          'reviewedBy', 'isArchived', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isValidId(data.workspaceId) && data.workspaceId == workspaceId
+        && isValidId(data.docId) && data.docId == docId
+        && data.clientId is string && data.clientId.size() >= 1 && data.clientId.size() <= 40
+        && data.clientCode is string && data.clientCode.size() >= 1 && data.clientCode.size() <= 40
+        && data.categoryFolder is string && data.categoryFolder.size() >= 1 && data.categoryFolder.size() <= 40
+        && data.subfolderCode is string && data.subfolderCode.size() >= 1 && data.subfolderCode.size() <= 8
+        && data.subfolderName is string && data.subfolderName.size() >= 1 && data.subfolderName.size() <= 140
+        && data.suiteName is string && data.suiteName.size() >= 1 && data.suiteName.size() <= 60
+        && data.fy is string && data.fy.size() >= 2 && data.fy.size() <= 24
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 180
+        && data.sha256Hash is string && data.sha256Hash.size() >= 8 && data.sha256Hash.size() <= 80
+        && isNonNegInt(data.versionNumber) && data.versionNumber >= 1
+        && data.approvalStatus in ['Draft', 'Pending Review', 'Approved', 'Rejected', 'Archived']
+        && (!('expiryDate' in data) || (data.expiryDate is string && data.expiryDate.size() <= 24))
+        && (!('preparedBy' in data) || (data.preparedBy is string && data.preparedBy.size() <= 120))
+        && (!('reviewedBy' in data) || (data.reviewedBy is string && data.reviewedBy.size() <= 120))
+        && data.isArchived is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCloudChangeApproval(data, workspaceId, reqId) {
+      return data.keys().hasAll([
+          'ownerId', 'workspaceId', 'reqId', 'clientCode', 'clientName',
+          'changeCategory', 'summaryText', 'requestedBy', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'workspaceId', 'reqId', 'clientCode', 'clientName',
+          'changeCategory', 'summaryText', 'requestedBy', 'status',
+          'reviewedBy', 'reviewRemarks', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isValidId(data.workspaceId) && data.workspaceId == workspaceId
+        && isValidId(data.reqId) && data.reqId == reqId
+        && data.clientCode is string && data.clientCode.size() >= 1 && data.clientCode.size() <= 40
+        && data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 160
+        && data.changeCategory is string && data.changeCategory.size() >= 1 && data.changeCategory.size() <= 64
+        && data.summaryText is string && data.summaryText.size() >= 1 && data.summaryText.size() <= 600
+        && data.requestedBy is string && data.requestedBy.size() >= 1 && data.requestedBy.size() <= 120
+        && data.status in ['Pending Approval', 'Approved', 'Rejected']
+        && (!('reviewedBy' in data) || (data.reviewedBy is string && data.reviewedBy.size() <= 120))
+        && (!('reviewRemarks' in data) || (data.reviewRemarks is string && data.reviewRemarks.size() <= 300))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isClientWorkspaceOwner(workspaceId) {
+      return isVerifiedEmail() &&
+        get(/databases/$(database)/documents/clientWorkspaces/$(workspaceId)).data.ownerId == request.auth.uid;
+    }
+
+    function clientWorkspaceExistsForWrite(workspaceId) {
+      return existsAfter(/databases/$(database)/documents/clientWorkspaces/$(workspaceId)) &&
+        getAfter(/databases/$(database)/documents/clientWorkspaces/$(workspaceId)).data.ownerId == request.auth.uid;
+    }
+
+    /* ---------- ENTERPRISE CLOUD SYNC & ACCOUNTING WORKBENCH HELPERS ---------- */
+    function isValidCloudSyncWorkspace(data, workspaceId) {
+      return data.keys().hasAll([
+          'ownerId', 'workspaceId', 'firmName', 'fy', 'syncRevision',
+          'clientCount', 'voucherCount', 'pendingQueueCount',
+          'openConflictCount', 'connectedErps', 'updatedBy',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'workspaceId', 'firmName', 'fy', 'syncRevision',
+          'clientCount', 'voucherCount', 'pendingQueueCount',
+          'openConflictCount', 'connectedErps', 'updatedBy',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isValidId(data.workspaceId) && data.workspaceId == workspaceId
+        && data.firmName is string && data.firmName.size() >= 1 && data.firmName.size() <= 160
+        && data.fy is string && data.fy.size() >= 2 && data.fy.size() <= 24
+        && isNonNegInt(data.syncRevision)
+        && isNonNegInt(data.clientCount)
+        && isNonNegInt(data.voucherCount)
+        && isNonNegInt(data.pendingQueueCount)
+        && isNonNegInt(data.openConflictCount)
+        && isNonNegInt(data.connectedErps)
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCloudSyncRecord(data, workspaceId, recordId) {
+      return data.keys().hasAll([
+          'ownerId', 'workspaceId', 'recordId', 'globalId', 'clientId', 'organizationId',
+          'sourceSuite', 'entityType', 'entityLabel', 'versionNumber',
+          'idempotencyKey', 'payloadHash', 'syncStatus', 'modifiedBy',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'workspaceId', 'recordId', 'globalId', 'clientId', 'organizationId',
+          'sourceSuite', 'entityType', 'entityLabel', 'versionNumber',
+          'idempotencyKey', 'payloadHash', 'syncStatus', 'modifiedBy',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isValidId(data.workspaceId) && data.workspaceId == workspaceId
+        && isValidId(data.recordId) && data.recordId == recordId
+        && data.globalId is string && data.globalId.size() >= 1 && data.globalId.size() <= 128
+        && data.clientId is string && data.clientId.size() >= 1 && data.clientId.size() <= 64
+        && data.organizationId is string && data.organizationId.size() >= 1 && data.organizationId.size() <= 64
+        && data.sourceSuite is string && data.sourceSuite.size() >= 1 && data.sourceSuite.size() <= 40
+        && data.entityType is string && data.entityType.size() >= 1 && data.entityType.size() <= 64
+        && data.entityLabel is string && data.entityLabel.size() >= 1 && data.entityLabel.size() <= 160
+        && isNonNegInt(data.versionNumber) && data.versionNumber >= 1
+        && data.idempotencyKey is string && data.idempotencyKey.size() >= 4 && data.idempotencyKey.size() <= 160
+        && data.payloadHash is string && data.payloadHash.size() >= 4 && data.payloadHash.size() <= 80
+        && data.syncStatus in ['Synced', 'Pending', 'Failed', 'Conflict']
+        && data.modifiedBy is string && data.modifiedBy.size() >= 1 && data.modifiedBy.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCloudConnectorConfig(data, workspaceId, connectorId) {
+      return data.keys().hasAll([
+          'ownerId', 'workspaceId', 'connectorId', 'connectorType', 'displayName',
+          'status', 'clientCode', 'autoSyncEnabled', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'workspaceId', 'connectorId', 'connectorType', 'displayName',
+          'status', 'clientCode', 'autoSyncEnabled', 'lastSyncedAt', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isValidId(data.workspaceId) && data.workspaceId == workspaceId
+        && isValidId(data.connectorId) && data.connectorId == connectorId
+        && data.connectorType is string && data.connectorType.size() >= 1 && data.connectorType.size() <= 40
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.status in ['Connected', 'Disconnected', 'Not Configured', 'Syncing', 'Error']
+        && data.clientCode is string && data.clientCode.size() >= 1 && data.clientCode.size() <= 40
+        && data.autoSyncEnabled is bool
+        && (!('lastSyncedAt' in data) || (data.lastSyncedAt is string && data.lastSyncedAt.size() <= 40))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCloudAccountingWorkbench(data, workspaceId, workbenchId) {
+      return data.keys().hasAll([
+          'ownerId', 'workspaceId', 'workbenchId', 'clientCode', 'fy',
+          'stagedImportCount', 'mappingRuleCount', 'openScrutinyCount',
+          'approvedAdjustmentsCount', 'workpapersSignedCount', 'snapshotHash',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'workspaceId', 'workbenchId', 'clientCode', 'fy',
+          'stagedImportCount', 'mappingRuleCount', 'openScrutinyCount',
+          'approvedAdjustmentsCount', 'workpapersSignedCount', 'snapshotHash',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isValidId(data.workspaceId) && data.workspaceId == workspaceId
+        && isValidId(data.workbenchId) && data.workbenchId == workbenchId
+        && data.clientCode is string && data.clientCode.size() >= 1 && data.clientCode.size() <= 40
+        && data.fy is string && data.fy.size() >= 2 && data.fy.size() <= 24
+        && isNonNegInt(data.stagedImportCount)
+        && isNonNegInt(data.mappingRuleCount)
+        && isNonNegInt(data.openScrutinyCount)
+        && isNonNegInt(data.approvedAdjustmentsCount)
+        && isNonNegInt(data.workpapersSignedCount)
+        && data.snapshotHash is string && data.snapshotHash.size() >= 4 && data.snapshotHash.size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isCloudSyncWorkspaceOwner(workspaceId) {
+      return isVerifiedEmail() &&
+        get(/databases/$(database)/documents/cloudSyncWorkspaces/$(workspaceId)).data.ownerId == request.auth.uid;
+    }
+
+    function cloudSyncWorkspaceExistsForWrite(workspaceId) {
+      return existsAfter(/databases/$(database)/documents/cloudSyncWorkspaces/$(workspaceId)) &&
+        getAfter(/databases/$(database)/documents/cloudSyncWorkspaces/$(workspaceId)).data.ownerId == request.auth.uid;
+    }
+
+    function isValidGovernanceWorkspace(data, workspaceId) {
+      return data.keys().hasAll([
+          'ownerId', 'workspaceId', 'firmName', 'syncRevision',
+          'totalUsers', 'activeUsers', 'templateCount', 'updatedBy',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'workspaceId', 'firmName', 'syncRevision',
+          'totalUsers', 'activeUsers', 'templateCount', 'updatedBy',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isValidId(data.workspaceId) && data.workspaceId == workspaceId
+        && data.firmName is string && data.firmName.size() >= 1 && data.firmName.size() <= 160
+        && isNonNegInt(data.syncRevision)
+        && isNonNegInt(data.totalUsers)
+        && isNonNegInt(data.activeUsers)
+        && isNonNegInt(data.templateCount)
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCloudUserGovernanceProfile(data, workspaceId, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'workspaceId', 'userId', 'username', 'displayName',
+          'role', 'accountStatus', 'authVersion', 'allocatedSuitesCount',
+          'clientAllocationMode', 'dashboardConfigId', 'dashboardConfigVersion',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'workspaceId', 'userId', 'username', 'displayName',
+          'role', 'accountStatus', 'authVersion', 'allocatedSuitesCount',
+          'clientAllocationMode', 'dashboardConfigId', 'dashboardConfigVersion',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isValidId(data.workspaceId) && data.workspaceId == workspaceId
+        && isValidId(data.userId) && data.userId == userId
+        && data.username is string && data.username.size() >= 1 && data.username.size() <= 80
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 140
+        && data.role in ['Super Admin', 'Admin', 'Manager', 'Team Leader', 'Articles', 'Reviewer', 'Staff']
+        && data.accountStatus in ['Active', 'Pending Setup', 'Suspended', 'Locked']
+        && isNonNegInt(data.authVersion)
+        && isNonNegInt(data.allocatedSuitesCount)
+        && data.clientAllocationMode in ['all', 'selected', 'group', 'department', 'assigned_only']
+        && data.dashboardConfigId is string && data.dashboardConfigId.size() >= 1 && data.dashboardConfigId.size() <= 128
+        && isNonNegInt(data.dashboardConfigVersion)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCloudUserDashboardConfig(data, workspaceId, configId) {
+      return data.keys().hasAll([
+          'ownerId', 'workspaceId', 'configId', 'userId', 'version',
+          'status', 'layoutPreset', 'notificationScope', 'configJson',
+          'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'workspaceId', 'configId', 'userId', 'version',
+          'status', 'layoutPreset', 'notificationScope', 'configJson',
+          'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isValidId(data.workspaceId) && data.workspaceId == workspaceId
+        && isValidId(data.configId) && data.configId == configId
+        && isValidId(data.userId)
+        && isNonNegInt(data.version)
+        && data.status in ['Draft', 'Published']
+        && data.layoutPreset in ['executive', 'compact', 'compliance_focus', 'custom']
+        && data.notificationScope in ['all_firm', 'allocated_suites_only', 'assigned_clients_only']
+        && data.configJson is string && data.configJson.size() >= 2 && data.configJson.size() <= 24000
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCloudDashboardTemplate(data, workspaceId, templateId) {
+      return data.keys().hasAll([
+          'ownerId', 'workspaceId', 'templateId', 'name', 'roleCategory',
+          'isSystemDefault', 'templateJson', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'workspaceId', 'templateId', 'name', 'roleCategory',
+          'isSystemDefault', 'templateJson', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isValidId(data.workspaceId) && data.workspaceId == workspaceId
+        && isValidId(data.templateId) && data.templateId == templateId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.roleCategory in ['Super Admin', 'Admin', 'Manager', 'Team Leader', 'Articles']
+        && data.isSystemDefault is bool
+        && data.templateJson is string && data.templateJson.size() >= 2 && data.templateJson.size() <= 24000
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCloudGovernanceAuditLog(data, workspaceId, logId) {
+      return data.keys().hasAll([
+          'ownerId', 'workspaceId', 'logId', 'actorId', 'actorName',
+          'actorRole', 'category', 'action', 'summary', 'timestampIso',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'workspaceId', 'logId', 'actorId', 'actorName',
+          'actorRole', 'targetUserId', 'category', 'action', 'summary',
+          'timestampIso', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isValidId(data.workspaceId) && data.workspaceId == workspaceId
+        && isValidId(data.logId) && data.logId == logId
+        && data.actorId is string && data.actorId.size() >= 1 && data.actorId.size() <= 128
+        && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 120
+        && data.actorRole is string && data.actorRole.size() >= 1 && data.actorRole.size() <= 48
+        && (!('targetUserId' in data) || (data.targetUserId is string && data.targetUserId.size() <= 128))
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 48
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 80
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 600
+        && data.timestampIso is string && data.timestampIso.size() >= 8 && data.timestampIso.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isGovernanceWorkspaceOwner(workspaceId) {
+      return isVerifiedEmail() &&
+        get(/databases/$(database)/documents/governanceWorkspaces/$(workspaceId)).data.ownerId == request.auth.uid;
+    }
+
+    function governanceWorkspaceExistsForWrite(workspaceId) {
+      return existsAfter(/databases/$(database)/documents/governanceWorkspaces/$(workspaceId)) &&
+        getAfter(/databases/$(database)/documents/governanceWorkspaces/$(workspaceId)).data.ownerId == request.auth.uid;
+    }
+
+    // Connection Probe Document (Read-only diagnostic path)
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // Admin Registry (Protected from client self-escalation)
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list, create, update, delete: if false;
+    }
+
+    // Private User Profiles (PII Isolation)
+    match /users/{userId}/private/profile {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserPrivateProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && (isOwner(userId) || isAdmin())
+        && isValidUserPrivateProfile(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Payroll Cloud Sync Workspaces
+    match /payrollWorkspaces/{workspaceId} {
+      allow get: if isValidId(workspaceId) && isVerifiedEmail() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedEmail() && (resource.data.ownerId == request.auth.uid || isBootstrappedAdmin());
+
+      allow create: if isValidId(workspaceId)
+        && isVerifiedEmail()
+        && isValidWorkspace(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(workspaceId)
+        && isVerifiedEmail()
+        && isValidWorkspace(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().ownerId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'firmName', 'clientCode', 'fy', 'syncRevision',
+              'totalEmployees', 'presentToday', 'absentToday',
+              'pendingLeaveApprovals', 'pendingAttendanceApprovals',
+              'latestMonth', 'monthlyPayrollNet', 'monthlyPayrollGross',
+              'pendingPayrollApprovals', 'nextStatutoryDue', 'pendingStatutoryLiability',
+              'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(workspaceId) && (isAdmin() || (isVerifiedEmail() && existing().ownerId == request.auth.uid));
+
+      // Subcollection 1: Centralized Employee Master
+      match /employees/{employeeId} {
+        allow get: if isValidId(workspaceId) && isValidId(employeeId) && (isWorkspaceOwner(workspaceId) || isAdmin());
+        allow list: if isVerifiedEmail() && (resource.data.ownerId == request.auth.uid || isBootstrappedAdmin());
+
+        allow create: if isValidId(workspaceId) && isValidId(employeeId)
+          && isVerifiedEmail()
+          && isValidEmployee(incoming(), workspaceId, employeeId)
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && workspaceExistsForWrite(workspaceId);
+
+        allow update: if isValidId(workspaceId) && isValidId(employeeId)
+          && isVerifiedEmail()
+          && isValidEmployee(incoming(), workspaceId, employeeId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().employeeId == existing().employeeId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (
+              isWorkspaceOwner(workspaceId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'empCode', 'fullName', 'pan', 'email', 'phone',
+                'designation', 'department', 'doj', 'dob',
+                'employmentType', 'workMode', 'status', 'taxRegime',
+                'monthlyBasic', 'monthlyHra', 'monthlyAllowances', 'specialAllowance',
+                'pfApplicable', 'esiApplicable', 'lwfApplicable', 'ptMonthly',
+                'bankName', 'bankAccountMasked', 'ifscCode', 'qrToken', 'hasPhoto',
+                'linkedUserId', 'active', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isValidId(workspaceId) && isValidId(employeeId) && (isWorkspaceOwner(workspaceId) || isAdmin());
+      }
+
+      // Subcollection 2: Employee Document Vault Metadata
+      match /vaultDocs/{docId} {
+        allow get: if isValidId(workspaceId) && isValidId(docId) && (isWorkspaceOwner(workspaceId) || isAdmin());
+        allow list: if isVerifiedEmail() && (resource.data.ownerId == request.auth.uid || isBootstrappedAdmin());
+
+        allow create: if isValidId(workspaceId) && isValidId(docId)
+          && isVerifiedEmail()
+          && isValidVaultDoc(incoming(), workspaceId, docId)
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && workspaceExistsForWrite(workspaceId);
+
+        allow update: if isValidId(workspaceId) && isValidId(docId)
+          && isVerifiedEmail()
+          && isValidVaultDoc(incoming(), workspaceId, docId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().docId == existing().docId
+          && incoming().employeeId == existing().employeeId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (
+              isWorkspaceOwner(workspaceId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'docCategory', 'title', 'fileName', 'verified', 'verifiedBy', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isValidId(workspaceId) && isValidId(docId) && (isWorkspaceOwner(workspaceId) || isAdmin());
+      }
+
+      // Subcollection 3: AI Copilot Advisory Briefs
+      match /copilotBriefs/{briefId} {
+        allow get: if isValidId(workspaceId) && isValidId(briefId) && (isWorkspaceOwner(workspaceId) || isAdmin());
+        allow list: if isVerifiedEmail() && (resource.data.ownerId == request.auth.uid || isBootstrappedAdmin());
+
+        allow create: if isValidId(workspaceId) && isValidId(briefId)
+          && isVerifiedEmail()
+          && isValidCopilotBrief(incoming(), workspaceId, briefId)
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && workspaceExistsForWrite(workspaceId);
+
+        allow update: if isValidId(workspaceId) && isValidId(briefId)
+          && isVerifiedEmail()
+          && isValidCopilotBrief(incoming(), workspaceId, briefId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().briefId == existing().briefId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (
+              isWorkspaceOwner(workspaceId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['topic', 'promptSummary', 'responseText', 'updatedAt'])
+            )
+          );
+
+        allow delete: if isValidId(workspaceId) && isValidId(briefId) && (isWorkspaceOwner(workspaceId) || isAdmin());
+      }
+    }
+
+    // Centralized Client Master & Unified Document Repository Cloud Sync
+    match /clientWorkspaces/{workspaceId} {
+      allow get: if isValidId(workspaceId) && isVerifiedEmail() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedEmail() && (resource.data.ownerId == request.auth.uid || isBootstrappedAdmin());
+
+      allow create: if isValidId(workspaceId)
+        && isVerifiedEmail()
+        && isValidClientWorkspace(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(workspaceId)
+        && isVerifiedEmail()
+        && isValidClientWorkspace(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().ownerId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'firmName', 'fy', 'syncRevision', 'totalClients', 'activeClients',
+              'totalCentralDocs', 'pendingApprovals', 'pendingKycCount', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(workspaceId) && (isAdmin() || (isVerifiedEmail() && existing().ownerId == request.auth.uid));
+
+      match /clients/{clientDocId} {
+        allow get: if isValidId(workspaceId) && isValidId(clientDocId) && (isClientWorkspaceOwner(workspaceId) || isAdmin());
+        allow list: if isVerifiedEmail() && (resource.data.ownerId == request.auth.uid || isBootstrappedAdmin());
+
+        allow create: if isValidId(workspaceId) && isValidId(clientDocId)
+          && isVerifiedEmail()
+          && isValidCloudClient(incoming(), workspaceId, clientDocId)
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && clientWorkspaceExistsForWrite(workspaceId);
+
+        allow update: if isValidId(workspaceId) && isValidId(clientDocId)
+          && isVerifiedEmail()
+          && isValidCloudClient(incoming(), workspaceId, clientDocId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().clientDocId == existing().clientDocId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (
+              isClientWorkspaceOwner(workspaceId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'clientId', 'code', 'name', 'pan', 'tan', 'gstin',
+                'constitutionCategory', 'constitutionSubtype',
+                'lifecycleStatus', 'priorityLevel', 'kycStatus', 'isHni',
+                'bankAccountMasked', 'aadhaarMasked', 'assignedManager', 'clientGroupName',
+                'suitesSummary', 'active', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isValidId(workspaceId) && isValidId(clientDocId) && (isClientWorkspaceOwner(workspaceId) || isAdmin());
+      }
+
+      match /portalCreds/{credId} {
+        allow get: if isValidId(workspaceId) && isValidId(credId) && (isClientWorkspaceOwner(workspaceId) || isAdmin());
+        allow list: if isVerifiedEmail() && (resource.data.ownerId == request.auth.uid || isBootstrappedAdmin());
+
+        allow create: if isValidId(workspaceId) && isValidId(credId)
+          && isVerifiedEmail()
+          && isValidCloudPortalCred(incoming(), workspaceId, credId)
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && clientWorkspaceExistsForWrite(workspaceId);
+
+        allow update: if isValidId(workspaceId) && isValidId(credId)
+          && isVerifiedEmail()
+          && isValidCloudPortalCred(incoming(), workspaceId, credId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().credId == existing().credId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (
+              isClientWorkspaceOwner(workspaceId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'clientCode', 'branchOrGstin', 'portalId', 'portalName', 'portalCategory',
+                'maskedLoginId', 'hasEncryptedPassword', 'encryptedEnvelopeJson',
+                'authMode', 'responsibleStaff', 'expiryDate', 'status', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isValidId(workspaceId) && isValidId(credId) && (isClientWorkspaceOwner(workspaceId) || isAdmin());
+      }
+
+      match /repoDocs/{docId} {
+        allow get: if isValidId(workspaceId) && isValidId(docId) && (isClientWorkspaceOwner(workspaceId) || isAdmin());
+        allow list: if isVerifiedEmail() && (resource.data.ownerId == request.auth.uid || isBootstrappedAdmin());
+
+        allow create: if isValidId(workspaceId) && isValidId(docId)
+          && isVerifiedEmail()
+          && isValidCloudRepoDoc(incoming(), workspaceId, docId)
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && clientWorkspaceExistsForWrite(workspaceId);
+
+        allow update: if isValidId(workspaceId) && isValidId(docId)
+          && isVerifiedEmail()
+          && isValidCloudRepoDoc(incoming(), workspaceId, docId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().docId == existing().docId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (
+              isClientWorkspaceOwner(workspaceId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'clientId', 'clientCode', 'categoryFolder', 'subfolderCode', 'subfolderName',
+                'suiteName', 'fy', 'title', 'fileName', 'sha256Hash', 'versionNumber',
+                'approvalStatus', 'expiryDate', 'preparedBy', 'reviewedBy', 'isArchived', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isValidId(workspaceId) && isValidId(docId) && (isClientWorkspaceOwner(workspaceId) || isAdmin());
+      }
+
+      match /changeApprovals/{reqId} {
+        allow get: if isValidId(workspaceId) && isValidId(reqId) && (isClientWorkspaceOwner(workspaceId) || isAdmin());
+        allow list: if isVerifiedEmail() && (resource.data.ownerId == request.auth.uid || isBootstrappedAdmin());
+
+        allow create: if isValidId(workspaceId) && isValidId(reqId)
+          && isVerifiedEmail()
+          && isValidCloudChangeApproval(incoming(), workspaceId, reqId)
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && clientWorkspaceExistsForWrite(workspaceId);
+
+        allow update: if isValidId(workspaceId) && isValidId(reqId)
+          && isVerifiedEmail()
+          && isValidCloudChangeApproval(incoming(), workspaceId, reqId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().reqId == existing().reqId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (
+              isClientWorkspaceOwner(workspaceId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'reviewedBy', 'reviewRemarks', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isValidId(workspaceId) && isValidId(reqId) && (isClientWorkspaceOwner(workspaceId) || isAdmin());
+      }
+    }
+
+    // Enterprise Cloud Sync, ERP Connector Status & Accounting Workbench Sync
+    match /cloudSyncWorkspaces/{workspaceId} {
+      allow get: if isValidId(workspaceId) && isVerifiedEmail() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedEmail() && (resource.data.ownerId == request.auth.uid || isBootstrappedAdmin());
+
+      allow create: if isValidId(workspaceId)
+        && isVerifiedEmail()
+        && isValidCloudSyncWorkspace(incoming(), workspaceId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(workspaceId)
+        && isVerifiedEmail()
+        && isValidCloudSyncWorkspace(incoming(), workspaceId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().workspaceId == existing().workspaceId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().ownerId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'firmName', 'fy', 'syncRevision', 'clientCount', 'voucherCount',
+              'pendingQueueCount', 'openConflictCount', 'connectedErps', 'updatedBy', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(workspaceId) && (isAdmin() || (isVerifiedEmail() && existing().ownerId == request.auth.uid));
+
+      match /syncRecords/{recordId} {
+        allow get: if isValidId(workspaceId) && isValidId(recordId) && (isCloudSyncWorkspaceOwner(workspaceId) || isAdmin());
+        allow list: if isVerifiedEmail() && (resource.data.ownerId == request.auth.uid || isBootstrappedAdmin());
+
+        allow create: if isValidId(workspaceId) && isValidId(recordId)
+          && isVerifiedEmail()
+          && isValidCloudSyncRecord(incoming(), workspaceId, recordId)
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && cloudSyncWorkspaceExistsForWrite(workspaceId);
+
+        allow update: if isValidId(workspaceId) && isValidId(recordId)
+          && isVerifiedEmail()
+          && isValidCloudSyncRecord(incoming(), workspaceId, recordId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().recordId == existing().recordId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (
+              isCloudSyncWorkspaceOwner(workspaceId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'versionNumber', 'idempotencyKey', 'payloadHash', 'syncStatus', 'modifiedBy', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isValidId(workspaceId) && isValidId(recordId) && (isCloudSyncWorkspaceOwner(workspaceId) || isAdmin());
+      }
+
+      match /connectorConfigs/{connectorId} {
+        allow get: if isValidId(workspaceId) && isValidId(connectorId) && (isCloudSyncWorkspaceOwner(workspaceId) || isAdmin());
+        allow list: if isVerifiedEmail() && (resource.data.ownerId == request.auth.uid || isBootstrappedAdmin());
+
+        allow create: if isValidId(workspaceId) && isValidId(connectorId)
+          && isVerifiedEmail()
+          && isValidCloudConnectorConfig(incoming(), workspaceId, connectorId)
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && cloudSyncWorkspaceExistsForWrite(workspaceId);
+
+        allow update: if isValidId(workspaceId) && isValidId(connectorId)
+          && isVerifiedEmail()
+          && isValidCloudConnectorConfig(incoming(), workspaceId, connectorId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().connectorId == existing().connectorId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (
+              isCloudSyncWorkspaceOwner(workspaceId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'displayName', 'status', 'clientCode', 'autoSyncEnabled', 'lastSyncedAt', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isValidId(workspaceId) && isValidId(connectorId) && (isCloudSyncWorkspaceOwner(workspaceId) || isAdmin());
+      }
+
+      match /accountingWorkbenches/{workbenchId} {
+        allow get: if isValidId(workspaceId) && isValidId(workbenchId) && (isCloudSyncWorkspaceOwner(workspaceId) || isAdmin());
+        allow list: if isVerifiedEmail() && (resource.data.ownerId == request.auth.uid || isBootstrappedAdmin());
+
+        allow create: if isValidId(workspaceId) && isValidId(workbenchId)
+          && isVerifiedEmail()
+          && isValidCloudAccountingWorkbench(incoming(), workspaceId, workbenchId)
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && cloudSyncWorkspaceExistsForWrite(workspaceId);
+
+        allow update: if isValidId(workspaceId) && isValidId(workbenchId)
+          && isVerifiedEmail()
+          && isValidCloudAccountingWorkbench(incoming(), workspaceId, workbenchId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().workbenchId == existing().workbenchId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (
+              isCloudSyncWorkspaceOwner(workspaceId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'stagedImportCount', 'mappingRuleCount', 'openScrutinyCount',
+                'approvedAdjustmentsCount', 'workpapersSignedCount', 'snapshotHash', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isValidId(workspaceId) && isValidId(workbenchId) && (isCloudSyncWorkspaceOwner(workspaceId) || isAdmin());
+      }
+    }
+
+    // Centralized Admin Control, User Governance & Individual Dashboard Configuration Sync
+    match /governanceWorkspaces/{workspaceId} {
+      allow get: if isValidId(workspaceId) && isVerifiedEmail() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedEmail() && (resource.data.ownerId == request.auth.uid || isBootstrappedAdmin());
+
+      allow create: if isValidId(workspaceId)
+        && isVerifiedEmail()
+        && isValidGovernanceWorkspace(incoming(), workspaceId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(workspaceId)
+        && isVerifiedEmail()
+        && isValidGovernanceWorkspace(incoming(), workspaceId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().workspaceId == existing().workspaceId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().ownerId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'firmName', 'syncRevision', 'totalUsers', 'activeUsers', 'templateCount', 'updatedBy', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(workspaceId) && (isAdmin() || (isVerifiedEmail() && existing().ownerId == request.auth.uid));
+
+      match /userGovernanceProfiles/{userId} {
+        allow get: if isValidId(workspaceId) && isValidId(userId) && (isGovernanceWorkspaceOwner(workspaceId) || isAdmin());
+        allow list: if isVerifiedEmail() && (resource.data.ownerId == request.auth.uid || isBootstrappedAdmin());
+
+        allow create: if isValidId(workspaceId) && isValidId(userId)
+          && isVerifiedEmail()
+          && isValidCloudUserGovernanceProfile(incoming(), workspaceId, userId)
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && governanceWorkspaceExistsForWrite(workspaceId);
+
+        allow update: if isValidId(workspaceId) && isValidId(userId)
+          && isVerifiedEmail()
+          && isValidCloudUserGovernanceProfile(incoming(), workspaceId, userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (
+              isGovernanceWorkspaceOwner(workspaceId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'username', 'displayName', 'role', 'accountStatus', 'authVersion',
+                'allocatedSuitesCount', 'clientAllocationMode', 'dashboardConfigId',
+                'dashboardConfigVersion', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isValidId(workspaceId) && isValidId(userId) && (isGovernanceWorkspaceOwner(workspaceId) || isAdmin());
+      }
+
+      match /dashboardConfigs/{configId} {
+        allow get: if isValidId(workspaceId) && isValidId(configId) && (isGovernanceWorkspaceOwner(workspaceId) || isAdmin());
+        allow list: if isVerifiedEmail() && (resource.data.ownerId == request.auth.uid || isBootstrappedAdmin());
+
+        allow create: if isValidId(workspaceId) && isValidId(configId)
+          && isVerifiedEmail()
+          && isValidCloudUserDashboardConfig(incoming(), workspaceId, configId)
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && governanceWorkspaceExistsForWrite(workspaceId);
+
+        allow update: if isValidId(workspaceId) && isValidId(configId)
+          && isVerifiedEmail()
+          && isValidCloudUserDashboardConfig(incoming(), workspaceId, configId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().configId == existing().configId
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (
+              isGovernanceWorkspaceOwner(workspaceId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'version', 'status', 'layoutPreset', 'notificationScope',
+                'configJson', 'updatedBy', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isValidId(workspaceId) && isValidId(configId) && (isGovernanceWorkspaceOwner(workspaceId) || isAdmin());
+      }
+
+      match /dashboardTemplates/{templateId} {
+        allow get: if isValidId(workspaceId) && isValidId(templateId) && (isGovernanceWorkspaceOwner(workspaceId) || isAdmin());
+        allow list: if isVerifiedEmail() && (resource.data.ownerId == request.auth.uid || isBootstrappedAdmin());
+
+        allow create: if isValidId(workspaceId) && isValidId(templateId)
+          && isVerifiedEmail()
+          && isValidCloudDashboardTemplate(incoming(), workspaceId, templateId)
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && governanceWorkspaceExistsForWrite(workspaceId);
+
+        allow update: if isValidId(workspaceId) && isValidId(templateId)
+          && isVerifiedEmail()
+          && isValidCloudDashboardTemplate(incoming(), workspaceId, templateId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().templateId == existing().templateId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (
+              isGovernanceWorkspaceOwner(workspaceId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'name', 'roleCategory', 'isSystemDefault', 'templateJson', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isValidId(workspaceId) && isValidId(templateId) && (isGovernanceWorkspaceOwner(workspaceId) || isAdmin());
+      }
+
+      match /governanceAuditLogs/{logId} {
+        allow get: if isValidId(workspaceId) && isValidId(logId) && (isGovernanceWorkspaceOwner(workspaceId) || isAdmin());
+        allow list: if isVerifiedEmail() && (resource.data.ownerId == request.auth.uid || isBootstrappedAdmin());
+
+        allow create: if isValidId(workspaceId) && isValidId(logId)
+          && isVerifiedEmail()
+          && isValidCloudGovernanceAuditLog(incoming(), workspaceId, logId)
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && governanceWorkspaceExistsForWrite(workspaceId);
+
+        allow update, delete: if false;
+      }
+    }
+  }
+}

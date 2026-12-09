@@ -1,0 +1,924 @@
+MASTER COMMAND: COMPLETE UPGRADE OF GST SUITE, INCOME TAX & ITR SUITE, TDS/TCS COMPLIANCE MANAGER AND FILING MODULE
+1. Primary Objective
+Now perform a complete, comprehensive, end-to-end upgrade of the existing application, including the GST Suite, Income Tax & ITR Suite, TDS/TCS Returns Filing Suite, Filing Information Module, Reconciliation Module, Dashboard, Reports, and all related components.
+Bring the entire application up to the latest applicable statutory requirements, rules, regulations, notifications, circulars, amendments, official return formats, validations, filing procedures, and compliance due dates applicable in India.
+Do not limit the implementation to a visual redesign. Implement all required frontend functionality, backend services, database changes, calculations, validations, integrations, imports, exports, and workflows.
+IMPORTANT: Do not leave out any existing feature, section, tab, field, return, report, or functionality. Preserve the existing application structure and enhance it comprehensively.
+2. GST Suite – Complete Implementation
+Upgrade the GST Suite to include all applicable GST returns, forms, statements, reconciliations, validations, and compliance procedures.
+Include, wherever applicable:
+GSTR-1
+GSTR-1A
+GSTR-2A
+GSTR-2B
+GSTR-3B
+GSTR-4
+GSTR-5
+GSTR-5A
+GSTR-6
+GSTR-7
+GSTR-8
+GSTR-9
+GSTR-9C
+GSTR-10
+GSTR-11
+CMP-08
+ITC-04
+GST challan and payment records
+GST registration and taxpayer master records
+GST notices, demands, and related compliance records
+Implement complete data-entry fields, validations, calculations, reconciliation features, return preparation, import/export, and reporting for each applicable form.
+GST Portal Integration
+Integrate with the official GST Common Portal:
+https://www.gst.gov.in/
+Implement a secure GSTN integration gateway supporting authorized and legally permitted APIs, taxpayer authentication workflows, GSTN JSON import/export, return data synchronization, reconciliation, and status tracking.
+Include:
+GSTIN validation
+GST taxpayer profile retrieval where authorized
+GSTR-1 and GSTR-3B data synchronization
+GSTR-2A and GSTR-2B data import
+GST purchase and sales reconciliation
+Input Tax Credit reconciliation
+GST challan and payment status synchronization
+GST return filing status synchronization
+GST JSON import and export
+GST portal connectivity diagnostics
+API response and error logging
+Do not simulate portal responses or display demo data as actual GSTN data.
+3. Income Tax & ITR Suite – Complete Implementation
+Implement a comprehensive Income Tax Suite covering the Income-tax Act, 1961, and the Income-tax Act, 2025, with the appropriate transition-year treatment.
+Support all applicable ITR forms, including ITR-1, ITR-2, ITR-3, ITR-4, ITR-5, ITR-6, ITR-7, ITR-U, and all other applicable notified return forms and statutory forms.
+Implement:
+Income computation
+Tax computation
+Tax regime selection
+Salary income
+House property income
+Business and professional income
+Capital gains
+Other sources of income
+Deductions and exemptions
+Advance tax
+Self-assessment tax
+TDS and TCS credits
+Tax payable and refund computation
+Interest calculations
+Return preparation and validation
+ITR JSON generation
+ITR JSON import
+Department pre-filled data import
+Tax computation reports
+Return filing status
+Acknowledgement details
+Defective return and notice tracking
+Income Tax Act Transition Logic
+Implement dynamic section codes, form applicability, tax rates, deductions, exemptions, and rules according to the selected financial year, assessment year, or tax year.
+For historical years governed by the Income-tax Act, 1961, display the applicable old section numbers.
+For tax years governed by the Income-tax Act, 2025, display the applicable new section numbers.
+Do not simply replace old section codes with new section codes globally.
+Maintain a year-wise statutory mapping database with:
+Old section number
+New section number
+Applicable Act
+Applicable financial year / assessment year / tax year
+Effective date
+Applicable rate
+Deduction or exemption limit
+Rule reference
+Notification reference
+Applicability conditions
+Automatically reflect the correct statutory section code in Deductee Records & Breakdown, Challan Details, Manual Filing Entry, Filing Modal, Computation Reports, and all other relevant sections.
+4. Income Tax Department Portal Integration
+Integrate with the official Income Tax e-Filing Portal:
+https://www.incometax.gov.in/
+Implement a secure Income Tax Department integration gateway for authorized portal connectivity and data synchronization.
+Required features:
+Income Tax portal login connectivity
+Secure authentication workflow
+Department pre-filled ITR JSON import
+ITR JSON validation
+ITR JSON parsing
+ITR JSON data mapping
+AIS import and synchronization
+TIS import and synchronization
+Form 26AS import and synchronization
+TDS/TCS credit reconciliation
+Tax payment and challan reconciliation
+Department return status retrieval
+Portal connection diagnostics
+Import history
+Error logs
+Data synchronization status
+Mandatory Import Display Correction
+When the department's pre-filled ITR JSON is imported into the software, all imported data must immediately be visible in the appropriate ITR forms, computation screens, schedules, and reports.
+The same applies to AIS, TIS, and Form 26AS.
+Do not merely upload or store the imported JSON file.
+Parse the JSON, map every supported field, save the data, populate the relevant screen, and show an import summary.
+If a field cannot be mapped, display it in an unmapped-data section instead of silently discarding it.
+5. Portal Login and Connectivity Diagnostics
+Correct all existing portal connectivity issues.
+When the user clicks Connect to GST Portal or Connect to Income Tax Portal:
+Open the official department website in a separate browser tab or dedicated external browser window.
+Keep the application open in its original tab.
+Clearly display the connection status inside the software.
+Identify authentication errors, blocked popups, session expiry, incorrect credentials, network failures, API errors, and unavailable services.
+Provide clear error messages.
+Maintain a connection diagnostics log.
+Provide a Retry Connection option.
+Provide a Disconnect option.
+Never store passwords, OTPs, or authentication secrets in plain text.
+Use only officially permitted authentication methods and APIs. Do not bypass CAPTCHA, MFA, or department security controls.
+If direct portal login automation or API synchronization is not officially available, implement the supported secure alternative, including user-assisted login and official JSON upload/download.
+6. Filing Modal – Advanced Filing Management
+Upgrade the Filing Modal with comprehensive compliance-related functionality.
+Include the following fields:
+Client Name
+TAN
+PAN
+Deductor Name
+Financial Year
+Assessment Year / Tax Year
+Quarter
+Return Type
+Form Number
+Section Code
+Section Rate
+Challan Details
+Challan Payment Date
+Challan Amount
+Due Date
+Actual Filing Date
+Delay in Days
+Filing Status
+Interest
+Late Filing Fees
+Penalty / Other Applicable Charges
+Remarks
+Predefined Filing Notes
+Dynamic Section Codes
+Implement year-wise section codes according to the applicable Income-tax Act, rules, and official notifications.
+When an old financial year or assessment year is selected, show the applicable old section code.
+When a new tax year governed by the Income-tax Act, 2025 is selected, show the applicable new section code.
+Automatically populate the section code and applicable rate in Deductee Records & Breakdown, Challan Details, and Manual Filing Entry.
+Predefined Text Templates
+Create a predefined text-template library for common filing notes.
+Allow users to select a template and automatically populate the remarks field.
+Include editable templates for:
+Return filed within due date
+Return filed after due date
+Challan payment delayed
+Challan payment completed
+Interest payable
+Late filing fees applicable
+Challan mismatch
+Deductee details pending
+Correction return filed
+Return successfully processed
+Department data reconciliation pending
+Templates must also work in Deductee Records & Breakdown, Challan Details, and Manual Filing Entry.
+7. Interest and Late Filing Fee Calculator
+Create a dedicated calculator tab within the Filing Modal.
+Calculate applicable interest, late filing fees, and other statutory charges according to the selected return type, section, financial year, and applicable law.
+Include:
+Original due date
+Actual payment date
+Actual filing date
+Number of days delayed
+Applicable interest rate
+Applicable late fee rate
+Interest amount
+Late filing fee
+Total amount payable
+For applicable TDS/TCS returns, calculate Section 234E late filing fees based on the number of days delayed, subject to the applicable statutory cap.
+For applicable delayed TDS payments, calculate the relevant interest under the applicable provisions.
+Use the appropriate provisions of the Income-tax Act, 1961, or Income-tax Act, 2025, depending on the relevant period.
+Provide a transparent calculation breakdown.
+Do not apply the same fee or interest formula to every return.
+All calculations must be configurable according to officially applicable statutory rules and effective dates.
+8. TDS/TCS Returns – Complete Filing and Compliance
+Implement all applicable TDS/TCS return forms, including:
+Form 24Q
+Form 26Q
+Form 27Q
+Form 27EQ
+Form 27A
+Form 16
+Form 16A
+Form 16B
+Form 16C
+Form 16D
+Form 16E
+Form 15G / 15H and corresponding applicable new-law forms
+Applicable correction statements and certificates
+Implement all applicable sections, rates, thresholds, deductee details, challan details, payment information, interest calculations, late fees, validations, and statutory filing procedures.
+Provide full deductor master, deductee master, challan master, return preparation, reconciliation, and correction-return functionality.
+9. FVU Generation, Import, Export, and TXT File Processing
+Implement a fully functional FVU and TXT file processing module.
+Support:
+TXT import
+FVU import
+FVU validation
+Return file generation
+TXT export
+FVU-compatible export where supported
+Third-party TDS software file import
+File structure validation
+TAN and PAN validation
+Challan matching
+Deductee matching
+Section code validation
+Rate validation
+Financial year and quarter validation
+Error identification
+Error correction
+Import summary
+Detailed error reports
+When a TXT file or FVU file from third-party software is imported:
+Read the complete file.
+Analyze the actual contents.
+Identify the file format and version.
+Parse every supported record.
+Map the records to the corresponding software fields.
+Import the actual data.
+Display the imported records in the relevant screens.
+Reconcile the imported data.
+Generate a detailed validation report.
+Preserve the original imported file for audit reference.
+Do not generate fictitious records.
+Do not display demo data for an imported file.
+Do not silently skip unsupported records.
+If an imported file contains errors, clearly identify the record number, field name, error description, and suggested correction.
+Use the official FVU utility/version and supported specifications. Do not claim that a file is FVU-valid unless it has passed the relevant validation.
+10. Filing Timeline and Bulk Status Update
+Implement a visual timeline component in the Filing Tab.
+For every filing record, display:
+Statutory due date
+Actual filing date
+Number of days delayed
+Filing status
+Compliance completion status
+Highlight delayed filings in red.
+Show timely filings in an appropriate neutral or positive visual style.
+Implement bulk status updates.
+Users must be able to:
+Select multiple filing records using checkboxes.
+Select all records.
+Update the selected records to a specific status.
+Confirm the bulk update through a confirmation modal.
+Save the updated records.
+View an update success/failure summary.
+11. Dashboard and Overview Enhancements
+Upgrade the Overview Dashboard with the following components.
+Filing Completion Summary
+Display the percentage of filings completed per client for the current financial year or tax year.
+Show:
+Total applicable filings
+Filed
+Pending
+Overdue
+Not Started
+Completion Percentage
+Insights Dashboard
+Use Recharts to create interactive visualizations showing:
+Filed vs Not Started returns
+Pending vs Completed filings
+Client-wise filing completion
+Quarter-wise filing performance
+Monthly compliance trends
+Overdue return analysis
+Ensure the charts use actual database records and update dynamically.
+Quick Actions Floating Menu
+Create a new QuickActions component.
+Display it as a floating action button at the bottom-right corner of the OverviewTab.
+Include icons and actions for:
+Add Filing
+Add Deductor
+Generate Report
+Use the existing functions:
+handleOpenAddFiling
+handleOpenAddDeductor
+handleExportExcel
+Do not create duplicate functions if these functions already exist.
+The QuickActions component must invoke the existing functions correctly.
+12. Filing Priority Filter
+Implement a priority filter in the Filing Tab.
+Classify pending filings according to the due date:
+High Priority: Due within 3 days
+Medium Priority: Due within 7 days
+Low Priority: Due after 7 days
+Overdue: Past the due date
+Provide filters for all priorities.
+Apply these filters dynamically using actual due dates and filing statuses.
+Exclude already-filed returns from pending priority classification.
+13. Due Date Alert and Notification System
+Implement a dedicated Notifications tab.
+Display:
+Upcoming due dates
+Due today
+Due within 3 days
+Due within 7 days
+Overdue filings
+Filing completion alerts
+Import error alerts
+Portal connection alerts
+Failed synchronization alerts
+Each notification must provide a direct link to the relevant filing record.
+Implement a Due Date Alert system with configurable alert thresholds.
+Create an Email Notifications module in Settings.
+When a user clicks Remind next to an overdue filing:
+Display a browser notification or alert.
+Prepare an appropriate email draft through a mailto link.
+Include client details, return type, quarter, financial year, due date, and filing status.
+Allow the user to review the message before sending.
+Do not claim that an email has been sent unless it has actually been sent through an authorized email integration.
+14. Print View and PDF Reports
+Upgrade the Print View component.
+Implement a professional Download as PDF feature.
+Generate formatted PDF reports containing:
+Client information
+Financial year
+Quarter
+Return type
+Due dates
+Actual filing dates
+Filing status
+Delay details
+Challan details
+Applicable interest
+Late filing fees
+Compliance summary
+Report generation date
+Include quarterly filing summaries, client-wise reports, overdue reports, statutory compliance reports, and reconciliation reports.
+Provide Excel, PDF, and supported TXT exports.
+The PDF output must be professionally formatted with page numbering, report titles, appropriate tables, headers, and footers.
+Do not rely exclusively on the browser's print-to-PDF function.
+15. Statutory Due Dates – Official Website Verification
+Create separate compliance calendars for:
+GST Suite
+Verify GST return due dates using the official GST Portal and applicable notifications.
+Official Portal:
+https://www.gst.gov.in/
+Income Tax & ITR Suite
+Verify ITR filing due dates, tax payment due dates, TDS/TCS return due dates, audit report due dates, and other statutory compliance deadlines using the official Income Tax Department and CBDT websites.
+Official Portal:
+https://www.incometax.gov.in/
+Official Tax Information Website:
+https://www.incometaxindia.gov.in/
+Implement:
+Financial year selection
+Assessment year selection
+Tax year selection
+Quarter selection
+Return type selection
+Client applicability
+Statutory due date
+Extended due date
+Actual filing date
+Filing status
+Notification reference
+Source URL
+Effective date
+Due dates must be dynamically maintained based on officially notified changes.
+Do not hardcode outdated due dates.
+Where an official extension is issued, update the applicable deadline without overwriting the original statutory due date.
+Maintain a clear audit trail of due date changes.
+16. Database and Application Architecture
+Review the entire existing codebase and application architecture.
+Implement or upgrade:
+Client Master
+Deductor Master
+GST Registration Master
+PAN Master
+TAN Master
+Filing Master
+Return Master
+Challan Master
+Deductee Master
+Section Code Master
+Statutory Rate Master
+Financial Year Master
+Tax Year Master
+Due Date Master
+Import/Export History
+Portal Integration Logs
+Notification Master
+Audit Trail
+Ensure that all modules are connected properly.
+Avoid duplicate records.
+Implement unique identifiers and appropriate relationships between clients, filings, challans, deductees, returns, and reports.
+Use persistent database storage.
+Do not use temporary in-memory data as the primary data source.
+17. Data Integrity and Validation
+Implement comprehensive validation across all modules.
+Validate:
+PAN
+TAN
+GSTIN
+Financial Year
+Assessment Year
+Tax Year
+Quarter
+Section Code
+Applicable Rate
+Challan Details
+Filing Due Date
+Actual Filing Date
+Return Type
+Imported JSON
+TXT files
+FVU files
+Ensure that:
+No invalid records are silently accepted.
+No imported data disappears after upload.
+No saved records are lost on refresh.
+No calculations are performed using incorrect statutory rates.
+No duplicate filing records are created unintentionally.
+No incorrect section code is automatically populated.
+No fake data is displayed in production.
+18. Existing Application Preservation
+Before modifying the application:
+Analyze the entire existing codebase.
+Identify all modules, components, tabs, functions, services, and database structures.
+Identify existing errors and incomplete features.
+Prepare a complete implementation plan.
+Upgrade the existing application without deleting functional components.
+Preserve existing handlers, functions, and data relationships.
+Integrate new features with the existing architecture.
+Remove duplicate functionality only after ensuring that all existing workflows remain operational.
+Do not create a separate disconnected application.
+Do not merely create static mockups.
+Do not replace working components with placeholder screens.
+19. Mandatory Testing and Quality Assurance
+Test every implemented module thoroughly.
+Perform:
+GST return preparation testing
+ITR preparation testing
+JSON import testing
+JSON export testing
+AIS import testing
+Form 26AS import testing
+TXT import testing
+FVU import testing
+FVU generation testing
+Section code mapping testing
+Interest calculation testing
+Late fee calculation testing
+Due date validation testing
+Portal connection testing
+PDF generation testing
+Excel export testing
+Bulk status update testing
+Dashboard chart testing
+Quick Actions testing
+Notification testing
+Database persistence testing
+Test actual imported files wherever available.
+For each failed test, identify the root cause, correct it, and retest.
+Do not mark a feature as completed merely because the button or screen has been created.
+20. Final Implementation Requirement
+Implement all of the above in the existing application.
+The final application must be:
+Fully functional
+Professionally designed
+Statutorily accurate
+Database-driven
+Secure
+User-friendly
+Easy to update
+Suitable for professional tax compliance workflows
+Capable of handling actual client data
+Free from demo records in actual import workflows
+Integrated across all relevant modules
+Provide a detailed final implementation report showing:
+All modules upgraded.
+All new features implemented.
+All bugs corrected.
+All portal integrations completed.
+All import/export features tested.
+All statutory calculations validated.
+All pending issues.
+All features requiring official API access, credentials, or external utilities.
+All testing results.
+All remaining limitations.
+FINAL COMMAND:
+Now inspect the existing application and implement this complete upgrade end-to-end. Do not stop after generating a plan, a UI design, or sample code. Implement all feasible features directly into the existing project, test each feature, correct all identified errors, and ensure that all modules work together without missing functionality.
+ADDITIONAL MASTER COMMAND: MULTIPLE WELCOME SCREENS, THREE DEDICATED DASHBOARDS AND CENTRALIZED COMMON UTILITIES SUITE
+21. Application Architecture – Four Dedicated Welcome Screens
+Redesign the existing application navigation architecture to include four distinct Welcome Screens.
+The application must provide:
+GST Suite – Dedicated Welcome Screen and Dashboard.
+Income Tax & ITR Suite – Dedicated Welcome Screen and Dashboard.
+TDS/TCS Suite – Dedicated Welcome Screen and Dashboard.
+Common Utilities & Maintenance Suite – Dedicated Welcome Screen and Dashboard.
+Each Welcome Screen must have its own independent dashboard, menu, navigation, features, reports, workflow, and module-specific functionality.
+The Master Data module must remain centralized and common to all three statutory suites.
+IMPORTANT: Do not merge the three statutory suites into a single dashboard. Each suite must function as an independent professional workspace while sharing the same centralized Master Data.
+22. Main Application Welcome Screen
+Create a professional Main Welcome Screen as the primary landing page after login.
+Display four visually distinct suite cards with professional icons, descriptions, quick statistics, and navigation buttons.
+Welcome Screen Layout
+CARD 1 – GST SUITE
+GST Return Filing
+GST Compliance Management
+GST Registration Management
+GSTR-1, GSTR-3B, GSTR-9 and other applicable returns
+GST Reconciliation
+GST Challan Management
+GST Reports
+GST Due Date Calendar
+GSTN Portal Integration
+GST Dashboard
+Button: OPEN GST SUITE
+CARD 2 – INCOME TAX & ITR SUITE
+Income Tax Return Preparation
+ITR-1 to ITR-7
+ITR-U and applicable forms
+Income Computation
+Tax Computation
+Tax Planning
+AIS / TIS / Form 26AS Reconciliation
+Pre-filled ITR JSON Import
+Income Tax Department Integration
+Income Tax Dashboard
+Button: OPEN INCOME TAX & ITR SUITE
+CARD 3 – TDS/TCS SUITE
+TDS Return Preparation
+TCS Return Preparation
+Form 24Q
+Form 26Q
+Form 27Q
+Form 27EQ
+Deductor Master
+Deductee Records & Breakdown
+Challan Management
+FVU Generation and Validation
+TXT Import / Export
+TDS/TCS Reconciliation
+TDS/TCS Filing Dashboard
+Button: OPEN TDS/TCS SUITE
+CARD 4 – COMMON UTILITIES & MAINTENANCE SUITE
+Master Data Management
+Maintenance
+Records Storage
+Backup & Restore
+DSC Maintenance
+Document Management
+User Management
+Application Settings
+Audit Trail
+Database Maintenance
+Import / Export Management
+Security & Access Control
+System Diagnostics
+Common Reports
+Software Updates
+Button: OPEN COMMON UTILITIES
+23. GST Suite – Independent Welcome Screen and Dashboard
+When the user opens the GST Suite, display a dedicated GST Welcome Screen.
+The dashboard must contain only GST-related statistics, features, reports, and shortcuts.
+Include:
+Total GST Clients
+Total GST Registrations
+Returns Due
+Returns Filed
+Pending Returns
+Overdue Returns
+GST Compliance Percentage
+GST Reconciliation Status
+GST Payment Status
+GSTN Connectivity Status
+Upcoming GST Due Dates
+Include GST-specific charts using Recharts.
+Provide GST-specific Quick Actions:
+Add GST Client
+Add GST Registration
+Prepare GSTR-1
+Prepare GSTR-3B
+Import GST JSON
+GST Reconciliation
+Generate GST Report
+All GST-related features must operate independently of the Income Tax and TDS/TCS dashboards.
+24. Income Tax & ITR Suite – Independent Welcome Screen and Dashboard
+When the user opens the Income Tax & ITR Suite, display a dedicated Income Tax Welcome Screen.
+Include:
+Total Income Tax Clients
+Total ITR Returns
+ITR Filed
+ITR Pending
+ITR Overdue
+Tax Computations Completed
+Tax Computations Pending
+Refund Cases
+Tax Payable Cases
+AIS / TIS Reconciliation Status
+Form 26AS Reconciliation Status
+Income Tax Portal Connectivity Status
+Upcoming Income Tax Due Dates
+Include ITR-specific Recharts dashboards.
+Provide Income Tax Quick Actions:
+Add Income Tax Client
+Prepare ITR
+Import Pre-filled JSON
+Import AIS
+Import Form 26AS
+Calculate Income Tax
+Generate ITR Report
+All Income Tax features must operate independently of the GST and TDS/TCS dashboards.
+25. TDS/TCS Suite – Independent Welcome Screen and Dashboard
+When the user opens the TDS/TCS Suite, display a dedicated TDS/TCS Welcome Screen.
+Include:
+Total Deductors
+Total TANs
+Total TDS Returns
+Total TCS Returns
+Returns Filed
+Returns Pending
+Returns Overdue
+Challans Pending
+Challans Matched
+Challans Unmatched
+Deductee Records
+FVU Generation Status
+FVU Validation Status
+TDS/TCS Compliance Percentage
+Upcoming TDS/TCS Due Dates
+Include TDS/TCS-specific Recharts dashboards.
+Provide TDS/TCS Quick Actions:
+Add Deductor
+Add Deductee
+Add Filing
+Add Challan
+Prepare 24Q
+Prepare 26Q
+Prepare 27Q
+Prepare 27EQ
+Generate FVU
+Import TXT / FVU
+Generate TDS/TCS Report
+All TDS/TCS features must operate independently of the GST and Income Tax dashboards.
+26. Centralized Master Data – Common to All Three Suites
+Implement a single centralized Master Data Management module shared across GST Suite, Income Tax & ITR Suite, and TDS/TCS Suite.
+The Master Data must be maintained only once.
+Any changes made to common Master Data must automatically reflect in all three suites wherever applicable.
+Include the following Master Data:
+Client Master
+Client ID
+Client Name
+Trade Name
+PAN
+TAN
+GSTIN
+Constitution of Business
+Address
+State
+PIN Code
+Contact Person
+Mobile Number
+Email Address
+Date of Incorporation
+Client Category
+Active / Inactive Status
+Common Master Records
+PAN Master
+TAN Master
+GSTIN Master
+Deductor Master
+Taxpayer Master
+Authorized Signatory Master
+Address Master
+State and Jurisdiction Master
+Financial Year Master
+Assessment Year Master
+Tax Year Master
+Section Code Master
+Statutory Rate Master
+Due Date Master
+Document Master
+Master Data Rules
+Do not create duplicate clients across suites.
+Use a common unique Client ID.
+Automatically retrieve existing client details when creating a filing.
+Keep GST, Income Tax, and TDS/TCS registration details separately linked to the same client.
+Allow clients to be active in one suite and inactive in another.
+Maintain a centralized client search.
+Provide common Add, Edit, View, Delete, and Archive functionality with appropriate access controls.
+Maintain a complete audit trail of Master Data changes.
+27. Common Utilities & Maintenance Suite
+Create a separate Welcome Screen and Dashboard for Common Utilities & Maintenance.
+This module must serve as the centralized administrative and utility workspace for the entire application.
+A. Maintenance Module
+Include:
+Client Master Maintenance
+Application Maintenance
+Database Maintenance
+Section Code Maintenance
+Statutory Rate Maintenance
+Due Date Maintenance
+Form Master Maintenance
+Return Type Maintenance
+Template Maintenance
+Configuration Maintenance
+System Diagnostics
+Error Log Management
+Version Management
+B. Records Storage Module
+Implement a comprehensive Records Storage and Document Management system.
+Include:
+Client-wise Document Storage
+GST Records
+Income Tax Records
+TDS/TCS Records
+Challan Records
+Return Acknowledgements
+Computation Reports
+Audit Reports
+Notices and Orders
+Form 26AS
+AIS / TIS
+ITR JSON Files
+GST JSON Files
+TXT Files
+FVU Files
+PDF Reports
+Excel Reports
+DSC-related Documents
+Provide:
+Client-wise folders
+Financial year-wise folders
+Suite-wise folders
+Document categorization
+Document search
+Upload / Download
+Preview
+Document versioning
+Archive
+Retention policies
+Secure access permissions
+C. Backup & Restore Module
+Implement a fully functional Backup and Restore system.
+Include:
+Full Application Backup
+Database Backup
+Client Master Backup
+GST Data Backup
+Income Tax Data Backup
+TDS/TCS Data Backup
+Document Backup
+Configuration Backup
+Scheduled Backup
+Manual Backup
+Backup History
+Backup Verification
+Restore from Backup
+Selective Restore
+Backup Encryption
+Backup Integrity Validation
+Provide a backup status dashboard.
+Never overwrite existing records during restoration without explicit user confirmation.
+D. DSC Maintenance Module
+Create a dedicated Digital Signature Certificate Maintenance module.
+Include:
+DSC Holder Name
+PAN
+DSC Type
+Certificate Serial Number
+Issuing Certificate Authority
+Certificate Issue Date
+Certificate Expiry Date
+Token Information
+Associated Client
+Authorized Signatory
+DSC Status
+Renewal Status
+Remarks
+Implement:
+DSC Registration
+DSC Mapping
+DSC Expiry Alerts
+DSC Renewal Tracking
+DSC Status Monitoring
+DSC-wise Client Mapping
+DSC Maintenance Reports
+Provide alerts for certificates expiring within 30, 15, 7, and 3 days.
+Integrate with supported DSC signing utilities and official filing workflows where technically and legally permitted.
+Do not store DSC private keys or token PINs in plain text.
+E. User Management & Security
+Implement:
+User Master
+Role Management
+Permission Management
+Administrator Access
+Staff Access
+Suite-wise Access
+Client-wise Access
+Login History
+Session Management
+Password Policy
+Audit Logs
+Allow the administrator to grant or restrict access to GST, Income Tax, TDS/TCS, and Common Utilities independently.
+F. Application Settings
+Include:
+General Settings
+Financial Year Settings
+Tax Year Settings
+Company Profile
+Logo and Branding
+Email Notifications
+Alert Settings
+Backup Settings
+Storage Settings
+Portal Connectivity Settings
+Import / Export Settings
+PDF Report Settings
+Database Settings
+Security Settings
+G. Additional Common Features
+Include relevant professional utility features:
+Document Checklist Management
+Compliance Task Management
+Client Communication Records
+Email Draft Templates
+Notification Center
+Common Search
+Recent Activities
+Audit Trail
+System Update Center
+Data Migration Tools
+Import / Export History
+Error and Exception Reports
+28. Global Navigation and User Experience
+Implement a common navigation framework.
+The Main Welcome Screen must provide navigation to all four suites.
+Within each suite:
+Provide a dedicated sidebar.
+Provide suite-specific menus.
+Provide a dedicated dashboard.
+Provide suite-specific Quick Actions.
+Provide a Back to Main Welcome Screen option.
+Provide a common client search.
+Provide consistent UI styling.
+The user must be able to switch between the GST Suite, Income Tax & ITR Suite, TDS/TCS Suite, and Common Utilities Suite without losing their current data or unsaved work.
+Implement responsive layouts, professional icons, clear menus, and consistent design standards.
+29. Final Architecture Requirement
+The final application must follow the following structure:
+MAIN APPLICATION
+│
+├── MAIN WELCOME SCREEN
+│ ├── GST Suite
+│ ├── Income Tax & ITR Suite
+│ ├── TDS/TCS Suite
+│ └── Common Utilities & Maintenance Suite
+│
+├── GST SUITE
+│ ├── GST Welcome Screen
+│ ├── GST Dashboard
+│ ├── GST Returns
+│ ├── GST Reconciliation
+│ ├── GST Reports
+│ └── GST Portal Integration
+│
+├── INCOME TAX & ITR SUITE
+│ ├── Income Tax Welcome Screen
+│ ├── Income Tax Dashboard
+│ ├── ITR Forms
+│ ├── Income Computation
+│ ├── Tax Computation
+│ ├── AIS / TIS / 26AS Reconciliation
+│ └── Income Tax Portal Integration
+│
+├── TDS/TCS SUITE
+│ ├── TDS/TCS Welcome Screen
+│ ├── TDS/TCS Dashboard
+│ ├── TDS/TCS Returns
+│ ├── Deductor and Deductee Management
+│ ├── Challan Management
+│ ├── FVU Generation
+│ └── TDS/TCS Reports
+│
+├── COMMON UTILITIES & MAINTENANCE SUITE
+│ ├── Maintenance
+│ ├── Records Storage
+│ ├── Backup & Restore
+│ ├── DSC Maintenance
+│ ├── User Management
+│ ├── Application Settings
+│ ├── Database Maintenance
+│ ├── Document Management
+│ ├── Audit Trail
+│ └── System Diagnostics
+│
+└── CENTRALIZED MASTER DATA
+├── Client Master
+├── PAN Master
+├── TAN Master
+├── GSTIN Master
+├── Common Client Records
+├── Financial Year Master
+├── Tax Year Master
+├── Section Code Master
+└── Statutory Rate and Due Date Masters
+FINAL COMMAND:
+Implement this architecture within the existing application. Create all four Welcome Screens, all four corresponding dashboards, the centralized Master Data module, and all associated features.
+Preserve all existing functionality. Do not create static screens or disconnected modules. All navigation, dashboards, records, buttons, reports, imports, exports, and maintenance features must be operational and connected to the actual application data.
+Perform a complete testing cycle and provide a detailed implementation report listing completed features, pending features, technical limitations, and test results.
+

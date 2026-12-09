@@ -1,0 +1,83 @@
+{
+  "sources": [
+    {
+      "id": "src-gst",
+      "portalName": "GST Portal & GSTN Advisories",
+      "suite": "GST Suite",
+      "url": "https://www.gst.gov.in/",
+      "channelType": "Official GSTN Advisories, Return Schemas & Developer Docs",
+      "reachable": false,
+      "lastCheckedAt": "",
+      "changeDetected": false,
+      "message": "Awaiting initial official source scan"
+    },
+    {
+      "id": "src-it-portal",
+      "portalName": "Income Tax e-Filing Portal",
+      "suite": "Income Tax & ITR Suite",
+      "url": "https://www.incometax.gov.in/",
+      "channelType": "ITR JSON Schemas, Utilities & e-Filing Portal APIs",
+      "reachable": false,
+      "lastCheckedAt": "",
+      "changeDetected": false,
+      "message": "Awaiting initial official source scan"
+    },
+    {
+      "id": "src-cbdt-india",
+      "portalName": "CBDT & Income Tax Statutory Portal",
+      "suite": "Income Tax & ITR Suite",
+      "url": "https://www.incometaxindia.gov.in/",
+      "channelType": "CBDT Notifications, Circulars, Act 1961 & Act 2025 Amendments",
+      "reachable": false,
+      "lastCheckedAt": "",
+      "changeDetected": false,
+      "message": "Awaiting initial official source scan"
+    },
+    {
+      "id": "src-traces",
+      "portalName": "TRACES (CPC-TDS)",
+      "suite": "TDS/TCS Suite",
+      "url": "https://www.tdscpc.gov.in/",
+      "channelType": "FVU Validations, Form 16/16A Formats & Conso Specifications",
+      "reachable": false,
+      "lastCheckedAt": "",
+      "changeDetected": false,
+      "message": "Awaiting initial official source scan"
+    },
+    {
+      "id": "src-icai",
+      "portalName": "ICAI Standards & Tax Audit Guidance",
+      "suite": "Accounting & Bank Reconciliation Suite",
+      "url": "https://www.icai.org/",
+      "channelType": "Accounting Standards (AS / Ind AS), 3CD & Audit Announcements",
+      "reachable": false,
+      "lastCheckedAt": "",
+      "changeDetected": false,
+      "message": "Awaiting initial official source scan"
+    },
+    {
+      "id": "src-mca",
+      "portalName": "Ministry of Corporate Affairs (MCA V3)",
+      "suite": "Common Utilities & Maintenance Suite",
+      "url": "https://www.mca.gov.in/",
+      "channelType": "Company Law Rules, AOC-4 / MGT-7 & MSME-1 Technical Specs",
+      "reachable": false,
+      "lastCheckedAt": "",
+      "changeDetected": false,
+      "message": "Awaiting initial official source scan"
+    },
+    {
+      "id": "src-rbi",
+      "portalName": "Reserve Bank of India (RBI)",
+      "suite": "Accounting & Bank Reconciliation Suite",
+      "url": "https://www.rbi.org.in/",
+      "channelType": "Banking Clearing Standards, NEFT/RTGS & MSME Guidelines",
+      "reachable": false,
+      "lastCheckedAt": "",
+      "changeDetected": false,
+      "message": "Awaiting initial official source scan"
+    }
+  ],
+  "lastScheduledRunAt": null,
+  "frequency": "Daily"
+}

@@ -1,0 +1,468 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  :root {
+    --brand: #102B60;
+    --brand-dark: #091A38;
+    --brand-light: #174EA6;
+    --burgundy: #963D59;
+    --burgundy-light: #7B3048;
+    --gold: #D6B56D;
+    --gold-light: #F3E6C5;
+    --ink: #18243A;
+    --line: #DCE3EC;
+    --canvas-bg: #F4F7FC;
+    color-scheme: light;
+  }
+
+  .dark {
+    --ink: #f1f5f9;
+    --line: #1e293b;
+    color-scheme: dark;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    color: var(--ink);
+    background-color: #F4F7FC;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .dark body {
+    color: #f1f5f9;
+    background-color: #091A38;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+  }
+
+  table {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Custom badge styling */
+.badge-Filed {
+  background-color: #dcfce7;
+  color: #15803d;
+  border: 1px solid #bbf7d0;
+}
+.badge-Prepared {
+  background-color: #f3e8ff;
+  color: #6b21a8;
+  border: 1px solid #e9d5ff;
+}
+.badge-InPreparation {
+  background-color: #fef9c3;
+  color: #854d0e;
+  border: 1px solid #fef08a;
+}
+.badge-Pending {
+  background-color: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fde68a;
+}
+.badge-NotStarted {
+  background-color: #f1f5f9;
+  color: #475569;
+  border: 1px solid #e2e8f0;
+}
+.badge-Rejected {
+  background-color: #ffe4e6;
+  color: #be123c;
+  border: 1px solid #fecdd3;
+}
+.badge-NotApplicable {
+  background-color: #f3f4f6;
+  color: #6b7280;
+  border: 1px solid #e5e7eb;
+}
+
+@keyframes suiteCardEnter {
+  from {
+    opacity: 0;
+    translate: 0 14px;
+    scale: 0.975;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+  }
+}
+
+@keyframes toastSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-suite-enter {
+  animation: suiteCardEnter 340ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-toast-enter {
+  animation: toastSlideIn 200ms ease-out both;
+}
+
+.scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
+.suite-card {
+  transition:
+    transform 240ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 240ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 220ms ease,
+    background-color 220ms ease;
+}
+
+.suite-card--authorized:hover,
+.suite-card--authorized:focus-within {
+  border-color: rgba(212, 175, 55, 0.78);
+  box-shadow:
+    0 20px 38px -14px rgba(136, 19, 55, 0.2),
+    0 0 26px -6px rgba(212, 175, 55, 0.28);
+}
+
+.suite-card--locked:hover,
+.suite-card--locked:focus-within {
+  border-color: #cbd5e1;
+}
+
+/* 3D Aura Glass Card System — Cursor-Reactive Perimeter, Tilt & Surface Light */
+.aura-stage {
+  perspective: 1100px;
+}
+
+.aura-suite-card,
+.aura-spotlight-card,
+.aura-tile,
+.aura-panel,
+.aura-tab-3d {
+  position: relative;
+  transform-style: preserve-3d;
+  will-change: transform;
+  transform: perspective(950px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg))
+    translate3d(0, var(--ty, 0px), 0) scale3d(var(--sc, 1), var(--sc, 1), 1);
+  transition:
+    transform 320ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 260ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 220ms ease,
+    background-color 220ms ease;
+}
+
+.aura-suite-card:hover,
+.aura-suite-card:focus-within {
+  z-index: 30;
+  border-color: rgba(212, 175, 55, 0.58);
+  box-shadow:
+    0 20px 38px -14px rgba(15, 33, 69, 0.16),
+    0 0 24px -6px rgba(212, 175, 55, 0.24);
+}
+
+.dark .aura-suite-card:hover,
+.dark .aura-suite-card:focus-within {
+  box-shadow:
+    0 22px 42px -14px rgba(2, 6, 23, 0.65),
+    0 0 24px -6px rgba(212, 175, 55, 0.22);
+}
+
+.aura-suite-card:hover,
+.aura-spotlight-card:hover,
+.aura-tile:hover,
+.aura-panel:hover,
+.aura-tab-3d:hover {
+  transition:
+    transform 60ms linear,
+    box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 200ms ease,
+    background-color 200ms ease;
+}
+
+/* Cursor-tracked glowing perimeter ring (Gold -> Burgundy) */
+.aura-suite-card::before,
+.aura-spotlight-card::before,
+.aura-tile::before,
+.aura-panel::before,
+.aura-tab-3d::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: radial-gradient(
+    320px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(212, 175, 55, 0.95),
+    rgba(136, 19, 55, 0.72) 38%,
+    rgba(15, 33, 69, 0.14) 68%,
+    transparent 82%
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 220ms ease;
+  z-index: 2;
+}
+
+/* Cursor-tracked frosted glass aura shimmer across surface */
+.aura-suite-card::after,
+.aura-spotlight-card::after,
+.aura-tile::after,
+.aura-panel::after,
+.aura-tab-3d::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    radial-gradient(
+      260px circle at var(--mx, 50%) var(--my, 50%),
+      rgba(212, 175, 55, 0.16),
+      rgba(136, 19, 55, 0.07) 44%,
+      transparent 74%
+    ),
+    linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.45) 0%,
+      rgba(255, 255, 255, 0) 45%
+    );
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 220ms ease;
+  z-index: 1;
+}
+
+.dark .aura-suite-card::after,
+.dark .aura-spotlight-card::after,
+.dark .aura-tile::after,
+.dark .aura-panel::after,
+.dark .aura-tab-3d::after {
+  background:
+    radial-gradient(
+      260px circle at var(--mx, 50%) var(--my, 50%),
+      rgba(212, 175, 55, 0.15),
+      rgba(136, 19, 55, 0.09) 44%,
+      transparent 74%
+    ),
+    linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.09) 0%,
+      rgba(255, 255, 255, 0) 45%
+    );
+}
+
+.aura-panel::after {
+  background:
+    radial-gradient(
+      340px circle at var(--mx, 50%) var(--my, 50%),
+      rgba(212, 175, 55, 0.08),
+      rgba(15, 33, 69, 0.04) 48%,
+      transparent 76%
+    );
+}
+
+.aura-suite-card:hover::before,
+.aura-suite-card:focus-within::before,
+.aura-spotlight-card:hover::before,
+.aura-spotlight-card:focus-within::before,
+.aura-tile:hover::before,
+.aura-tile:focus-visible::before,
+.aura-panel:hover::before,
+.aura-panel:focus-within::before,
+.aura-tab-3d:hover::before,
+.aura-tab-3d:focus-visible::before {
+  opacity: 1;
+}
+
+.aura-suite-card:hover::after,
+.aura-suite-card:focus-within::after,
+.aura-spotlight-card:hover::after,
+.aura-spotlight-card:focus-within::after,
+.aura-tile:hover::after,
+.aura-tile:focus-visible::after,
+.aura-panel:hover::after,
+.aura-panel:focus-within::after,
+.aura-tab-3d:hover::after,
+.aura-tab-3d:focus-visible::after {
+  opacity: 1;
+}
+
+.aura-suite-card--locked::before {
+  background: radial-gradient(
+    260px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(100, 116, 139, 0.55),
+    transparent 72%
+  );
+}
+
+.aura-suite-card--locked::after {
+  background: radial-gradient(
+    240px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(148, 163, 184, 0.12),
+    transparent 72%
+  );
+}
+
+.aura-card-content {
+  position: relative;
+  z-index: 3;
+  transform: translateZ(0px);
+  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.aura-suite-card:hover .aura-card-content {
+  transform: translateZ(10px);
+}
+
+.suite-open-btn,
+.suite-back-btn {
+  transition:
+    background-color 180ms ease,
+    box-shadow 180ms ease,
+    transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Inside Suites: preserve crisp frosted glass depth, shadow & cursor-tracked rim glow
+   without any 3D tilt, lift, scale, or translateZ movement ("dancing effect"). */
+.suite-workspace .aura-stage {
+  perspective: none;
+}
+
+.suite-workspace .aura-suite-card,
+.suite-workspace .aura-spotlight-card,
+.suite-workspace .aura-tile,
+.suite-workspace .aura-panel,
+.suite-workspace .aura-tab-3d,
+.suite-workspace .aura-card-content,
+.suite-workspace .aura-suite-card:hover .aura-card-content,
+.suite-workspace .suite-card {
+  transform: none !important;
+  transform-style: flat !important;
+  will-change: auto !important;
+}
+
+.suite-workspace .aura-suite-card:hover,
+.suite-workspace .aura-suite-card:focus-within {
+  z-index: auto;
+}
+
+.suite-workspace .aura-suite-card,
+.suite-workspace .aura-spotlight-card,
+.suite-workspace .aura-tile,
+.suite-workspace .aura-panel,
+.suite-workspace .aura-tab-3d,
+.suite-workspace .aura-card-content {
+  transition:
+    box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 200ms ease,
+    background-color 200ms ease !important;
+}
+
+/* Clean, unobtrusive thin scrollbars ONLY where overflow-x-auto / overflow-y-auto is necessary */
+.suite-workspace {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(16, 43, 96, 0.25) transparent;
+}
+
+.suite-workspace table {
+  width: 100%;
+}
+
+/* Accessibility: Reduced Motion Preference */
+@media (prefers-reduced-motion: reduce) {
+  .animate-suite-enter,
+  .animate-toast-enter {
+    animation: none !important;
+  }
+  .suite-card,
+  .aura-suite-card,
+  .aura-spotlight-card,
+  .aura-tile,
+  .aura-panel,
+  .aura-tab-3d,
+  .aura-card-content,
+  .suite-open-btn,
+  .suite-back-btn {
+    transition-duration: 0.01ms !important;
+    transform: none !important;
+  }
+}
+
+/* Print Styles */
+@media print {
+  @page {
+    margin: 10mm;
+  }
+
+  html, body, .dark, .dark body {
+    background: #ffffff !important;
+    background-color: #ffffff !important;
+    color: #000000 !important;
+    font-size: 11px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  /* Hide app navigation and controls during print */
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  table {
+    page-break-inside: auto;
+    width: 100% !important;
+  }
+
+  tr {
+    page-break-inside: avoid;
+    page-break-after: auto;
+  }
+
+  thead {
+    display: table-header-group;
+  }
+
+  tfoot {
+    display: table-footer-group;
+  }
+
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+  }
+}
+
+@media screen {
+  .print-only {
+    display: none !important;
+  }
+}

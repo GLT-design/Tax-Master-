@@ -1,0 +1,799 @@
+TAXMASTER PRO – COMPLETE PLATFORM REDESIGN, FUNCTIONAL ENHANCEMENT & INTEGRATION COMMAND
+Objective: Upgrade every suite into a fully functional, enterprise-grade Indian taxation, accounting, audit and corporate compliance platform. Do not merely redesign the interface. Improve the underlying architecture, database relationships, document-processing engines, statutory calculations, validation systems, integrations, security and reporting capabilities.
+1. DIRECT TAXATION & INCOME TAX COMPLIANCE
+A. Intelligent ITR JSON Upload & Processing Engine
+Completely redesign and repair the existing ITR Upload Engine. The present uploader is not reliably identifying and processing uploaded JSON files.
+Implement a robust, intelligent JSON recognition and processing engine with the following capabilities:
+1.	Automatically identify the uploaded ITR JSON file, its ITR type, applicable tax year/assessment year, taxpayer category and schema version.
+2.	Support ITR-1, ITR-2, ITR-3, ITR-4, ITR-5, ITR-6, ITR-7 and ITR-U wherever applicable under the relevant statutory framework.
+3.	Recognise JSON generated through the Income Tax Department's official utilities and validate against the corresponding official schema.
+4.	Automatically identify the taxpayer's PAN, name, filing status, residential status and relevant return particulars, subject to the actual fields available in the uploaded file.
+5.	Extract every schedule, income head, deduction, exemption, tax computation, TDS, TCS, advance tax, self-assessment tax, refund and tax payable.
+6.	Display extracted information in properly structured, editable schedules.
+7.	Provide field-level validation and clearly identify missing, incorrect, inconsistent and unsupported data.
+8.	Preserve the original JSON without modifying or overwriting it.
+9.	Allow multiple JSON files to be uploaded simultaneously with individual processing status.
+10.	Support drag-and-drop upload, browse, re-upload, version comparison and error reporting.
+11.	Display a detailed import summary showing successfully imported schedules, rejected fields, validation errors and warnings.
+12.	Provide an option to regenerate or export the validated JSON only in the appropriate official schema.
+13.	Never accept a file merely because its extension is .json. Validate its internal structure, schema, taxpayer particulars and compatibility.
+14.	Ensure that an unsupported or corrupted JSON file produces a meaningful diagnostic instead of a blank screen or silent failure.
+B. Form-Wise Income Tax Return Modules
+Create individual, fully developed modules for ITR-1 through ITR-7 and ITR-U.
+Each module must have:
+•	Dedicated return dashboard.
+•	Eligibility and applicability assessment.
+•	Detailed taxpayer information.
+•	Schedule-wise data entry.
+•	Income computation.
+•	Exemptions and deductions.
+•	Tax calculation.
+•	TDS/TCS reconciliation.
+•	Tax payment details.
+•	Validation and error management.
+•	Computation preview.
+•	Return comparison and revision history.
+•	JSON import and export.
+•	Final review and filing-readiness checklist.
+The system must not combine all ITRs into a single generic form. Every ITR must have its own applicable schedules, fields, validations and computation logic.
+C. Detailed Head-Wise Income Computation
+Develop a professional income computation interface with separate, expandable sections for every applicable head of income.
+1. Salary Income
+•	Employer-wise salary details.
+•	Salary, allowances and perquisites.
+•	Exempt allowances.
+•	Standard deduction.
+•	Retirement benefits.
+•	Gratuity, leave encashment and pension.
+•	Previous employer details.
+•	Form 16 reconciliation.
+•	Taxable salary computation.
+2. Income from House Property
+•	Property-wise details.
+•	Self-occupied and let-out properties.
+•	Co-ownership details.
+•	Rental income.
+•	Municipal taxes.
+•	Standard deduction.
+•	Interest on housing loan.
+•	Pre-construction interest.
+•	Loss from house property.
+•	Set-off and carry-forward.
+3. Profits and Gains from Business or Profession
+•	Business-wise and profession-wise accounts.
+•	Gross turnover and receipts.
+•	Cash and non-cash receipts.
+•	Direct expenses.
+•	Indirect expenses.
+•	Employee expenses.
+•	Depreciation and fixed assets.
+•	Section 44AD, 44ADA and 44AE where applicable.
+•	Regular books of accounts.
+•	Profit and loss account.
+•	Balance sheet.
+•	Tax audit references.
+•	Presumptive and normal taxation comparison.
+4. Capital Gains
+•	Short-term capital gains.
+•	Long-term capital gains.
+•	Equity shares and mutual funds.
+•	Immovable property.
+•	Listed and unlisted securities.
+•	Bonds and other capital assets.
+•	Asset-wise acquisition and transfer details.
+•	Cost of acquisition and improvement.
+•	Transfer expenses.
+•	Applicable indexation provisions.
+•	Exemptions and reinvestment claims.
+•	Capital loss set-off and carry-forward.
+•	STT and transaction reconciliation.
+5. Income from Other Sources
+•	Interest income.
+•	Dividend income.
+•	Family pension.
+•	Gifts and taxable receipts.
+•	Winnings and other specified income.
+•	Foreign income.
+•	Other taxable receipts.
+•	Applicable deductions and exemptions.
+6. Additional Schedules
+•	Agricultural income.
+•	Exempt income.
+•	Foreign assets and foreign income.
+•	Schedule AL.
+•	Schedule EI.
+•	Schedule VI-A.
+•	Schedule AMT.
+•	Schedule BFLA.
+•	Schedule CFL.
+•	Schedule SPI.
+•	Schedule SI.
+•	Schedule FA.
+•	Schedule FSI.
+•	Schedule TR.
+•	Schedule TDS and TCS.
+•	Other schedules applicable to the selected return.
+All schedules must be displayed dynamically according to the selected ITR, taxpayer category and applicable statutory requirements.
+D. Computation & ICAI Working Papers
+Develop a separate professional workspace for each client and tax year containing:
+•	Detailed income computation.
+•	Business and professional income working papers.
+•	Depreciation working papers.
+•	Capital gains working papers.
+•	House property working papers.
+•	Chapter VI-A deduction workings.
+•	TDS and TCS reconciliation.
+•	Advance tax and self-assessment tax workings.
+•	Tax regime comparison.
+•	Tax audit supporting schedules.
+•	Balance sheet and profit and loss account.
+•	Form 26AS, AIS and TIS reconciliation.
+•	Supporting documents and evidence.
+•	Reviewer notes and approval history.
+Provide printable, professionally formatted computation sheets and working papers suitable for CA firm records.
+E. Tax-Year and Statutory Framework
+Implement dual-framework support:
+•	Income-tax Act, 1961: historical assessment years, applicable legacy returns and pending proceedings.
+•	Income-tax Act, 2025: applicable tax years commencing from 1 April 2026, with corresponding Rules, Forms, schedules and statutory provisions.
+Do not incorrectly label Tax Year 2026-27 as AY 2027-28. Provide separate tax-year and assessment-year selection wherever legally applicable. Automatically select the appropriate legislation, forms, rules and validations based on the relevant period.
+________________________________________
+2. ITR FORMS COVERAGE – DEDICATED FORM-WISE DISPLAY
+Replace the existing basic ITR Forms Coverage screen with a comprehensive professional dashboard.
+Create separate cards or navigation tiles for:
+•	ITR-1 – Sahaj
+•	ITR-2
+•	ITR-3
+•	ITR-4 – Sugam
+•	ITR-5
+•	ITR-6
+•	ITR-7
+•	ITR-U – Updated Return
+Each tile must display:
+1.	Purpose of the return.
+2.	Applicable taxpayer categories.
+3.	Eligibility conditions.
+4.	Non-eligibility conditions.
+5.	Applicable income heads.
+6.	Applicable schedules.
+7.	Required supporting documents.
+8.	Tax computation structure.
+9.	JSON upload compatibility.
+10.	Official schema and utility version.
+11.	Validation requirements.
+12.	Filing and processing status.
+Include an interactive ITR selection assistant that evaluates the taxpayer's particulars and suggests the potentially applicable return form, with reasons and statutory references.
+Provide a separate section for newly notified Income-tax Act, 2025 Forms. Do not assume that legacy ITR-1 to ITR-7 structures automatically apply to the new framework.
+________________________________________
+3. COMPANY COMPLIANCE, CENTRALIZED CLIENT MASTER & VAULT
+Completely upgrade the existing Company Compliance, Vault & Client Governance Suite.
+A. Centralized Client Master – Single Source of Truth
+Develop one comprehensive Centralized Client Master that acts as the primary database for the entire TaxMaster Pro platform.
+Every client must be created only once in the Centralized Client Master. Once created, that client must automatically become available across all suites, without duplicate creation or repeated data entry.
+Include:
+Client Identity
+•	Client ID – automatically generated and unique.
+•	Client category.
+•	Individual, HUF, proprietorship, partnership, LLP, company, trust, AOP, BOI and other applicable entities.
+•	Legal name and trade name.
+•	PAN, TAN, GSTIN, CIN, LLPIN and other applicable registrations.
+•	Date of incorporation or commencement.
+•	Registered office and principal place of business.
+•	Contact details.
+•	Authorized signatories.
+•	Directors, partners and key managerial personnel.
+Tax & Compliance Profile
+•	Income-tax profile.
+•	GST registration profile.
+•	TDS/TCS applicability.
+•	ROC/MCA compliance applicability.
+•	Tax audit applicability.
+•	Statutory audit details.
+•	Accounting year and tax year.
+•	Applicable return forms.
+•	Filing frequencies.
+•	Compliance due dates.
+•	Previous filing history.
+Professional Relationship Management
+•	Client relationship manager.
+•	Assigned accountant.
+•	Assigned tax professional.
+•	Reviewer and approver.
+•	Client communication history.
+•	Engagement letters.
+•	Fee and billing details.
+•	Work allocation.
+•	Internal remarks.
+•	Pending information and document requests.
+B. Centralized Client Data Integration
+Establish a common client identity and integration layer connecting:
+•	Direct Tax Suite.
+•	GST Suite.
+•	TDS Suite.
+•	ROC and MCA Compliance Suite.
+•	Audit Suite.
+•	Accounting Suite.
+•	Utilities Suite.
+•	Document and Records Vault.
+Changes to authorized common client particulars must synchronize across all suites.
+Maintain separate logical databases or isolated data domains for each suite, while maintaining a centralized client identity and master-data service.
+Implement:
+•	Unique client identifiers.
+•	Foreign-key relationships.
+•	Secure API-based communication.
+•	Data synchronization.
+•	Transaction integrity.
+•	Audit trails.
+•	Role-based access.
+•	Backup and recovery.
+•	Conflict detection.
+•	Data version history.
+A client must never have multiple unrelated identities across suites.
+C. Cloud Storage & Document Vault
+Implement secure cloud document storage linked to each client's centralized profile.
+Create dedicated folders for:
+•	Permanent client documents.
+•	PAN, Aadhaar and KYC records.
+•	Income-tax returns and computations.
+•	GST returns and reconciliations.
+•	TDS returns and certificates.
+•	ROC and MCA filings.
+•	Audit reports.
+•	Financial statements.
+•	Bank statements.
+•	Agreements and contracts.
+•	Notices and departmental correspondence.
+•	Supporting working papers.
+Support scanned PDFs, Excel, Word, JPEG, PNG, ZIP and statutory JSON files.
+Include OCR, document classification, intelligent tagging, full-text search, document versioning, expiry alerts, access permissions and secure document retrieval.
+Cloud integration must use authenticated APIs, encrypted transfers and configurable storage providers. Do not use a simulated cloud-storage screen in place of an actual working integration.
+________________________________________
+4. GST RETURNS, RECONCILIATION & COMPLETE COMPLIANCE
+Completely redesign the GST Suite to cover the relevant GST Portal functionality, not just GSTR-1 and GSTR-3B.
+A. GST Return Modules
+Develop individual modules for all applicable return and statement categories, including:
+•	GSTR-1.
+•	GSTR-1A.
+•	GSTR-2A.
+•	GSTR-2B.
+•	GSTR-3B.
+•	GSTR-4.
+•	CMP-08.
+•	GSTR-5.
+•	GSTR-5A.
+•	GSTR-6.
+•	GSTR-7.
+•	GSTR-8.
+•	GSTR-9.
+•	GSTR-9C.
+•	GSTR-10.
+•	GSTR-11.
+Also cover applicable GST registration, refund, payment, ITC, e-Way Bill, e-Invoice, assessment, demand, appeal and other statutory forms.
+Display applicability, filing frequency, statutory due dates and current filing status dynamically. Do not treat every form as applicable to every taxpayer.
+B. GSTR-1 – Detailed Transaction-Level Module
+Include:
+•	B2B invoices.
+•	B2C large and other B2C supplies.
+•	Export invoices.
+•	SEZ supplies.
+•	Deemed exports.
+•	Credit notes and debit notes.
+•	Amendments.
+•	Advances received and adjusted.
+•	Nil-rated, exempt and non-GST supplies.
+•	HSN-wise summary.
+•	Document series details.
+•	E-commerce supplies.
+•	Taxpayer-wise and invoice-wise reconciliation.
+C. GSTR-3B – Detailed Return Working
+Develop separate schedules for:
+•	Outward taxable supplies.
+•	Zero-rated supplies.
+•	Nil-rated and exempt supplies.
+•	Reverse charge supplies.
+•	Eligible ITC.
+•	Ineligible ITC.
+•	ITC reversals.
+•	Interest and late fees.
+•	Tax liability.
+•	Electronic cash ledger.
+•	Electronic credit ledger.
+•	Electronic liability register.
+•	Offset and payment calculations.
+D. GST Reconciliation Engine
+Build a powerful reconciliation engine comparing:
+1.	Books of Accounts versus GSTR-1.
+2.	GSTR-1 versus GSTR-3B.
+3.	Purchase Register versus GSTR-2A.
+4.	Purchase Register versus GSTR-2B.
+5.	GSTR-2B versus ITC claimed in GSTR-3B.
+6.	E-Invoice data versus sales register.
+7.	E-Way Bill data versus sales and purchase registers.
+8.	Tax liability versus tax payments.
+9.	Credit notes and debit notes.
+10.	Annual return versus monthly and quarterly returns.
+Provide invoice-level matching, fuzzy matching, GSTIN validation, duplicate identification, mismatch categorization, missing invoices, ITC eligibility checks and reconciliation reports.
+Allow Excel, CSV, JSON and supported portal downloads to be imported.
+E. GST Forms & Compliance Workspace
+Organize the entire GST suite under separate navigation sections:
+•	Registration & Amendments.
+•	Returns & Statements.
+•	Input Tax Credit.
+•	Refunds.
+•	Payments & Ledgers.
+•	Notices & Demands.
+•	Assessments & Appeals.
+•	E-Invoice.
+•	E-Way Bill.
+•	Annual Returns.
+•	GST Reconciliation.
+•	GST Reports & Analytics.
+Every form must have its own applicability, data fields, validation, computation, supporting-document requirements and filing workflow.
+________________________________________
+5. PROFESSIONAL UI/UX REDESIGN – REFERENCE SCREENSHOT
+Use the attached TaxMaster Pro screenshot as the reference for the existing navigation design.
+Retain a clean, dignified and professional CA-firm-oriented appearance.
+Improve the interface as follows:
+1.	Create a refined Welcome Screen displaying the company name and all available suites.
+2.	Display suite names using professional icons and concise descriptions.
+3.	Use a consistent left-side navigation panel.
+4.	Introduce expandable parent menus and well-organized submenus.
+5.	Provide a dedicated dashboard for each suite.
+6.	Use compact cards, structured tables, tabs and expandable schedules.
+7.	Avoid oversized cards, excessive animations, decorative gradients and unnecessary colours.
+8.	Use professional typography, balanced spacing and clear visual hierarchy.
+9.	Display client name, client ID, selected tax year and active suite in the working header.
+10.	Provide global search, quick navigation, notifications and recent activity.
+11.	Use consistent navigation, breadcrumb trails and back-to-suite controls.
+12.	Make every screen responsive and suitable for desktop and laptop use.
+The design should look like a mature professional tax and audit application, not a generic AI-generated dashboard.
+________________________________________
+6. DATABASE, SECURITY & CLOUD ARCHITECTURE
+Implement a production-oriented architecture.
+•	Centralized client master database.
+•	Separate logical databases or isolated schemas for individual suites.
+•	Secure integration APIs.
+•	Encrypted data at rest and in transit.
+•	Role-based and permission-based access.
+•	Multi-factor authentication.
+•	Client-wise data isolation.
+•	Firm-level administration.
+•	User activity logs.
+•	Complete audit trails.
+•	Automated backups.
+•	Disaster recovery.
+•	Data restoration testing.
+•	Session management.
+•	Document access logs.
+•	Version control.
+•	Secure API credential management.
+All statutory data and client documents must be protected against unauthorized access, accidental deletion and cross-client leakage.
+________________________________________
+7. GLOBAL IMPLEMENTATION & QUALITY ASSURANCE
+Do not stop at interface development.
+Perform an end-to-end functional audit of every existing suite before implementation.
+For every module:
+1.	Identify incomplete functionality.
+2.	Identify non-working buttons and upload controls.
+3.	Identify missing database connections.
+4.	Identify incorrect calculations.
+5.	Identify incomplete validation logic.
+6.	Identify broken navigation.
+7.	Identify duplicate client records.
+8.	Identify unsupported file formats.
+9.	Identify integration failures.
+10.	Repair the actual underlying issue.
+Implement automated test cases, sample client data, file-upload tests, statutory calculation tests, reconciliation tests, database integrity tests and security tests.
+Do not overwrite existing client records or destroy existing functionality during upgrades.
+Maintain a module-wise implementation and testing report.
+FINAL ACCEPTANCE REQUIREMENT
+The upgraded TaxMaster Pro must operate as one integrated professional platform. Every suite must be independently accessible but connected through the Centralized Client Master, secure data services and shared document infrastructure.
+No dummy uploaders, simulated integrations, non-functional buttons, hardcoded statutory calculations or placeholder compliance modules should be accepted as completed work.
+Where an external portal does not provide an authorized API, implement secure file-based import/export and clearly identify the manual steps. Do not claim direct portal filing or automatic bank connectivity unless the required authorized integration is actually implemented and tested.
+Build, integrate, test and verify each module before marking it complete.
+mportant statutory correction before implementation
+There is one important change that must be reflected in your development command.
+Important
+Do not build AY 2027-28 exclusively around the Income-tax Act, 1961.
+The Income-tax Act, 2025 came into force on 1 April 2026. Tax Year 2026-27 onwards falls under the new framework, while earlier assessment years and applicable transitional proceedings continue under the 1961 Act. The portal should therefore support both frameworks correctly. 
+Etds+2
+Official references:
+•	Income-tax Act, 2025 – Income Tax Department
+•	Income-tax Act transition FAQs
+•	GST forms and returns reference
+Recommended final suite allocation
+I suggest arranging the TaxMaster Pro Welcome Screen into these major suites:
+01
+Direct Tax & Income Tax Compliance
+ITR, computations, JSON engine, tax audit and working papers
+02
+GST Returns & Compliance
+All returns, reconciliation, ITC, e-Invoice and e-Way Bill
+03
+TDS & TCS Compliance
+Returns, FVU, certificates, corrections and reconciliation
+04
+Company Compliance & Client Governance
+Centralized client master, ROC, MCA and document vault
+05
+Audit & Financial Reporting
+Statutory audit, tax audit, financial statements and working papers
+06
+Accounting & Banking Integration
+Ledgers, bank statements, imports and accounting automation
+07
+Utilities & Administration
+Backup, security, DSC, diagnostics and settings
+My strongest recommendation: Build the Centralized Client Master first, followed by the JSON Upload Engine and GST Reconciliation Engine. These three components will provide the foundation for integrating the remaining suites without duplicate data entry or disconnected records.
+8. UNIVERSAL GOVERNMENT PORTAL LOGIN & CLIENT CREDENTIAL MANAGEMENT SYSTEM
+This is a mandatory platform-wide feature. Implement a fully integrated Government Portal Access Manager that operates across ALL suites.
+A. Centralized Client-Wise Portal Credentials
+Every client in the Centralized Client Master must have a dedicated Portal Access Profile.
+For each client, maintain the following portal details:
+•	Portal name.
+•	Official website URL.
+•	Client username / user ID.
+•	GSTIN / PAN / TAN / CIN / other registration identifier, as applicable.
+•	Authorized signatory details.
+•	Credential availability status.
+•	Last successful access date.
+•	Last access date.
+•	Portal-specific authentication requirements.
+•	Assigned employee or authorized user.
+•	Access permissions.
+•	Portal access history.
+Support secure credential management with encryption, strict access controls and credential masking. Do not store passwords in plain text, application logs or browser storage. Do not store OTPs, PINs, transaction passwords, private keys or DSC signing credentials.
+Where a portal permits credential-assisted access, provide an approved secure credential-vault integration. Otherwise, allow the user to enter credentials directly in the official portal.
+B. One-Click Government Portal Access
+In every relevant suite, provide a dedicated Portal Login / Government Access section.
+When an authorized employee selects a client and clicks a particular portal:
+1.	Automatically identify the selected client.
+2.	Retrieve the corresponding portal configuration.
+3.	Verify that the selected client has the necessary registration and access profile.
+4.	Open the actual official government website in a separate browser window or isolated browser session.
+5.	Navigate to the official login page.
+6.	Display the client identification details for reference.
+7.	Where permitted, offer secure username assistance.
+8.	Allow the user to complete password, CAPTCHA, OTP, MFA and DSC authentication.
+9.	After successful authentication, allow the employee to work directly on the official government portal.
+10.	Provide an option to return to TaxMaster Pro without losing the working session.
+The portal must be opened as an actual government website, not an imitation screen, embedded dummy login form or simulated dashboard.
+Use a configurable browser-launch mechanism with separate sessions and strict client isolation. Never reuse one client's authenticated session for another client.
+C. Complete Government Portal Directory
+Build a centrally maintained portal directory covering:
+Direct Tax
+•	Income Tax e-Filing Portal.
+•	Income Tax Reporting Portal.
+•	TRACES.
+•	e-Pay Tax.
+•	PAN services.
+•	TIN-related services, where applicable.
+GST & Indirect Tax
+•	GST Portal.
+•	GST E-Invoice Portal.
+•	E-Way Bill Portal.
+•	ICEGATE.
+•	CBIC.
+•	Customs-related portals.
+Corporate Compliance
+•	MCA21.
+•	V3 MCA Services.
+•	ROC filing services.
+•	LLP services.
+•	Company master-data services.
+•	DGFT.
+•	IEC services.
+Other Statutory Portals
+•	EPFO.
+•	ESIC.
+•	RBI.
+•	FEMA-related authorized services.
+•	Professional tax portals.
+•	State commercial tax portals.
+•	Labour department portals.
+•	Other relevant state and central government portals.
+Maintain official URLs, portal descriptions, supported authentication methods, access instructions and last verification dates.
+D. Portal Access Instructions & Workflow Engine
+For every portal, create an individual instructional page containing:
+•	Official website link.
+•	How to log in.
+•	Credentials required.
+•	OTP and CAPTCHA requirements.
+•	DSC requirements.
+•	Steps to navigate after login.
+•	Relevant return filing sections.
+•	Document download instructions.
+•	Acknowledgement download instructions.
+•	Logout instructions.
+•	Common login errors and resolutions.
+Maintain different workflows for different portal services. For example, Income Tax return filing, Form 26AS downloads, GST returns, MCA annual filing and ICEGATE services must have separate instructions.
+Provide screenshots or updated visual guidance where permitted.
+E. Portal Login Monitoring & Error Handling
+Implement:
+•	Broken official link detection.
+•	Portal availability checks.
+•	Login-page change detection.
+•	Authentication failure alerts.
+•	Session-expiry notifications.
+•	Portal maintenance notifications.
+•	Updated login instructions.
+•	Browser compatibility checks.
+Never attempt to bypass CAPTCHA, OTP, MFA, DSC, anti-bot protection, IP restrictions or other portal security measures.
+________________________________________
+9. BANKING, STATEMENTS & RECONCILIATION SUITE – COMPLETE REDESIGN
+Develop Banking, Statements & Reconciliation as a major independent suite connected to the Centralized Client Master.
+The objective is to enable accountants and authorized staff to access clients' banking websites, obtain bank statements through supported channels, automatically import the statements and perform accurate accounting reconciliation.
+A. Complete Indian Bank Directory
+Create a dynamic bank directory covering all supported Indian banks.
+1. Public Sector Banks (Nationalised / Government-Owned Banks)
+Include, at a minimum:
+•	State Bank of India.
+•	Punjab National Bank.
+•	Bank of Baroda.
+•	Canara Bank.
+•	Union Bank of India.
+•	Indian Bank.
+•	Bank of India.
+•	Central Bank of India.
+•	Indian Overseas Bank.
+•	UCO Bank.
+•	Bank of Maharashtra.
+•	Punjab & Sind Bank.
+2. Private Sector Banks
+Include, at a minimum:
+•	HDFC Bank.
+•	ICICI Bank.
+•	Axis Bank.
+•	Kotak Mahindra Bank.
+•	IDFC FIRST Bank.
+•	IndusInd Bank.
+•	Federal Bank.
+•	Yes Bank.
+•	RBL Bank.
+•	South Indian Bank.
+•	City Union Bank.
+•	Karur Vysya Bank.
+•	Karnataka Bank.
+•	DCB Bank.
+•	Bandhan Bank.
+•	CSB Bank.
+•	Tamilnad Mercantile Bank.
+•	Dhanlaxmi Bank.
+•	AU Small Finance Bank.
+3. Other Financial Institutions
+Also support:
+•	Small Finance Banks.
+•	Regional Rural Banks.
+•	Payments Banks, where applicable.
+•	Cooperative Banks.
+•	Scheduled Urban Cooperative Banks.
+•	Other supported financial institutions.
+The directory must be expandable. Do not restrict the application to the above list.
+Obtain and verify official banking URLs from the respective banks. Never generate or guess banking login URLs.
+B. Client-Wise Banking Profile
+Every client must have a separate Banking Profile under the Centralized Client Master.
+Include:
+•	Bank name.
+•	Branch name.
+•	Branch address.
+•	Account holder name.
+•	Account number, securely masked.
+•	Account type.
+•	IFSC.
+•	Customer ID, where applicable.
+•	Internet banking availability.
+•	Corporate or retail banking classification.
+•	Authorized signatories.
+•	Statement download frequency.
+•	Last statement import date.
+•	Last reconciliation date.
+•	Account status.
+•	Assigned accountant.
+Support multiple banks and multiple accounts for each client.
+C. One-Click Bank Website Access
+When an employee selects a client, selects a bank and clicks LOGIN:
+1.	Identify the selected client.
+2.	Identify the corresponding bank account.
+3.	Verify the bank's official website against the approved bank directory.
+4.	Launch the official bank internet banking website in a separate browser window or isolated browser session.
+5.	Display the selected client's masked account particulars.
+6.	Allow authorized credential assistance where permitted.
+7.	Let the user complete the bank's authentication process.
+8.	Allow the user to navigate to Account Statements / Transaction History.
+9.	Display bank-specific instructions on the required date range and statement format.
+10.	Allow the user to download the statement.
+11.	Provide an option to import the downloaded statement directly into the selected client's Banking Suite.
+Never automate fund transfers, beneficiary additions, payment approvals or other financial transactions through stored credentials or unauthorized browser automation.
+D. Bank-Wise Login & Statement Download Instructions
+Create an individual instruction page for every supported bank.
+For each bank, document:
+•	Official login URL.
+•	Retail or corporate login selection.
+•	Login ID requirements.
+•	Authentication process.
+•	OTP / MFA requirements.
+•	Account selection procedure.
+•	Statement navigation.
+•	Date range selection.
+•	PDF download procedure.
+•	Excel / CSV download procedure, where available.
+•	Transaction history download.
+•	Logout and session security.
+•	Common errors and troubleshooting.
+Maintain separate instructions for retail internet banking and corporate internet banking because their workflows can differ.
+When a bank changes its website or login procedure, update the relevant instructions and flag outdated information.
+E. Automated Bank Statement Import Engine
+Develop an intelligent multi-format bank statement uploader.
+Support:
+•	PDF statements.
+•	Password-protected PDFs.
+•	Scanned PDF statements.
+•	Excel statements.
+•	CSV statements.
+•	Supported bank-specific exports.
+•	Other authenticated statement formats.
+The uploader must automatically:
+1.	Identify the bank.
+2.	Identify the account number and account holder.
+3.	Recognize the statement period.
+4.	Detect opening and closing balances.
+5.	Identify transaction dates.
+6.	Extract value dates.
+7.	Extract descriptions and narration.
+8.	Extract cheque/reference numbers.
+9.	Extract debit amounts.
+10.	Extract credit amounts.
+11.	Extract running balances.
+12.	Identify transaction categories.
+13.	Detect duplicate transactions.
+14.	Identify missing transaction sequences where detectable.
+15.	Validate statement totals and balances.
+Create bank-specific parsing templates with an OCR fallback for scanned documents.
+Never assume every bank uses the same statement layout.
+F. Intelligent Bank Reconciliation Engine
+Provide an advanced reconciliation workspace containing:
+•	Bank statement versus books.
+•	Bank statement versus cash book.
+•	Bank statement versus ledger.
+•	Bank-wise reconciliation.
+•	Multiple-account consolidation.
+•	Vendor-wise payments.
+•	Customer-wise receipts.
+•	Cheque issued but not presented.
+•	Cheque deposited but not cleared.
+•	Bank charges.
+•	Interest received.
+•	Direct credits.
+•	Direct debits.
+•	UPI transactions.
+•	NEFT.
+•	RTGS.
+•	IMPS.
+•	NACH.
+•	ECS.
+•	Standing instructions.
+•	Loan repayments.
+•	EMI transactions.
+•	Unidentified transactions.
+Provide automatic matching, partial matching, narration-based matching, date-tolerance matching and configurable reconciliation rules.
+Show unmatched, partially matched and reconciled transactions separately.
+Provide manual adjustment and reviewer approval facilities.
+G. Accounting Integration
+Connect the Banking Suite with the Accounting Suite.
+Provide:
+•	Automatic ledger mapping.
+•	Suggested accounting entries.
+•	Bank charge entries.
+•	Interest entries.
+•	Customer receipt identification.
+•	Vendor payment identification.
+•	Contra entries.
+•	Loan and EMI classification.
+•	GST-related transaction identification.
+•	TDS-related transaction identification.
+•	Journal voucher preparation.
+Do not automatically post uncertain entries. Allow review and approval before posting.
+H. Banking Dashboard & Reports
+Create a professional dashboard showing:
+•	Total connected banks.
+•	Total client bank accounts.
+•	Statements pending download.
+•	Statements imported.
+•	Statements awaiting reconciliation.
+•	Reconciled transactions.
+•	Unmatched transactions.
+•	Bank-wise balances as per imported statements.
+•	Last import date.
+•	Last reconciliation date.
+•	Pending review items.
+Provide downloadable reconciliation reports in Excel and PDF formats.
+________________________________________
+10. BANK CONNECTIVITY & CONSENT-BASED AUTOMATION
+In addition to the individual bank login mechanism, evaluate and implement authorized banking data integrations.
+Prioritize:
+1.	RBI-regulated Account Aggregator ecosystem.
+2.	Authorized bank statement APIs.
+3.	Corporate banking integrations where formally approved.
+4.	Bank-supported statement download facilities.
+5.	Secure PDF, Excel and CSV uploads as fallback.
+Where Account Aggregator connectivity is available, implement explicit client consent, account selection, purpose limitation, consent expiry and revocation.
+Do not collect or store bank internet banking passwords through an Account Aggregator integration.
+Important implementation distinction
+Maintain two separate systems:
+Bank Portal Access: Opens the actual bank's official website for authorized user interaction.
+Bank Data Integration: Retrieves statement information through authorized APIs, Account Aggregator arrangements or bank-supported downloads.
+These two functions must never be confused.
+________________________________________
+11. FINAL MANDATORY ACCEPTANCE TESTS
+Before declaring this feature complete, test the following:
+1.	Select Client A and launch its Income Tax portal.
+2.	Select Client A and launch its GST portal.
+3.	Select Client A and launch its MCA portal.
+4.	Select Client B and verify that Client A's session or credentials are not exposed.
+5.	Launch an SBI internet banking website.
+6.	Launch a private sector bank website.
+7.	Verify that the official website opens in a separate browser context.
+8.	Verify that the user can complete OTP and CAPTCHA authentication.
+9.	Download a sample bank statement through the permitted workflow.
+10.	Import a PDF bank statement.
+11.	Import an Excel bank statement.
+12.	Import a CSV bank statement.
+13.	Test scanned PDF extraction.
+14.	Test automatic bank identification.
+15.	Test duplicate transaction detection.
+16.	Test opening and closing balance validation.
+17.	Complete a sample bank reconciliation.
+18.	Verify accounting entries and approval workflow.
+19.	Verify that every access is recorded in the audit log.
+20.	Verify that no client credentials are exposed to another client or unauthorized employee.
+Final requirement: This must be a working, tested portal-access and banking integration system, not merely a collection of website hyperlinks.
+If an external portal does not support authorized automation, provide a reliable browser-launch and guided manual workflow. Never claim automatic login, statement retrieval or filing unless the actual integration has been successfully implemented and tested.
+Important technical and security recommendations
+These are particularly important before asking AI Studio to implement the feature:
+Requirement	Recommended implementation
+Separate government portal	Dedicated browser window/session
+Client credentials	Encrypted credential vault, where permitted
+OTP/CAPTCHA	User completes authentication
+Bank statement retrieval	Authorized APIs, AA or bank downloads
+Multiple clients	Strict session and data isolation
+Portal updates	Verified official URL directory
+Banking passwords	Never expose to the application or logs
+Why this distinction matters:
+•	The GST Portal's official login instructions explicitly include CAPTCHA and OTP authentication. 
+GST Tutorial
+•	RBI's Account Aggregator framework requires explicit customer consent and does not permit access to bank authentication credentials. 
+Reserve Bank of India+1
+•	RBI also prescribes security controls for internet banking, including additional authentication measures. 
+Reserve Bank of India
+Official references:
+•	GST Portal – Login instructions
+•	RBI Account Aggregator Directions, 2025
+•	RBI Internet Banking Security Controls
+My final recommendation
+Make this a new top-level suite in the Welcome Screen:
+BANKING, STATEMENTS & RECONCILIATION
+New major suite
+Client Bank Master
+All clients and accounts
+Bank Portal Access
+Official bank websites
+Statement Engine
+PDF, Excel, CSV and OCR
+Auto Reconciliation
+Books versus bank
+Secure Access Vault
+Permissions and audit logs
+Banking Reports
+Client-wise reporting
+I would also make the Government Portal Access Manager available globally in every suite, so employees never need to leave their current client workspace to find a portal.
+One further improvement would be a monthly verification of official government and bank login URLs and their statement-download procedures.
+Would you like this verification monitored monthly?
+🏦Verify government and bank portal changes monthlyTap to set up
+Monthly scheduled task created successfully.
+🏦Verify government and bank portal changes monthlyMonthly · ⁨23⁩rd
+Run now
+Each month, research and verify changes affecting Indian government and statutory portal access and Indian bank internet-banking and statement-download procedures for the TaxMaster Pro platform. Prioritise official sources only: Income Tax Department/e-Filing and TRACES, GST Portal/GSTN, CBIC, ICEGATE, e-Way Bill and e-Invoice portals, MCA21, DGFT, EPFO, ESIC, RBI and relevant state government portals; and official websites of public sector banks, private sector banks, small finance banks, regional rural banks, cooperative banks and other supported Indian financial institutions. Check official portal URLs, login-page locations, retail versus corporate access paths, authentication requirements (OTP, CAPTCHA, MFA, DSC), session/security notices, maintenance or access changes, and bank statement navigation, available download formats and date-range limitations. Verify each change against the underlying current official page or notice, not search snippets or cached extracts. Include source links and dates, identify the affected portal/bank and the practical TaxMaster Pro implementation impact, and distinguish confirmed changes from items that could not be verified. Do not infer or invent URLs or login steps. Do not attempt to log in, collect credentials, bypass CAPTCHA/OTP/MFA, or perform banking transactions. Deliver a concise but useful monthly change report every run, including an explicit 'no verified changes found' result when appropriate, plus unresolved verification gaps and recommended updates to the portal directory or user instructions. If a portal is inaccessible, report that limitation rather than claiming it is unchanged.
+These instructions match the monthly monitoring task already created for TaxMaster Pro.
+Active scheduled task
+The task covers government portals, all categories of Indian banks, login procedures, authentication changes, statement downloads, official-source verification and monthly implementation recommendations.
+No duplicate task has been created.
+

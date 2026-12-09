@@ -1,0 +1,6 @@
+{
+  "name": "TDS Compliance Manager",
+  "description": "Professional and intuitive quarterly TDS/TCS compliance management, deductor tracking, statutory filings, and client summaries.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

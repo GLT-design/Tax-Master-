@@ -1,0 +1,1677 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Document Bookmark Navigator</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --sb:#1a1d24;--sb3:#2a2f3a;
+  --acc:#e8b84b;--acc2:#3b82f6;--acc3:#ef4444;--acc4:#22c55e;
+  --main:#f0ede8;
+  --txt:#1c1c1e;--txt2:#6b6b70;
+  --bdr:#e0ddd5;
+  --shadow:0 2px 16px rgba(0,0,0,0.10);
+  --pin-clr:#ef4444;
+}
+html,body{height:100%}
+body{font-family:'IBM Plex Sans',system-ui,sans-serif;background:var(--main);display:flex;flex-direction:column;height:100vh;overflow:hidden;color:var(--txt)}
+
+/* ── TOP BAR ── */
+#topbar{
+  background:var(--sb);height:52px;display:flex;align-items:center;
+  gap:10px;padding:0 18px;flex-shrink:0;
+  border-bottom:1px solid rgba(255,255,255,.05);user-select:none;
+}
+.tb-logo{font-family:'IBM Plex Mono',monospace;font-size:13px;font-weight:500;color:var(--acc);letter-spacing:.05em;display:flex;align-items:center;gap:8px;white-space:nowrap}
+.tb-sep{width:1px;height:20px;background:rgba(255,255,255,.1);flex-shrink:0}
+#tb-filename{font-family:'IBM Plex Mono',monospace;font-size:11px;color:rgba(255,255,255,.3);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#tb-badge{font-size:10px;font-weight:700;padding:2px 8px;border-radius:3px;background:rgba(232,184,75,.15);color:var(--acc);display:none;letter-spacing:.06em;flex-shrink:0}
+
+.tb-btn{
+  border:1px solid rgba(255,255,255,.12);background:transparent;color:rgba(255,255,255,.7);
+  padding:6px 12px;border-radius:6px;font-size:12px;font-weight:500;font-family:'IBM Plex Sans',sans-serif;
+  cursor:pointer;display:flex;align-items:center;gap:6px;white-space:nowrap;flex-shrink:0;
+  transition:all .15s;
+}
+.tb-btn:hover{background:rgba(255,255,255,.08);color:#fff}
+.tb-btn.primary{background:var(--acc);color:#1a1d24;border-color:var(--acc)}
+.tb-btn.primary:hover{opacity:.85}
+.tb-btn.active-mode{background:rgba(239,68,68,.15);border-color:rgba(239,68,68,.5);color:#fca5a5}
+.tb-btn.active-mode:hover{background:rgba(239,68,68,.25)}
+#file-input{display:none}
+
+/* ── LAYOUT ── */
+#app{display:flex;flex:1;overflow:hidden}
+
+/* ── SIDEBAR ── */
+#sidebar{width:300px;flex-shrink:0;background:var(--sb);display:flex;flex-direction:column;border-right:1px solid rgba(255,255,255,.05)}
+#sb-search-wrap{padding:10px 12px;border-bottom:1px solid rgba(255,255,255,.05);flex-shrink:0;display:none;position:relative}
+#sb-search-wrap svg{position:absolute;left:21px;top:50%;transform:translateY(-50%);pointer-events:none;opacity:.3}
+#sb-search{width:100%;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);border-radius:5px;padding:6px 10px 6px 30px;font-size:12px;color:rgba(255,255,255,.7);outline:none;font-family:'IBM Plex Sans',sans-serif}
+#sb-search::placeholder{color:rgba(255,255,255,.25)}
+#sb-search:focus{border-color:rgba(255,255,255,.18)}
+
+#bookmark-list{flex:1;overflow-y:auto;padding:0}
+#bookmark-list::-webkit-scrollbar{width:3px}
+#bookmark-list::-webkit-scrollbar-thumb{background:rgba(255,255,255,.08);border-radius:2px}
+
+/* Section headers */
+.sb-sec{border-bottom:1px solid rgba(255,255,255,.05)}
+.sb-sec-hdr{
+  display:flex;align-items:center;gap:6px;
+  padding:10px 14px 8px;
+  font-size:9.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;
+  color:rgba(255,255,255,.25);font-family:'IBM Plex Mono',monospace;
+}
+.sb-sec-hdr span.cnt{
+  font-size:10px;font-weight:500;padding:1px 6px;border-radius:10px;
+  background:rgba(255,255,255,.07);color:rgba(255,255,255,.35);
+}
+.sb-sec-hdr .sec-add{
+  margin-left:auto;background:rgba(239,68,68,.15);border:1px solid rgba(239,68,68,.3);
+  color:rgba(239,68,68,.8);font-size:10px;font-weight:600;padding:2px 8px;border-radius:4px;
+  cursor:pointer;transition:all .15s;font-family:'IBM Plex Sans',sans-serif;letter-spacing:.02em;
+}
+.sb-sec-hdr .sec-add:hover{background:rgba(239,68,68,.25);color:#fca5a5}
+.sb-sec-hdr .sec-clr{
+  background:transparent;border:none;color:rgba(255,255,255,.18);font-size:10px;
+  cursor:pointer;padding:2px 4px;transition:color .15s;
+}
+.sb-sec-hdr .sec-clr:hover{color:rgba(255,255,255,.5)}
+
+.sb-sec-empty{padding:10px 14px 14px;font-size:11.5px;color:rgba(255,255,255,.18);line-height:1.6;font-style:italic}
+
+/* Bookmark items */
+.bm{
+  display:flex;align-items:center;gap:6px;
+  padding:5px 14px;cursor:pointer;
+  color:rgba(200,205,215,.75);font-size:12.5px;line-height:1.45;
+  transition:background .1s,color .1s;
+  border-left:2px solid transparent;
+}
+.bm:hover{background:var(--sb3);color:#fff}
+.bm.active{background:rgba(232,184,75,.08);border-left-color:var(--acc);color:#fff}
+.bm.hidden{display:none}
+.bm-d0{padding-left:14px;font-weight:500;font-size:13px}
+.bm-d1{padding-left:24px}
+.bm-d2{padding-left:34px;font-size:12px}
+.bm-d3{padding-left:44px;font-size:11.5px;opacity:.85}
+.bm-d4{padding-left:54px;font-size:11px;opacity:.8}
+.bm-label{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bm-pg{font-size:10px;color:rgba(255,255,255,.18);font-family:'IBM Plex Mono',monospace;flex-shrink:0;min-width:22px;text-align:right}
+.bm-del{
+  width:16px;height:16px;flex-shrink:0;background:transparent;border:none;
+  color:rgba(255,255,255,.18);cursor:pointer;font-size:13px;
+  display:flex;align-items:center;justify-content:center;
+  border-radius:3px;transition:all .12s;padding:0;opacity:0;
+}
+.bm:hover .bm-del{opacity:1}
+.bm-del:hover{background:rgba(239,68,68,.25);color:#fca5a5}
+
+.bm-pin-icon{flex-shrink:0;font-size:11px}
+
+/* type badges */
+.bm-tag{font-size:9px;font-weight:700;padding:1px 5px;border-radius:3px;flex-shrink:0;letter-spacing:.04em}
+.bm-tag.outline{background:rgba(59,130,246,.2);color:rgba(96,165,250,.9)}
+.bm-tag.user{background:rgba(239,68,68,.18);color:rgba(252,165,165,.9)}
+.bm-tag.h1{background:rgba(232,184,75,.15);color:rgba(232,184,75,.85)}
+.bm-tag.h2{background:rgba(99,102,241,.2);color:rgba(129,140,248,.85)}
+.bm-tag.h3{background:rgba(34,197,94,.15);color:rgba(74,222,128,.8)}
+
+/* sidebar empty (initial) */
+#sb-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:2.5rem 1.5rem;gap:10px;color:rgba(255,255,255,.18);font-size:12px;text-align:center;line-height:1.6}
+#sb-empty svg{opacity:.15}
+
+/* ── MAIN ── */
+#main{flex:1;display:flex;flex-direction:column;overflow:hidden;position:relative}
+
+/* Bookmark mode banner */
+#bm-banner{
+  display:none;background:rgba(239,68,68,.12);border-bottom:1px solid rgba(239,68,68,.25);
+  padding:8px 16px;flex-shrink:0;
+  font-size:12.5px;color:#fca5a5;
+  display:none;align-items:center;gap:8px;
+}
+#bm-banner.visible{display:flex}
+.bm-banner-pulse{
+  width:8px;height:8px;border-radius:50%;background:#ef4444;flex-shrink:0;
+  animation:pulse-dot 1.4s ease-in-out infinite;
+}
+@keyframes pulse-dot{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.5;transform:scale(.7)}}
+.bm-banner-close{
+  margin-left:auto;background:transparent;border:none;color:rgba(252,165,165,.6);
+  cursor:pointer;font-size:14px;padding:0 4px;transition:color .15s;
+}
+.bm-banner-close:hover{color:#fca5a5}
+
+/* Drop zone */
+#drop-zone{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;cursor:pointer;transition:background .15s;padding:2rem}
+#drop-zone.drag-over{background:rgba(59,130,246,.04)}
+.dz-circle{width:72px;height:72px;border-radius:50%;background:#fff;border:1.5px dashed var(--bdr);display:flex;align-items:center;justify-content:center;transition:border-color .2s}
+#drop-zone.drag-over .dz-circle{border-color:var(--acc2);border-style:solid}
+.dz-title{font-size:16px;font-weight:500;color:var(--txt)}
+.dz-sub{font-size:13px;color:var(--txt2)}
+.dz-tags{display:flex;gap:6px;margin-top:4px}
+.dz-tag{font-size:11px;font-family:'IBM Plex Mono',monospace;background:#fff;border:1px solid var(--bdr);border-radius:4px;padding:3px 10px;color:var(--txt2)}
+
+/* Progress */
+#progress{display:none;flex-direction:column;align-items:center;justify-content:center;flex:1;gap:14px}
+.prog-track{width:260px;height:3px;background:var(--bdr);border-radius:2px;overflow:hidden}
+.prog-fill{height:100%;background:var(--acc2);border-radius:2px;width:0%;transition:width .3s ease}
+#prog-label{font-size:13px;color:var(--txt2);font-family:'IBM Plex Mono',monospace}
+
+/* Doc viewer */
+#doc-viewer{flex:1;overflow-y:auto;padding:28px 32px;display:none}
+#doc-viewer::-webkit-scrollbar{width:8px}
+#doc-viewer::-webkit-scrollbar-track{background:var(--main)}
+#doc-viewer::-webkit-scrollbar-thumb{background:#ccc;border-radius:4px}
+#doc-viewer.bm-mode-active{cursor:crosshair}
+#doc-viewer.bm-mode-active *{cursor:crosshair!important}
+
+/* PDF pages */
+.pdf-pg-wrap{max-width:940px;margin:0 auto 20px;position:relative}
+.pdf-pg-lbl{font-size:11px;font-family:'IBM Plex Mono',monospace;color:var(--txt2);margin-bottom:6px;display:flex;align-items:center;gap:6px}
+.pdf-pg-lbl::after{content:'';flex:1;height:1px;background:var(--bdr)}
+canvas.pdf-canvas{display:block;width:100%;height:auto;background:#fff;box-shadow:var(--shadow);border-radius:3px}
+
+/* PDF bookmark pins */
+.bm-pdf-pin{
+  position:absolute;left:-2px;transform:translateY(-50%);
+  display:flex;align-items:center;gap:0;z-index:10;pointer-events:all;
+}
+.bm-pdf-pin .pin-flag{
+  width:18px;height:18px;background:var(--pin-clr);border-radius:3px 3px 0 3px;
+  display:flex;align-items:center;justify-content:center;
+  cursor:pointer;flex-shrink:0;
+  box-shadow:0 1px 4px rgba(0,0,0,.35);
+  transition:transform .15s;
+}
+.bm-pdf-pin .pin-flag::after{
+  content:'';position:absolute;left:18px;top:12px;
+  border-left:6px solid var(--pin-clr);border-top:6px solid transparent;border-bottom:0px;
+  width:0;height:0;
+}
+.bm-pdf-pin .pin-flag:hover{transform:scale(1.15)}
+.bm-pdf-pin .pin-flag svg{width:10px;height:10px;color:#fff}
+.bm-pdf-pin .pin-label{
+  background:#1a1d24;color:#fff;font-size:11px;padding:3px 8px;border-radius:4px;
+  white-space:nowrap;margin-left:8px;opacity:0;pointer-events:none;
+  transition:opacity .15s;font-family:'IBM Plex Sans',sans-serif;
+  box-shadow:0 2px 8px rgba(0,0,0,.3);
+}
+.bm-pdf-pin:hover .pin-label{opacity:1}
+.pin-line{
+  position:absolute;left:16px;width:1px;background:var(--pin-clr);opacity:.4;top:-200px;height:400px;pointer-events:none;
+}
+
+/* DOCX anchor markers */
+.docx-bm-anchor{
+  display:inline-flex;align-items:center;justify-content:center;
+  width:16px;height:16px;background:var(--pin-clr);border-radius:2px;
+  color:#fff;font-size:9px;cursor:pointer;vertical-align:middle;
+  margin:0 2px;flex-shrink:0;
+  box-shadow:0 1px 4px rgba(0,0,0,.2);
+  transition:transform .15s;
+  font-family:sans-serif;
+}
+.docx-bm-anchor:hover{transform:scale(1.2)}
+
+/* DOCX content */
+#docx-content{max-width:820px;margin:0 auto;background:#fff;padding:52px 68px;box-shadow:var(--shadow);border-radius:4px;font-family:'IBM Plex Serif',Georgia,serif;font-size:15px;line-height:1.85;color:var(--txt)}
+#docx-content h1{font-size:24px;font-weight:500;margin:2rem 0 .8rem;border-bottom:1px solid var(--bdr);padding-bottom:.5rem}
+#docx-content h2{font-size:19px;font-weight:500;margin:1.75rem 0 .6rem}
+#docx-content h3{font-size:16px;font-weight:500;margin:1.5rem 0 .5rem}
+#docx-content h4,#docx-content h5,#docx-content h6{font-size:14px;font-weight:500;margin:1.25rem 0 .4rem}
+#docx-content p{margin-bottom:.8rem}
+#docx-content ul,#docx-content ol{padding-left:1.75rem;margin-bottom:.8rem}
+#docx-content li{margin-bottom:.25rem}
+#docx-content strong{font-weight:600}
+#docx-content em{font-style:italic}
+#docx-content table{width:100%;border-collapse:collapse;margin:1rem 0;font-family:'IBM Plex Sans',sans-serif;font-size:13px}
+#docx-content th,#docx-content td{border:1px solid var(--bdr);padding:8px 12px}
+#docx-content th{background:#f7f6f3;font-weight:500}
+
+/* Highlight flash */
+@keyframes bm-flash{0%{outline-color:rgba(59,130,246,.8);background:rgba(59,130,246,.06)}100%{outline-color:transparent;background:transparent}}
+.bm-target{animation:bm-flash 1.3s ease-out forwards;outline:2px solid transparent;outline-offset:6px;border-radius:2px}
+
+/* ── BOOKMARK DIALOG ── */
+#bm-dialog{
+  position:fixed;z-index:999;
+  background:#1a1d24;border:1px solid rgba(255,255,255,.12);
+  border-radius:10px;padding:14px 16px;
+  box-shadow:0 8px 32px rgba(0,0,0,.45);
+  min-width:280px;display:none;
+}
+#bm-dialog.show{display:block}
+#bm-dialog-title{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:rgba(255,255,255,.35);margin-bottom:10px;font-family:'IBM Plex Mono',monospace;display:flex;align-items:center;gap:6px}
+#bm-name-input{
+  width:100%;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);
+  border-radius:6px;padding:8px 10px;font-size:13px;color:#fff;outline:none;
+  font-family:'IBM Plex Sans',sans-serif;transition:border-color .15s;
+}
+#bm-name-input::placeholder{color:rgba(255,255,255,.25)}
+#bm-name-input:focus{border-color:rgba(239,68,68,.5)}
+#bm-actions{display:flex;gap:8px;margin-top:10px}
+.bm-act-btn{
+  flex:1;padding:7px;border-radius:6px;font-size:12px;font-weight:600;
+  font-family:'IBM Plex Sans',sans-serif;cursor:pointer;border:none;transition:opacity .15s;
+}
+#bm-save{background:var(--pin-clr);color:#fff}
+#bm-save:hover{opacity:.85}
+#bm-discard{background:rgba(255,255,255,.08);color:rgba(255,255,255,.6);border:1px solid rgba(255,255,255,.1)!important}
+#bm-discard:hover{background:rgba(255,255,255,.13)}
+#bm-hint{font-size:11px;color:rgba(255,255,255,.25);margin-top:8px;font-family:'IBM Plex Mono',monospace}
+
+/* ── EXPORT DROPDOWN ── */
+.tb-dropdown{position:relative;flex-shrink:0}
+.tb-dropdown-menu{
+  position:absolute;top:calc(100% + 8px);right:0;z-index:500;
+  background:#1a1d24;border:1px solid rgba(255,255,255,.12);border-radius:8px;
+  min-width:230px;overflow:hidden;
+  box-shadow:0 8px 28px rgba(0,0,0,.5);
+  display:none;
+}
+.tb-dropdown.open .tb-dropdown-menu{display:block}
+.tb-dd-section{
+  padding:5px 0;border-bottom:1px solid rgba(255,255,255,.06);
+}
+.tb-dd-section:last-child{border-bottom:none}
+.tb-dd-label{
+  font-size:9px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;
+  color:rgba(255,255,255,.25);padding:8px 14px 4px;font-family:'IBM Plex Mono',monospace;
+}
+.tb-dd-item{
+  display:flex;align-items:center;gap:10px;
+  padding:9px 14px;cursor:pointer;font-size:13px;
+  color:rgba(255,255,255,.72);font-family:'IBM Plex Sans',sans-serif;
+  transition:background .12s,color .12s;
+}
+.tb-dd-item:hover{background:rgba(255,255,255,.07);color:#fff}
+.tb-dd-item svg{flex-shrink:0;opacity:.65}
+.tb-dd-item:hover svg{opacity:1}
+.tb-dd-item .dd-sub{font-size:11px;color:rgba(255,255,255,.3);display:block;margin-top:1px;line-height:1.3}
+.tb-dd-item.green{color:#86efac}
+.tb-dd-item.green svg{color:#4ade80}
+.tb-dd-item.blue{color:#93c5fd}
+.tb-dd-item.pdf-only{display:none}
+#export-btn .chevron{transition:transform .15s}
+#export-btn.open .chevron{transform:rotate(180deg)}
+
+/* loading overlay for export ops */
+#export-overlay{
+  position:fixed;inset:0;z-index:8000;background:rgba(26,29,36,.7);backdrop-filter:blur(3px);
+  display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;
+}
+#export-overlay.show{display:flex}
+.exp-spinner{
+  width:36px;height:36px;border:3px solid rgba(255,255,255,.1);
+  border-top-color:var(--acc);border-radius:50%;
+  animation:spin .75s linear infinite;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+#export-overlay p{font-size:13px;color:rgba(255,255,255,.6);font-family:'IBM Plex Mono',monospace}
+
+/* toast */
+#toast{
+  position:fixed;bottom:24px;right:24px;z-index:9999;
+  background:#1a1d24;border:1px solid rgba(255,255,255,.12);
+  color:rgba(255,255,255,.75);font-size:12.5px;
+  padding:10px 16px;border-radius:8px;
+  box-shadow:0 4px 16px rgba(0,0,0,.3);
+  transition:opacity .3s,transform .3s;
+  opacity:0;transform:translateY(8px);pointer-events:none;
+  font-family:'IBM Plex Sans',sans-serif;
+}
+#toast.show{opacity:1;transform:translateY(0)}
+</style>
+</head>
+<body>
+
+<!-- TOP BAR -->
+<div id="topbar">
+  <div class="tb-logo">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 012-2h10a2 2 0 012 2z"/></svg>
+    BOOKMARK NAVIGATOR
+  </div>
+  <div class="tb-sep"></div>
+  <div id="tb-filename">No document loaded</div>
+  <div id="tb-badge">PDF</div>
+  <div class="tb-sep" id="bm-sep" style="display:none"></div>
+  <button class="tb-btn" id="bm-mode-btn" onclick="toggleBookmarkMode()" style="display:none">
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 012-2h10a2 2 0 012 2z"/></svg>
+    Add Bookmark
+  </button>
+
+  <!-- Export dropdown — shown after document loads -->
+  <div class="tb-sep" id="exp-sep" style="display:none"></div>
+  <div class="tb-dropdown" id="export-dropdown" style="display:none">
+    <button class="tb-btn" id="export-btn" onclick="toggleExportMenu(event)">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      Export
+      <svg class="chevron" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+    </button>
+    <div class="tb-dropdown-menu" id="export-menu">
+      <div class="tb-dd-section">
+        <div class="tb-dd-label">Save with document</div>
+        <div class="tb-dd-item green" onclick="saveAsHTML()">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+          <span>Save as Self-Contained HTML<span class="dd-sub">Document + bookmarks in one file</span></span>
+        </div>
+      </div>
+      <div class="tb-dd-section">
+        <div class="tb-dd-label">Download document</div>
+        <div class="tb-dd-item blue pdf-only" id="dl-bm-pdf" onclick="downloadBookmarkedPDF()">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          <span>Download Bookmarked PDF<span class="dd-sub">PDF with visual bookmark flags on pages</span></span>
+        </div>
+        <div class="tb-dd-item blue pdf-only" id="dl-merged-pdf" onclick="downloadMergedPDF()" style="display:none">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="8" height="11" rx="1"/><rect x="14" y="3" width="8" height="11" rx="1"/><path d="M6 19h12M12 14v5"/></svg>
+          <span>Download Merged PDF + TOC<span class="dd-sub">All PDFs merged with clickable Table of Contents</span></span>
+        </div>
+        <div class="tb-dd-item" id="dl-original" onclick="downloadOriginalFile()">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>Download Original Document<span class="dd-sub" id="dl-orig-sub">Original file as uploaded</span></span>
+        </div>
+      </div>
+      <div class="tb-dd-section">
+        <div class="tb-dd-label">Bookmarks only</div>
+        <div class="tb-dd-item" onclick="saveSession()">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+          <span>Save Session File<span class="dd-sub">Bookmarks JSON — reload into any copy</span></span>
+        </div>
+        <div class="tb-dd-item" onclick="document.getElementById('session-input').click()">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          <span>Load Session File<span class="dd-sub">Restore saved bookmarks</span></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <button class="tb-btn primary" id="upload-btn" onclick="document.getElementById('file-input').click()">
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+    Upload Document
+  </button>
+  <button class="tb-btn" id="add-doc-btn" onclick="document.getElementById('add-file-input').click()" style="display:none" title="Add another PDF to merge">
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+    Add PDF
+  </button>
+  <div id="doc-count-badge" style="display:none;font-size:11px;font-family:'IBM Plex Mono',monospace;color:rgba(255,255,255,.4);white-space:nowrap;flex-shrink:0"></div>
+  <input type="file" id="file-input" accept=".pdf,.docx,.doc">
+  <input type="file" id="add-file-input" accept=".pdf" style="display:none">
+  <input type="file" id="session-input" accept=".json" style="display:none">
+</div>
+
+<!-- BODY -->
+<div id="app">
+
+  <!-- SIDEBAR -->
+  <div id="sidebar">
+    <!-- Search -->
+    <div id="sb-search-wrap">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input type="text" id="sb-search" placeholder="Search bookmarks…" oninput="filterBookmarks(this.value)">
+    </div>
+
+    <div id="bookmark-list">
+      <!-- Initial empty -->
+      <div id="sb-empty">
+        <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M19 21l-7-5-7 5V5a2 2 0 012-2h10a2 2 0 012 2z"/></svg>
+        <span>Upload a PDF or Word document<br>to see bookmarks and add your own</span>
+      </div>
+
+      <!-- Section: Document Outline (shown after load) -->
+      <div class="sb-sec" id="sec-outline" style="display:none">
+        <div class="sb-sec-hdr">
+          <span>Document Outline</span>
+          <span class="cnt" id="outline-cnt">0</span>
+        </div>
+        <div id="outline-items"></div>
+      </div>
+
+      <!-- Section: My Bookmarks -->
+      <div class="sb-sec" id="sec-user" style="display:none">
+        <div class="sb-sec-hdr">
+          <span>My Bookmarks</span>
+          <span class="cnt" id="user-cnt">0</span>
+          <button class="sec-add" onclick="activateBmMode()" title="Add bookmark">+ ADD</button>
+          <button class="sec-clr" onclick="clearAllUser()" title="Clear all my bookmarks">✕ all</button>
+        </div>
+        <div id="user-items">
+          <div class="sb-sec-empty" id="user-empty">No bookmarks yet. Click "+ ADD" or use the toolbar button to place a bookmark on the document.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN -->
+  <div id="main">
+    <!-- Bookmark mode banner -->
+    <div id="bm-banner">
+      <div class="bm-banner-pulse"></div>
+      <span>Bookmark mode active — click anywhere on the document to place a bookmark</span>
+      <button class="bm-banner-close" onclick="deactivateBmMode()">✕ Cancel</button>
+    </div>
+
+    <!-- Drop zone -->
+    <div id="drop-zone" onclick="document.getElementById('file-input').click()">
+      <div class="dz-circle">
+        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#3b82f6" stroke-width="1.5"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="12" x2="12" y2="18"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+      </div>
+      <div class="dz-title">Drop your document here</div>
+      <div class="dz-sub">or click to browse files</div>
+      <div class="dz-tags">
+        <span class="dz-tag">.PDF</span><span class="dz-tag">.DOCX</span><span class="dz-tag">.DOC</span>
+      </div>
+    </div>
+
+    <!-- Progress -->
+    <div id="progress">
+      <div class="prog-track"><div class="prog-fill" id="prog-fill"></div></div>
+      <span id="prog-label">Loading…</span>
+    </div>
+
+    <!-- Viewer -->
+    <div id="doc-viewer"></div>
+  </div>
+</div>
+
+<!-- Export overlay -->
+<div id="export-overlay">
+  <div class="exp-spinner"></div>
+  <p id="export-overlay-msg">Preparing export…</p>
+</div>
+
+<!-- Bookmark dialog -->
+<div id="bm-dialog">
+  <div id="bm-dialog-title">
+    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M19 21l-7-5-7 5V5a2 2 0 012-2h10a2 2 0 012 2z"/></svg>
+    Name this bookmark
+  </div>
+  <input type="text" id="bm-name-input" placeholder="e.g. Key finding, Important note, Review here…" maxlength="80">
+  <div id="bm-actions">
+    <button class="bm-act-btn" id="bm-save" onclick="saveBookmark()">✓ Save Bookmark</button>
+    <button class="bm-act-btn" id="bm-discard" onclick="cancelBookmark()">✕</button>
+  </div>
+  <div id="bm-hint">Press Enter to save · Esc to cancel</div>
+</div>
+
+<!-- Toast -->
+<div id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+// ─── ELEMENTS ────────────────────────────────────────────────────────────────
+const fileInput   = document.getElementById('file-input');
+const dropZone    = document.getElementById('drop-zone');
+const progressEl  = document.getElementById('progress');
+const progFill    = document.getElementById('prog-fill');
+const progLabel   = document.getElementById('prog-label');
+const docViewer   = document.getElementById('doc-viewer');
+const bmList      = document.getElementById('bookmark-list');
+const sbEmpty     = document.getElementById('sb-empty');
+const secOutline  = document.getElementById('sec-outline');
+const secUser     = document.getElementById('sec-user');
+const outlineItems= document.getElementById('outline-items');
+const userItems   = document.getElementById('user-items');
+const userEmpty   = document.getElementById('user-empty');
+const outlineCnt  = document.getElementById('outline-cnt');
+const userCnt     = document.getElementById('user-cnt');
+const tbFilename  = document.getElementById('tb-filename');
+const tbBadge     = document.getElementById('tb-badge');
+const bmModeBtn   = document.getElementById('bm-mode-btn');
+const bmSep       = document.getElementById('bm-sep');
+const bmBanner    = document.getElementById('bm-banner');
+const bmDialog    = document.getElementById('bm-dialog');
+const bmNameInput = document.getElementById('bm-name-input');
+const sbSearchWrap= document.getElementById('sb-search-wrap');
+const sbSearch    = document.getElementById('sb-search');
+const toastEl     = document.getElementById('toast');
+
+// ─── STATE ────────────────────────────────────────────────────────────────────
+let currentDocType   = null; // 'pdf' | 'docx'
+let bookmarkMode     = false;
+let pendingBm        = null;
+let userBookmarks    = [];
+let bmIdCounter      = 0;
+let allOutlineItems  = [];
+let toastTimer       = null;
+let pendingSessionRestore = null;
+let currentFileB64   = null; // raw file stored as base64 for export
+let currentFileName  = null; // original filename
+// Multi-document support
+let multiDocs = []; // [{name, b64, pageCount}]
+
+// ─── FILE EVENTS ──────────────────────────────────────────────────────────────
+dropZone.addEventListener('dragover',  e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+dropZone.addEventListener('dragleave', ()=> dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault(); dropZone.classList.remove('drag-over');
+  const f = e.dataTransfer.files[0]; if (f) processFile(f);
+});
+fileInput.addEventListener('change', e => { if (e.target.files[0]) processFile(e.target.files[0]); });
+document.getElementById('session-input').addEventListener('change', e => {
+  if (e.target.files[0]) loadSessionFile(e.target.files[0]);
+  e.target.value = '';
+});
+document.getElementById('add-file-input').addEventListener('change', e => {
+  if (e.target.files[0]) addExtraDoc(e.target.files[0]);
+  e.target.value = '';
+});
+// Close export menu when clicking outside
+document.addEventListener('click', e => {
+  const dd = document.getElementById('export-dropdown');
+  if (dd && !dd.contains(e.target)) closeExportMenu();
+});
+
+// ESC closes dialog / exits mode
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    if (bmDialog.classList.contains('show')) { cancelBookmark(); }
+    else if (bookmarkMode)                   { deactivateBmMode(); }
+  }
+  if (e.key === 'Enter' && bmDialog.classList.contains('show')) {
+    e.preventDefault(); saveBookmark();
+  }
+});
+
+// Click outside dialog closes it
+document.addEventListener('click', e => {
+  if (bmDialog.classList.contains('show') && !bmDialog.contains(e.target)) {
+    cancelBookmark();
+  }
+});
+
+// ─── UI HELPERS ──────────────────────────────────────────────────────────────
+function setProgress(label, pct) {
+  dropZone.style.display = 'none'; progressEl.style.display = 'flex'; docViewer.style.display = 'none';
+  progLabel.textContent = label; progFill.style.width = pct + '%';
+}
+function showViewer() {
+  dropZone.style.display = 'none'; progressEl.style.display = 'none'; docViewer.style.display = 'block';
+}
+function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function tick(){ return new Promise(r => setTimeout(r, 0)); }
+
+function showToast(msg, duration=2800) {
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), duration);
+}
+
+// ─── PROCESS FILE ─────────────────────────────────────────────────────────────
+function processFile(file) {
+  const ext = file.name.split('.').pop().toLowerCase();
+  currentFileName = file.name;
+  currentFileB64  = null; // will be set after reading
+  tbFilename.textContent = file.name;
+  tbBadge.style.display  = 'inline-block';
+  tbBadge.textContent    = ext.toUpperCase();
+  bmModeBtn.style.display= 'flex';
+  bmSep.style.display    = 'block';
+  sbEmpty.style.display  = 'none';
+  secOutline.style.display = 'block';
+  secUser.style.display  = 'block';
+  outlineItems.innerHTML = '';
+  userItems.innerHTML    = '';
+  userItems.appendChild(userEmpty);
+  userBookmarks = [];
+  allOutlineItems = [];
+  updateUserCount();
+  deactivateBmMode();
+  setProgress('Reading file…', 8);
+  currentDocType = (ext === 'pdf') ? 'pdf' : 'docx';
+  sbSearchWrap.style.display = 'block';
+
+  // Reveal export dropdown and configure PDF-only item
+  document.getElementById('exp-sep').style.display = 'block';
+  document.getElementById('export-dropdown').style.display = 'block';
+  const pdfOnlyItems = document.querySelectorAll('.pdf-only');
+  pdfOnlyItems.forEach(el => el.style.display = currentDocType === 'pdf' ? 'flex' : 'none');
+  document.getElementById('dl-orig-sub').textContent = `Download original .${ext} file`;
+
+  // Auto-restore from localStorage
+  try {
+    const stored = localStorage.getItem('bm-nav-' + file.name);
+    if (stored) {
+      const parsed = JSON.parse(stored);
+      if (parsed && parsed.bookmarks && parsed.bookmarks.length) {
+        pendingSessionRestore = parsed;
+        showToast(`⟳ Auto-restoring ${parsed.bookmarks.length} saved bookmark(s)…`, 3500);
+      }
+    }
+  } catch(e) {}
+
+  multiDocs = []; // reset on new primary doc
+  updateDocCountBadge();
+
+  const reader = new FileReader();
+  reader.onload = async e => {
+    const buf = e.target.result;
+    currentFileB64 = arrayBufferToBase64(buf); // store for export
+    if (ext === 'pdf') {
+      // Count pages and record in multiDocs
+      try {
+        const pdf = await pdfjsLib.getDocument({ data: buf.slice(0) }).promise;
+        multiDocs.push({ name: file.name, b64: currentFileB64, pageCount: pdf.numPages });
+        updateDocCountBadge();
+      } catch(e) {
+        multiDocs.push({ name: file.name, b64: currentFileB64, pageCount: 0 });
+      }
+      handlePDF(buf);
+    } else if (ext==='docx'||ext==='doc') {
+      handleDOCX(buf);
+    } else {
+      alert('Unsupported format. Please use PDF or DOCX.');
+      dropZone.style.display='flex'; progressEl.style.display='none';
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+// ─── ADD EXTRA PDF DOC ────────────────────────────────────────────────────────
+function addExtraDoc(file) {
+  if (currentDocType !== 'pdf') { showToast('Only PDF merging is supported'); return; }
+  const reader = new FileReader();
+  reader.onload = async e => {
+    const buf = e.target.result;
+    const b64 = arrayBufferToBase64(buf);
+    try {
+      const pdf = await pdfjsLib.getDocument({ data: buf.slice(0) }).promise;
+      multiDocs.push({ name: file.name, b64, pageCount: pdf.numPages });
+      updateDocCountBadge();
+      showToast(`✅ "${file.name}" added (${pdf.numPages} pages) — ${multiDocs.length} PDFs queued`);
+    } catch(err) {
+      showToast('⚠ Could not read PDF: ' + err.message);
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function updateDocCountBadge() {
+  const badge = document.getElementById('doc-count-badge');
+  const addBtn = document.getElementById('add-doc-btn');
+  const mergedBtn = document.getElementById('dl-merged-pdf');
+  if (currentDocType === 'pdf') {
+    addBtn.style.display = 'flex';
+    if (multiDocs.length > 1) {
+      badge.style.display = 'block';
+      badge.textContent = `${multiDocs.length} PDFs`;
+      if (mergedBtn) mergedBtn.style.display = 'flex';
+    } else {
+      badge.style.display = 'none';
+      if (mergedBtn) mergedBtn.style.display = 'none';
+    }
+  } else {
+    addBtn.style.display = 'none';
+    badge.style.display = 'none';
+    if (mergedBtn) mergedBtn.style.display = 'none';
+  }
+}
+
+// ─── PDF ──────────────────────────────────────────────────────────────────────
+async function handlePDF(buf) {
+  setProgress('Parsing PDF structure…', 15);
+  try {
+    const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+    setProgress('Extracting outline / bookmarks…', 30);
+    const outline = await pdf.getOutline();
+    setProgress('Rendering pages…', 45);
+    await renderPDFPages(pdf);
+    if (outline && outline.length) {
+      setProgress('Building outline index…', 90);
+      await buildPDFOutline(pdf, outline);
+    } else {
+      buildPageFallback(pdf.numPages);
+    }
+    showViewer();
+    setupPDFClickHandlers();
+    restoreBookmarksFromSession();
+  } catch(err) {
+    console.error(err);
+    alert('Error reading PDF: ' + err.message);
+    dropZone.style.display='flex'; progressEl.style.display='none';
+  }
+}
+
+async function renderPDFPages(pdf) {
+  docViewer.innerHTML = '';
+  const SCALE = 1.55, n = pdf.numPages;
+  for (let i = 1; i <= n; i++) {
+    setProgress(`Rendering page ${i} of ${n}…`, 45 + Math.floor((i/n)*40));
+    const page = await pdf.getPage(i);
+    const vp   = page.getViewport({ scale: SCALE });
+    const wrap = document.createElement('div');
+    wrap.className = 'pdf-pg-wrap'; wrap.id = `pgwrap-${i}`;
+    const lbl = document.createElement('div');
+    lbl.className = 'pdf-pg-lbl'; lbl.textContent = `Page ${i}`;
+    const canvas = document.createElement('canvas');
+    canvas.id = `pdf-pg-${i}`; canvas.className = 'pdf-canvas';
+    canvas.width = vp.width; canvas.height = vp.height;
+    wrap.appendChild(lbl); wrap.appendChild(canvas); docViewer.appendChild(wrap);
+    await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+    if (i % 4 === 0) await tick();
+  }
+}
+
+async function resolvePg(pdf, dest) {
+  try {
+    const arr = typeof dest === 'string' ? await pdf.getDestination(dest) : dest;
+    if (!arr || !arr[0]) return 1;
+    return (await pdf.getPageIndex(arr[0])) + 1;
+  } catch { return 1; }
+}
+
+async function buildPDFOutline(pdf, outline) {
+  const items = [];
+  async function walk(nodes, depth) {
+    for (const n of nodes) {
+      const pg = n.dest ? await resolvePg(pdf, n.dest) : null;
+      items.push({ title: n.title||'(untitled)', depth, pg });
+      if (n.items?.length) await walk(n.items, depth+1);
+    }
+  }
+  await walk(outline, 0);
+  allOutlineItems = items;
+  renderOutlineItems(items);
+}
+
+function buildPageFallback(n) {
+  const items = Array.from({length:n}, (_,i) => ({ title:`Page ${i+1}`, depth:0, pg:i+1 }));
+  allOutlineItems = items;
+  renderOutlineItems(items);
+  outlineCnt.textContent = `${n} (pages)`;
+}
+
+function renderOutlineItems(items) {
+  outlineItems.innerHTML = '';
+  items.forEach((item, idx) => {
+    const el = document.createElement('div');
+    el.className = `bm bm-d${Math.min(item.depth,4)}`;
+    el.dataset.idx = idx; el.dataset.sec = 'outline';
+    const dep = Math.min(item.depth,4);
+    const prefix = dep > 0 ? '<span style="opacity:.3">'+('—'.repeat(dep))+'</span> ' : '';
+    el.innerHTML = `<span class="bm-label" title="${esc(item.title)}">${prefix}${esc(item.title)}</span>${item.pg?`<span class="bm-pg">p.${item.pg}</span>`:''}`;
+    el.addEventListener('click', () => { setActiveBm(el); navigatePDF(item.pg||1); });
+    outlineItems.appendChild(el);
+  });
+  outlineCnt.textContent = items.length;
+}
+
+// ─── DOCX ─────────────────────────────────────────────────────────────────────
+async function handleDOCX(buf) {
+  setProgress('Converting document…', 25);
+  try {
+    const result = await mammoth.convertToHtml({ arrayBuffer: buf }, {
+      styleMap:[
+        "p[style-name='Heading 1'] => h1:fresh","p[style-name='Heading 2'] => h2:fresh",
+        "p[style-name='Heading 3'] => h3:fresh","p[style-name='Heading 4'] => h4:fresh",
+        "p[style-name='Heading 5'] => h5:fresh","p[style-name='Heading 6'] => h6:fresh",
+        "p[style-name='Title']     => h1:fresh","p[style-name='Subtitle']  => h2:fresh",
+      ]
+    });
+    setProgress('Building heading index…', 68);
+    const tmp = new DOMParser().parseFromString(result.value, 'text/html');
+    const headings = [...tmp.querySelectorAll('h1,h2,h3,h4,h5,h6')];
+    const items = [];
+    headings.forEach((h, i) => {
+      const id = `docx-h-${i}`;
+      h.id = id;
+      items.push({ title:h.textContent.trim()||'(untitled)', depth:parseInt(h.tagName[1])-1, anchorId:id });
+    });
+    setProgress('Rendering document…', 85);
+    docViewer.innerHTML = '';
+    const wrap = document.createElement('div');
+    wrap.id = 'docx-content'; wrap.innerHTML = tmp.body.innerHTML;
+    docViewer.appendChild(wrap);
+    allOutlineItems = items;
+    renderOutlineItems(items.map(i => ({ ...i, pg:null })));
+    showViewer();
+    setupDOCXClickHandlers();
+    restoreBookmarksFromSession();
+  } catch(err) {
+    console.error(err);
+    alert('Error reading document: ' + err.message);
+    dropZone.style.display='flex'; progressEl.style.display='none';
+  }
+}
+
+// ─── CLICK HANDLERS (Bookmark placement) ────────────────────────────────────
+function setupPDFClickHandlers() {
+  docViewer.addEventListener('click', handlePDFClick);
+}
+function setupDOCXClickHandlers() {
+  docViewer.addEventListener('click', handleDOCXClick);
+}
+
+function handlePDFClick(e) {
+  if (!bookmarkMode) return;
+  // Find the page wrapper
+  const wrap = e.target.closest('.pdf-pg-wrap');
+  if (!wrap) return;
+  e.stopPropagation();
+  const rect = wrap.getBoundingClientRect();
+  const yFraction = (e.clientY - rect.top) / rect.height;
+  const pg = parseInt(wrap.id.split('-')[1]);
+  pendingBm = { docType:'pdf', page:pg, yFraction:Math.max(0, Math.min(1, yFraction)), x:e.clientX, y:e.clientY };
+  showBmDialog(e.clientX, e.clientY);
+}
+
+function handleDOCXClick(e) {
+  if (!bookmarkMode) return;
+  const content = document.getElementById('docx-content');
+  if (!content || !content.contains(e.target)) return;
+  e.stopPropagation();
+  // Find nearest block-level ancestor
+  const blockTags = ['P','H1','H2','H3','H4','H5','H6','LI','TD','DIV','BLOCKQUOTE'];
+  let target = e.target;
+  while (target && target !== content && !blockTags.includes(target.tagName)) {
+    target = target.parentElement;
+  }
+  if (!target || target === content) target = e.target;
+  const nearText = (target.textContent || '').trim().slice(0, 50);
+  pendingBm = { docType:'docx', target, nearText, x:e.clientX, y:e.clientY };
+  showBmDialog(e.clientX, e.clientY);
+}
+
+// ─── BOOKMARK MODE ────────────────────────────────────────────────────────────
+function toggleBookmarkMode() {
+  if (bookmarkMode) deactivateBmMode(); else activateBmMode();
+}
+function activateBmMode() {
+  if (!currentDocType) { showToast('Please upload a document first'); return; }
+  bookmarkMode = true;
+  bmModeBtn.classList.add('active-mode');
+  bmModeBtn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 012-2h10a2 2 0 012 2z"/></svg> Exit Bookmark Mode`;
+  bmBanner.classList.add('visible');
+  docViewer.classList.add('bm-mode-active');
+  showToast('Click anywhere on the document to place a bookmark');
+}
+function deactivateBmMode() {
+  bookmarkMode = false;
+  bmModeBtn.classList.remove('active-mode');
+  bmModeBtn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 012-2h10a2 2 0 012 2z"/></svg> Add Bookmark`;
+  bmBanner.classList.remove('visible');
+  docViewer.classList.remove('bm-mode-active');
+  hideBmDialog();
+}
+
+// ─── DIALOG ──────────────────────────────────────────────────────────────────
+function showBmDialog(x, y) {
+  bmDialog.classList.add('show');
+  // Position near click, keep within viewport
+  const dW = 296, dH = 150;
+  let left = x + 14, top = y - 20;
+  if (left + dW > window.innerWidth - 12)  left = x - dW - 14;
+  if (top + dH > window.innerHeight - 12)  top = window.innerHeight - dH - 12;
+  if (top < 12) top = 12;
+  bmDialog.style.left = left + 'px';
+  bmDialog.style.top  = top  + 'px';
+  bmNameInput.value = '';
+  setTimeout(() => bmNameInput.focus(), 50);
+}
+function hideBmDialog() {
+  bmDialog.classList.remove('show');
+  pendingBm = null;
+}
+function cancelBookmark() {
+  hideBmDialog();
+}
+function saveBookmark() {
+  const name = bmNameInput.value.trim();
+  if (!name) { bmNameInput.style.borderColor='rgba(239,68,68,.7)'; setTimeout(()=>bmNameInput.style.borderColor='',800); return; }
+  if (!pendingBm) return;
+  const id = ++bmIdCounter;
+  const bm = { id, title: name, ...pendingBm };
+  delete bm.x; delete bm.y; delete bm.target;
+
+  if (pendingBm.docType === 'pdf') {
+    addPDFPin(id, name, pendingBm.page, pendingBm.yFraction);
+  } else {
+    bm.anchorId = addDOCXAnchor(id, name, pendingBm.target);
+  }
+
+  userBookmarks.push(bm);
+  renderUserBookmark(bm, true);
+  updateUserCount();
+  hideBmDialog();
+  showToast(`📌 Bookmark "${name}" saved`);
+  autoSaveSession();
+}
+
+// ─── VISUAL MARKERS ──────────────────────────────────────────────────────────
+function addPDFPin(id, title, page, yFraction) {
+  const wrap = document.getElementById(`pgwrap-${page}`);
+  if (!wrap) return;
+  const pin = document.createElement('div');
+  pin.className = 'bm-pdf-pin'; pin.id = `pin-${id}`;
+  pin.style.top = (yFraction * 100) + '%';
+  pin.innerHTML = `
+    <div class="pin-flag" title="${esc(title)}" onclick="navigateUserPDF(${id})">
+      <svg width="10" height="10" viewBox="0 0 24 24" fill="white" stroke="none"><path d="M19 21l-7-5-7 5V5a2 2 0 012-2h10a2 2 0 012 2z"/></svg>
+    </div>
+    <div class="pin-label">${esc(title)}</div>
+  `;
+  wrap.appendChild(pin);
+}
+
+function addDOCXAnchor(id, title, targetEl) {
+  const anchorId = `user-bm-${id}`;
+  const span = document.createElement('span');
+  span.id = anchorId; span.className = 'docx-bm-anchor';
+  span.title = title; span.textContent = '🔖';
+  span.onclick = () => { const bm = userBookmarks.find(b=>b.id===id); if(bm) { const el2 = document.getElementById(`user-bm-el-${id}`); setActiveBmById(id); flash(el2||span); } };
+  // Insert before the target element
+  if (targetEl && targetEl.parentNode) {
+    targetEl.parentNode.insertBefore(span, targetEl);
+  } else {
+    const c = document.getElementById('docx-content');
+    if (c) c.prepend(span);
+  }
+  // Also mark the target element
+  if (targetEl) targetEl.id = `user-bm-el-${id}`;
+  return anchorId;
+}
+
+// ─── USER BOOKMARK SIDEBAR ───────────────────────────────────────────────────
+function renderUserBookmark(bm, scrollIntoView) {
+  userEmpty.style.display = 'none';
+  const el = document.createElement('div');
+  el.className = 'bm bm-d0'; el.id = `ubm-${bm.id}`; el.dataset.bmId = bm.id;
+  const pgInfo = bm.docType==='pdf' ? `<span class="bm-pg">p.${bm.page}</span>` : '';
+  el.innerHTML = `
+    <span class="bm-pin-icon">📌</span>
+    <span class="bm-label" title="${esc(bm.title)}">${esc(bm.title)}</span>
+    ${pgInfo}
+    <button class="bm-del" title="Delete bookmark" onclick="deleteUserBm(${bm.id},event)">✕</button>
+  `;
+  el.addEventListener('click', () => {
+    setActiveBm(el);
+    if (bm.docType==='pdf')  navigateUserPDF(bm.id);
+    else                     navigateUserDOCX(bm.id);
+  });
+  userItems.appendChild(el);
+  if (scrollIntoView) el.scrollIntoView({ block:'nearest' });
+}
+
+function updateUserCount() {
+  userCnt.textContent = userBookmarks.length;
+  if (!userBookmarks.length) {
+    userEmpty.style.display = 'block';
+  }
+}
+
+function deleteUserBm(id, e) {
+  e.stopPropagation();
+  // Remove pin or anchor from document
+  const bm = userBookmarks.find(b => b.id === id);
+  if (bm) {
+    if (bm.docType === 'pdf') {
+      const pin = document.getElementById(`pin-${id}`); if (pin) pin.remove();
+    } else {
+      const anchor = document.getElementById(`user-bm-${id}`); if (anchor) anchor.remove();
+    }
+  }
+  userBookmarks = userBookmarks.filter(b => b.id !== id);
+  const el = document.getElementById(`ubm-${id}`); if (el) el.remove();
+  updateUserCount();
+  showToast('Bookmark removed');
+  autoSaveSession();
+}
+
+function clearAllUser() {
+  if (!userBookmarks.length) return;
+  if (!confirm('Remove all your bookmarks from this document?')) return;
+  userBookmarks.forEach(bm => {
+    if (bm.docType==='pdf') { const p=document.getElementById(`pin-${bm.id}`); if(p)p.remove(); }
+    else { const a=document.getElementById(`user-bm-${bm.id}`); if(a)a.remove(); }
+  });
+  userBookmarks = [];
+  userItems.innerHTML = ''; userItems.appendChild(userEmpty);
+  userEmpty.style.display = 'block';
+  updateUserCount();
+}
+
+// ─── NAVIGATION ──────────────────────────────────────────────────────────────
+function navigatePDF(pg) {
+  const wrap = document.getElementById(`pgwrap-${pg}`);
+  if (!wrap) return;
+  wrap.scrollIntoView({ behavior:'smooth', block:'start' });
+  flash(document.getElementById(`pdf-pg-${pg}`));
+}
+
+function navigateUserPDF(id) {
+  const bm = userBookmarks.find(b => b.id === id);
+  if (!bm) return;
+  const wrap = document.getElementById(`pgwrap-${bm.page}`);
+  if (!wrap) return;
+  const targetTop = wrap.offsetTop + (bm.yFraction * wrap.offsetHeight) - 80;
+  docViewer.scrollTo({ top: Math.max(0, targetTop), behavior:'smooth' });
+  const pin = document.getElementById(`pin-${id}`);
+  if (pin) { pin.style.transform='scale(1.4)'; setTimeout(()=>pin.style.transform='',600); }
+}
+
+function navigateUserDOCX(id) {
+  const anchor = document.getElementById(`user-bm-${id}`);
+  if (!anchor) return;
+  anchor.scrollIntoView({ behavior:'smooth', block:'center' });
+  flash(anchor);
+}
+
+function flash(el) {
+  if (!el) return;
+  el.classList.remove('bm-target'); void el.offsetWidth;
+  el.classList.add('bm-target');
+  setTimeout(() => el.classList.remove('bm-target'), 1400);
+}
+
+function setActiveBm(el) {
+  document.querySelectorAll('.bm.active').forEach(e => e.classList.remove('active'));
+  el.classList.add('active');
+}
+function setActiveBmById(id) {
+  const el = document.getElementById(`ubm-${id}`);
+  if (el) setActiveBm(el);
+}
+
+// ─── SEARCH ──────────────────────────────────────────────────────────────────
+function filterBookmarks(q) {
+  const query = q.trim().toLowerCase();
+  // Filter outline
+  outlineItems.querySelectorAll('.bm').forEach((el, i) => {
+    const t = (allOutlineItems[i]?.title || '').toLowerCase();
+    el.classList.toggle('hidden', query !== '' && !t.includes(query));
+  });
+  // Filter user
+  userItems.querySelectorAll('.bm').forEach(el => {
+    const id = parseInt(el.dataset.bmId);
+    const bm = userBookmarks.find(b => b.id === id);
+    if (!bm) return;
+    el.classList.toggle('hidden', query !== '' && !bm.title.toLowerCase().includes(query));
+  });
+}
+
+// ─── SCROLL SPY (DOCX) ────────────────────────────────────────────────────────
+let spyT = null;
+docViewer.addEventListener('scroll', () => {
+  if (spyT) return;
+  spyT = setTimeout(() => { spyT = null; scrollSpy(); }, 150);
+});
+function scrollSpy() {
+  const content = document.getElementById('docx-content');
+  if (!content) return;
+  const viewTop = docViewer.scrollTop + 100;
+  const headings = content.querySelectorAll('[id^="docx-h-"]');
+  let activeId = null;
+  headings.forEach(h => { if ((h.offsetTop + content.offsetTop) <= viewTop) activeId = h.id; });
+  if (!activeId) return;
+  const idx = allOutlineItems.findIndex(i => i.anchorId === activeId);
+  if (idx < 0) return;
+  const els = outlineItems.querySelectorAll('.bm');
+  if (!els[idx]) return;
+  document.querySelectorAll('.bm.active').forEach(e => e.classList.remove('active'));
+  els[idx].classList.add('active');
+  els[idx].scrollIntoView({ block:'nearest' });
+}
+// ─── EXPORT DROPDOWN ─────────────────────────────────────────────────────────
+function toggleExportMenu(e) {
+  e.stopPropagation();
+  const dd = document.getElementById('export-dropdown');
+  const btn = document.getElementById('export-btn');
+  dd.classList.toggle('open');
+  btn.classList.toggle('open');
+}
+function closeExportMenu() {
+  document.getElementById('export-dropdown').classList.remove('open');
+  document.getElementById('export-btn').classList.remove('open');
+}
+
+// ─── HELPERS ──────────────────────────────────────────────────────────────────
+function arrayBufferToBase64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  const chunkSize = 8192;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+function base64ToArrayBuffer(b64) {
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes.buffer;
+}
+function base64ToUint8Array(b64) {
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    if (document.querySelector(`script[src="${src}"]`)) { resolve(); return; }
+    const s = document.createElement('script');
+    s.src = src; s.onload = resolve; s.onerror = reject;
+    document.head.appendChild(s);
+  });
+}
+function showExportOverlay(msg) {
+  document.getElementById('export-overlay-msg').textContent = msg;
+  document.getElementById('export-overlay').classList.add('show');
+}
+function hideExportOverlay() {
+  document.getElementById('export-overlay').classList.remove('show');
+}
+function bmSnapshot() {
+  return userBookmarks.map(bm => ({
+    id: bm.id, title: bm.title, docType: bm.docType,
+    page: bm.page || null,
+    yFraction: bm.yFraction !== undefined ? bm.yFraction : null,
+    nearText: bm.nearText || null
+  }));
+}
+
+// ─── SAVE AS SELF-CONTAINED HTML ─────────────────────────────────────────────
+async function saveAsHTML() {
+  closeExportMenu();
+  if (!currentFileB64) { showToast('No document loaded'); return; }
+  showExportOverlay('Building self-contained HTML…');
+
+  await new Promise(r => setTimeout(r, 60)); // let overlay render
+
+  // Clone the live document
+  const clone = document.cloneNode(true);
+
+  // Strip rendered document content — viewer gets rebuilt on load
+  const viewer = clone.getElementById('doc-viewer');
+  if (viewer) { viewer.innerHTML = ''; viewer.style.display = 'none'; }
+
+  // Reset drop-zone / progress visibility
+  const dz = clone.getElementById('drop-zone');
+  if (dz) dz.style.display = 'flex';
+  const prog = clone.getElementById('progress');
+  if (prog) prog.style.display = 'none';
+
+  // Reset topbar filename
+  clone.getElementById('tb-filename').textContent = 'Loading embedded document…';
+
+  // Reset sidebar
+  clone.getElementById('sb-empty').style.display = 'flex';
+  clone.getElementById('sec-outline').style.display = 'none';
+  clone.getElementById('sec-user').style.display = 'none';
+  clone.getElementById('sb-search-wrap').style.display = 'none';
+  clone.getElementById('outline-items').innerHTML = '';
+  const ui = clone.getElementById('user-items');
+  if (ui) {
+    const ue = ui.querySelector('#user-empty');
+    ui.innerHTML = '';
+    if (ue) { ue.style.display = 'block'; ui.appendChild(ue); }
+  }
+
+  // Remove any open dropdown state
+  clone.getElementById('export-dropdown').classList.remove('open');
+  clone.getElementById('export-overlay').classList.remove('show');
+
+  // Inject embedded document data as the very first script in <head>
+  const injectScript = clone.createElement('script');
+  injectScript.textContent = `window.__EMBEDDED__=${JSON.stringify({
+    name: currentFileName,
+    type: currentDocType,
+    data: currentFileB64,
+    bookmarks: bmSnapshot()
+  })};`;
+  clone.head.insertBefore(injectScript, clone.head.firstChild);
+
+  const htmlStr = '<!DOCTYPE html>\n' + clone.documentElement.outerHTML;
+  const blob = new Blob([htmlStr], { type: 'text/html;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = currentFileName.replace(/\.[^.]+$/, '') + '-bookmarked.html';
+  document.body.appendChild(a); a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+
+  hideExportOverlay();
+  showToast(`✅ Saved! Open the HTML to restore document + ${userBookmarks.length} bookmark(s)`);
+}
+
+// ─── DOWNLOAD BOOKMARKED PDF ─────────────────────────────────────────────────
+async function downloadBookmarkedPDF() {
+  closeExportMenu();
+  if (!currentFileB64 || currentDocType !== 'pdf') { showToast('Load a PDF first'); return; }
+
+  showExportOverlay('Loading pdf-lib…');
+  try {
+    // Load pdf-lib from cdnjs (allowed CDN)
+    await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js');
+    const { PDFDocument, rgb, StandardFonts } = window.PDFLib;
+
+    showExportOverlay('Embedding bookmark flags…');
+    await new Promise(r => setTimeout(r, 40));
+
+    const pdfBytes = base64ToUint8Array(currentFileB64);
+    const pdfDoc   = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
+    const pages    = pdfDoc.getPages();
+    const font     = await pdfDoc.embedFont(StandardFonts.TimesRomanBold);
+    const fontReg  = await pdfDoc.embedFont(StandardFonts.TimesRoman);
+
+    if (userBookmarks.length > 0) {
+      for (const bm of userBookmarks) {
+        const pageIdx = (bm.page || 1) - 1;
+        if (pageIdx < 0 || pageIdx >= pages.length) continue;
+        const page = pages[pageIdx];
+        const { width, height } = page.getSize();
+        const yRaw = height - ((bm.yFraction || 0.5) * height);
+        const yPos = Math.max(10, Math.min(height - 10, yRaw));
+
+        // Horizontal guide line
+        page.drawLine({
+          start: { x: 0, y: yPos }, end: { x: width - 68, y: yPos },
+          thickness: 0.6, color: rgb(0.93, 0.27, 0.27), opacity: 0.35,
+          dashArray: [4, 3], dashPhase: 0,
+        });
+
+        // Flag ribbon (right edge)
+        const fx = width - 64, flagH = 18, flagW = 62;
+        page.drawRectangle({ x: fx, y: yPos - flagH / 2, width: flagW, height: flagH,
+          color: rgb(0.93, 0.27, 0.27), opacity: 0.88 });
+
+        // Title label (truncated to fit)
+        const maxChars = 9;
+        const label = bm.title.length > maxChars ? bm.title.slice(0, maxChars - 1) + '…' : bm.title;
+        page.drawText(label, {
+          x: fx + 8, y: yPos - 4.5,
+          size: 7.5, font: fontReg, color: rgb(1, 1, 1), opacity: 1,
+          maxWidth: flagW - 10,
+        });
+      }
+    }
+
+    // Add a bookmark summary page at the end
+    const summaryPage = pdfDoc.addPage([595, 842]); // A4
+    const { width: sw, height: sh } = summaryPage.getSize();
+    summaryPage.drawRectangle({ x: 0, y: sh - 52, width: sw, height: 52, color: rgb(1, 1, 1) });
+    summaryPage.drawText('BOOKMARK SUMMARY', {
+      x: 36, y: sh - 32, size: 14, font, color: rgb(0, 0, 0) });
+    summaryPage.drawText(currentFileName || 'document.pdf', {
+      x: 36, y: sh - 46, size: 8, font: fontReg, color: rgb(0, 0, 0) });
+
+    let yLine = sh - 80;
+    summaryPage.drawLine({ start:{x:36,y:yLine+4}, end:{x:sw-36,y:yLine+4}, thickness:0.5, color:rgb(0.85,0.85,0.85) });
+    yLine -= 8;
+
+    if (userBookmarks.length === 0) {
+      summaryPage.drawText('No user bookmarks added.', {
+        x: 42, y: yLine, size: 10, font: fontReg, color: rgb(0.5,0.5,0.55)
+      });
+    } else {
+      userBookmarks.forEach((bm, idx) => {
+        if (yLine < 50) return;
+        const rowBg = idx % 2 === 0 ? rgb(0.97,0.96,0.95) : rgb(1,1,1);
+        summaryPage.drawRectangle({ x: 36, y: yLine - 8, width: sw - 72, height: 20, color: rowBg });
+        summaryPage.drawText(`${idx + 1}.`, { x: 42, y: yLine, size: 9, font, color: rgb(0,0,0) });
+        summaryPage.drawText(bm.title, { x: 62, y: yLine, size: 9, font, color: rgb(0.1,0.1,0.15), maxWidth: sw - 160 });
+        if (bm.page) summaryPage.drawText(`p. ${bm.page}`, { x: sw - 80, y: yLine, size: 9, font: fontReg, color: rgb(0,0,0) });
+        yLine -= 24;
+      });
+    }
+
+    showExportOverlay('Saving PDF…');
+    await new Promise(r => setTimeout(r, 40));
+
+    const out = await pdfDoc.save();
+    const blob = new Blob([out], { type: 'application/pdf' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = (currentFileName || 'document.pdf').replace(/\.pdf$/i, '') + '-bookmarked.pdf';
+    document.body.appendChild(a); a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+
+    hideExportOverlay();
+    showToast(`✅ PDF with ${userBookmarks.length} bookmark flag(s) downloaded!`);
+  } catch(err) {
+    hideExportOverlay();
+    console.error(err);
+    showToast('⚠ PDF export failed — ' + err.message);
+  }
+}
+
+
+// ─── DOWNLOAD MERGED PDF WITH TOC ────────────────────────────────────────────
+async function downloadMergedPDF() {
+  closeExportMenu();
+  if (multiDocs.length < 2) { showToast('Add at least one more PDF first'); return; }
+
+  showExportOverlay('Loading pdf-lib…');
+  try {
+    await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js');
+    const { PDFDocument, rgb, StandardFonts, PDFName, PDFArray, PDFDict, PDFNumber, PDFString, PDFRef } = window.PDFLib;
+
+    showExportOverlay('Merging PDFs…');
+    await new Promise(r => setTimeout(r, 40));
+
+    // ── Load all source PDFs and track page offsets ──
+    // TOC page will be inserted at position 0, so all page numbers are +1
+    const TOC_PAGES = 1;
+    const mergedDoc = await PDFDocument.create();
+    const font = await mergedDoc.embedFont(StandardFonts.TimesRomanBold);
+    const fontReg = await mergedDoc.embedFont(StandardFonts.TimesRoman);
+
+    // Info about each doc after merge: { name, startPage (1-based after TOC), pageCount }
+    const docInfos = [];
+    let runningPage = TOC_PAGES + 1; // first doc starts at page 2 (after TOC)
+
+    // Merge all source PDFs
+    for (let di = 0; di < multiDocs.length; di++) {
+      showExportOverlay(`Merging document ${di + 1} of ${multiDocs.length}…`);
+      await new Promise(r => setTimeout(r, 20));
+      const srcBytes = base64ToUint8Array(multiDocs[di].b64);
+      const srcDoc = await PDFDocument.load(srcBytes, { ignoreEncryption: true });
+      const indices = [...Array(srcDoc.getPageCount()).keys()];
+      const copiedPages = await mergedDoc.copyPages(srcDoc, indices);
+      copiedPages.forEach(p => mergedDoc.addPage(p));
+      docInfos.push({ name: multiDocs[di].name.replace(/\.pdf$/i, ''), startPage: runningPage, pageCount: srcDoc.getPageCount() });
+      runningPage += srcDoc.getPageCount();
+    }
+
+    // ── Draw bookmark flags on merged pages ──
+    if (userBookmarks.length > 0) {
+      // Bookmarks reference pages in doc[0]; offset by TOC_PAGES
+      const allPages = mergedDoc.getPages();
+      for (const bm of userBookmarks) {
+        const pageIdx = (bm.page || 1) - 1 + TOC_PAGES; // shift by TOC page
+        if (pageIdx < 0 || pageIdx >= allPages.length) continue;
+        const page = allPages[pageIdx];
+        const { width, height } = page.getSize();
+        const yRaw = height - ((bm.yFraction || 0.5) * height);
+        const yPos = Math.max(10, Math.min(height - 10, yRaw));
+        const fx = width - 64, flagH = 18, flagW = 62;
+        page.drawLine({ start:{x:0,y:yPos}, end:{x:width-68,y:yPos}, thickness:0.6, color:rgb(0.93,0.27,0.27), opacity:0.35, dashArray:[4,3], dashPhase:0 });
+        page.drawRectangle({ x:fx, y:yPos-flagH/2, width:flagW, height:flagH, color:rgb(0.93,0.27,0.27), opacity:0.88 });
+        const maxChars = 9;
+        const label = bm.title.length > maxChars ? bm.title.slice(0, maxChars-1) + '…' : bm.title;
+        page.drawText(label, { x:fx+8, y:yPos-4.5, size:7.5, font:fontReg, color:rgb(1,1,1), opacity:1, maxWidth:flagW-10 });
+      }
+    }
+
+    // ── Affix page numbers to all merged pages ──
+    showExportOverlay('Adding page numbers…');
+    await new Promise(r => setTimeout(r, 20));
+    const pagesForNum = mergedDoc.getPages();
+    // Skip TOC page (index 0), number the rest starting from 1
+    for (let pi = 1; pi < pagesForNum.length; pi++) {
+      const pg = pagesForNum[pi];
+      const { width: pgW, height: pgH } = pg.getSize();
+      const pageLabel = `${pi}`;
+      const labelWidth = pageLabel.length * 6;
+      pg.drawRectangle({ x: pgW/2 - labelWidth/2 - 6, y: 14, width: labelWidth + 12, height: 14, color: rgb(1,1,1), opacity: 0.75 });
+      pg.drawText(pageLabel, { x: pgW/2 - labelWidth/2, y: 18, size: 9, font: fontReg, color: rgb(0,0,0) });
+    }
+
+    // ── Build clickable TOC page ──
+    showExportOverlay('Building Table of Contents…');
+    await new Promise(r => setTimeout(r, 20));
+
+    const tocPage = mergedDoc.insertPage(0, [595, 842]); // A4
+    const { width: tw, height: th } = tocPage.getSize();
+
+    // ── Layout ──
+    const tblX    = 36, tblW = tw - 72;
+    const colSlW  = 48, colPgW = 60;
+    const colPartW = tblW - colSlW - colPgW;
+    const hdrH = 36, rowH = 26;
+    // Heading
+    tocPage.drawText('Table of Contents', { x:36, y:th-36, size:16, font, color:rgb(0,0,0) });
+
+    const tblTop = th - 68;  // start below heading
+
+    // helper: draw a cell border rect
+    function drawCell(page, x, y, w, h, thick) {
+      page.drawLine({ start:{x:x,   y:y},   end:{x:x+w, y:y},   thickness:thick, color:rgb(0,0,0) });
+      page.drawLine({ start:{x:x,   y:y-h}, end:{x:x+w, y:y-h}, thickness:thick, color:rgb(0,0,0) });
+      page.drawLine({ start:{x:x,   y:y},   end:{x:x,   y:y-h}, thickness:thick, color:rgb(0,0,0) });
+      page.drawLine({ start:{x:x+w, y:y},   end:{x:x+w, y:y-h}, thickness:thick, color:rgb(0,0,0) });
+    }
+
+    // ── Header ──
+    drawCell(tocPage, tblX,              tblTop, colSlW,   hdrH, 0.8);
+    drawCell(tocPage, tblX+colSlW,       tblTop, colPartW, hdrH, 0.8);
+    drawCell(tocPage, tblX+colSlW+colPartW, tblTop, colPgW, hdrH, 0.8);
+
+    tocPage.drawText('Sl',          { x:tblX+14,                     y:tblTop-13, size:10, font, color:rgb(0,0,0) });
+    tocPage.drawText('No',          { x:tblX+12,                     y:tblTop-25, size:10, font, color:rgb(0,0,0) });
+    tocPage.drawText('Particulars', { x:tblX+colSlW+(colPartW/2)-32, y:tblTop-20, size:10, font, color:rgb(0,0,0) });
+    tocPage.drawText('Page',        { x:tblX+colSlW+colPartW+10,     y:tblTop-13, size:10, font, color:rgb(0,0,0) });
+    tocPage.drawText('Ref.',        { x:tblX+colSlW+colPartW+10,     y:tblTop-25, size:10, font, color:rgb(0,0,0) });
+
+    // ── Data rows ──
+    const allMergedPages = mergedDoc.getPages();
+    let yRow = tblTop - hdrH;
+
+    docInfos.forEach((doc, idx) => {
+      if (yRow - rowH < 40) return;
+
+      drawCell(tocPage, tblX,                    yRow, colSlW,   rowH, 0.5);
+      drawCell(tocPage, tblX+colSlW,             yRow, colPartW, rowH, 0.5);
+      drawCell(tocPage, tblX+colSlW+colPartW,    yRow, colPgW,   rowH, 0.5);
+
+      // Sl No
+      tocPage.drawText(`${idx+1}`, { x:tblX+17, y:yRow-17, size:10, font:fontReg, color:rgb(0,0,0) });
+
+      // Particulars (doc name)
+      const maxLen = 68;
+      const nm = doc.name.length > maxLen ? doc.name.slice(0, maxLen-1) + '…' : doc.name;
+      tocPage.drawText(nm, { x:tblX+colSlW+6, y:yRow-17, size:10, font:fontReg, color:rgb(0,0,0), maxWidth:colPartW-10 });
+
+      // Page Ref
+      tocPage.drawText(`${doc.startPage}`, { x:tblX+colSlW+colPartW+14, y:yRow-17, size:10, font:fontReg, color:rgb(0,0,0) });
+
+      // Clickable link
+      try {
+        const tpRef = allMergedPages[doc.startPage - 1];
+        if (tpRef) {
+          const { PDFName, PDFNumber, PDFNull } = window.PDFLib;
+          const ctx = mergedDoc.context;
+          const dest = ctx.obj([tpRef.ref, PDFName.of('XYZ'), PDFNull, PDFNull, PDFNull]);
+          const act  = ctx.obj({ Type: PDFName.of('Action'), S: PDFName.of('GoTo'), D: dest });
+          const ann  = ctx.obj({
+            Type: PDFName.of('Annot'), Subtype: PDFName.of('Link'),
+            Rect: ctx.obj([PDFNumber.of(tblX), PDFNumber.of(yRow-rowH), PDFNumber.of(tblX+tblW), PDFNumber.of(yRow)]),
+            Border: ctx.obj([PDFNumber.of(0), PDFNumber.of(0), PDFNumber.of(0)]),
+            A: act,
+          });
+          const ref = ctx.register(ann);
+          const pg  = ctx.lookup(tocPage.ref);
+          const ex  = pg.get(PDFName.of('Annots'));
+          if (ex && ex.push) { ex.push(ref); }
+          else { pg.set(PDFName.of('Annots'), ctx.obj([ref])); }
+        }
+      } catch(e) { console.warn('link failed', e); }
+
+      yRow -= rowH;
+    });
+
+    // ── Save and download ──
+    showExportOverlay('Saving merged PDF…');
+    await new Promise(r => setTimeout(r, 40));
+
+    const out = await mergedDoc.save();
+    const blob = new Blob([out], { type: 'application/pdf' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'merged-with-toc.pdf';
+    document.body.appendChild(a); a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+
+    hideExportOverlay();
+    showToast(`✅ Merged PDF with TOC downloaded! (${multiDocs.length} docs, ${runningPage - TOC_PAGES - 1} pages)`);
+  } catch(err) {
+    hideExportOverlay();
+    console.error(err);
+    showToast('⚠ Merge failed — ' + err.message);
+  }
+}
+
+// ─── DOWNLOAD ORIGINAL FILE ───────────────────────────────────────────────────
+function downloadOriginalFile() {
+  closeExportMenu();
+  if (!currentFileB64 || !currentFileName) { showToast('No document loaded'); return; }
+  const bytes = base64ToUint8Array(currentFileB64);
+  const mime  = currentDocType === 'pdf'
+    ? 'application/pdf'
+    : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  const blob = new Blob([bytes], { type: mime });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href = url; a.download = currentFileName;
+  document.body.appendChild(a); a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  showToast('✅ Original document downloaded');
+}
+
+// ─── SESSION SAVE / LOAD ──────────────────────────────────────────────────────
+function saveSession() {
+  closeExportMenu();
+  if (!userBookmarks.length) { showToast('No bookmarks to save yet — add some first!'); return; }
+  const session = {
+    version: 1, filename: currentFileName, docType: currentDocType,
+    savedAt: new Date().toISOString(), bookmarks: bmSnapshot()
+  };
+  const blob = new Blob([JSON.stringify(session, null, 2)], { type: 'application/json' });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href = url;
+  a.download = (currentFileName || 'bookmarks').replace(/\.[^.]+$/, '') + '.session.json';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  showToast(`✅ Session saved — ${session.bookmarks.length} bookmark(s) exported`);
+}
+function loadSessionFile(file) {
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const session = JSON.parse(e.target.result);
+      if (!session.bookmarks || !Array.isArray(session.bookmarks)) throw new Error('Invalid session');
+      pendingSessionRestore = session;
+      if (!currentDocType) {
+        showToast(`📂 Session loaded — upload the document to restore ${session.bookmarks.length} bookmark(s)`, 4500);
+      } else {
+        clearAllUserSilent();
+        restoreBookmarksFromSession();
+      }
+    } catch(err) { showToast('⚠ Could not read session file'); }
+  };
+  reader.readAsText(file);
+}
+
+// ─── AUTO-SAVE TO localStorage ────────────────────────────────────────────────
+function autoSaveSession() {
+  if (!currentDocType || !currentFileName) return;
+  try {
+    localStorage.setItem('bm-nav-' + currentFileName, JSON.stringify({
+      version: 1, filename: currentFileName, docType: currentDocType,
+      savedAt: new Date().toISOString(), bookmarks: bmSnapshot()
+    }));
+  } catch(e) {}
+}
+
+// ─── SESSION RESTORE ──────────────────────────────────────────────────────────
+function restoreBookmarksFromSession() {
+  if (!pendingSessionRestore) return;
+  const session = pendingSessionRestore;
+  pendingSessionRestore = null;
+  if (!session.bookmarks || !session.bookmarks.length) return;
+
+  let restored = 0;
+  session.bookmarks.forEach(bm => {
+    const id = ++bmIdCounter;
+    const newBm = { ...bm, id };
+    if (bm.docType === 'pdf' && currentDocType === 'pdf') {
+      if (bm.page != null && bm.yFraction != null) {
+        addPDFPin(id, bm.title, bm.page, bm.yFraction);
+        userBookmarks.push(newBm); renderUserBookmark(newBm, false); restored++;
+      }
+    } else if (bm.docType === 'docx' && currentDocType === 'docx') {
+      const content = document.getElementById('docx-content');
+      if (!content) return;
+      let bestEl = null;
+      if (bm.nearText) {
+        const needle = bm.nearText.trim().toLowerCase().slice(0, 40);
+        for (const el of content.querySelectorAll('p,h1,h2,h3,h4,h5,h6,li,td')) {
+          const txt = (el.textContent || '').trim().toLowerCase();
+          if (txt.startsWith(needle) || txt.includes(needle)) { bestEl = el; break; }
+        }
+      }
+      if (!bestEl) { const blocks = content.querySelectorAll('p,h1,h2,h3,h4,h5,h6'); if (blocks.length) bestEl = blocks[0]; }
+      if (bestEl) {
+        newBm.anchorId = addDOCXAnchor(id, bm.title, bestEl);
+        userBookmarks.push(newBm); renderUserBookmark(newBm, false); restored++;
+      }
+    }
+  });
+  if (restored > 0) { autoSaveSession(); showToast(`✅ ${restored} bookmark(s) restored`); }
+  else showToast('⚠ No bookmarks could be matched to this document');
+}
+
+function clearAllUserSilent() {
+  userBookmarks.forEach(bm => {
+    if (bm.docType==='pdf') { const p=document.getElementById(`pin-${bm.id}`); if(p)p.remove(); }
+    else { const a=document.getElementById(`user-bm-${bm.id}`); if(a)a.remove(); }
+  });
+  userBookmarks = [];
+  userItems.innerHTML = ''; userItems.appendChild(userEmpty);
+  userEmpty.style.display = 'block';
+  updateUserCount();
+}
+
+// ─── AUTO-LOAD EMBEDDED DOCUMENT ─────────────────────────────────────────────
+// Runs when the HTML was saved via "Save as Self-Contained HTML"
+if (window.__EMBEDDED__) {
+  (async () => {
+    const { name, type, data, bookmarks } = window.__EMBEDDED__;
+    if (!name || !type || !data) return;
+    currentFileName = name;
+    currentDocType  = type;
+    currentFileB64  = data;
+    pendingSessionRestore = bookmarks && bookmarks.length ? { bookmarks, docType: type } : null;
+
+    const ext = name.split('.').pop().toLowerCase();
+    tbFilename.textContent = name;
+    tbBadge.style.display  = 'inline-block';
+    tbBadge.textContent    = type.toUpperCase();
+    bmModeBtn.style.display= 'flex';
+    bmSep.style.display    = 'block';
+    sbEmpty.style.display  = 'none';
+    secOutline.style.display  = 'block';
+    secUser.style.display     = 'block';
+    sbSearchWrap.style.display = 'block';
+    document.getElementById('exp-sep').style.display = 'block';
+    document.getElementById('export-dropdown').style.display = 'block';
+    document.querySelectorAll('.pdf-only').forEach(el => el.style.display = type === 'pdf' ? 'flex' : 'none');
+    document.getElementById('dl-orig-sub').textContent = `Download original .${ext} file`;
+
+    setProgress(`Loading embedded ${type.toUpperCase()}…`, 10);
+    const buf = base64ToArrayBuffer(data);
+    if (type === 'pdf') await handlePDF(buf);
+    else                await handleDOCX(buf);
+  })();
+}
+
+
+</script>
+</body>
+</html>
