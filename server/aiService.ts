@@ -342,6 +342,7 @@ function extractUniversalDocumentDeterministicFallback(params: {
   detectedTan: string;
   detectedGstin: string;
   detectedPeriod: string;
+  detectedAy: string;
   extractedText: string;
   summary: string;
   rows: Array<Record<string, string | number>>;
@@ -351,21 +352,46 @@ function extractUniversalDocumentDeterministicFallback(params: {
   const panMatch = upper.match(/\b([A-Z]{5}[0-9]{4}[A-Z])\b/);
   const tanMatch = upper.match(/\b([A-Z]{4}[0-9]{5}[A-Z])\b/);
   const gstinMatch = upper.match(/\b([0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z])\b/);
+  const ayMatch = upper.match(/\b(?:AY|ASSESSMENT YEAR)\s*[:-]?\s*(20[0-9]{2}[-/][0-9]{2})\b/);
   const fyMatch = upper.match(/\b(?:FY|AY|TY)?\s*(20[0-9]{2}[-/][0-9]{2})\b/);
 
   let detectedDocType = 'Financial / Tax Document';
   let targetSuite = params.suiteHint || 'utilities';
-  if (/GSTR|GSTIN|HSN|CGST|SGST|IGST|TAXABLE/.test(upper)) {
+  if (/GSTR|GSTIN|HSN|CGST|SGST|IGST|TAXABLE/.test(upper) && !/26AS|FORM\s*16/.test(upper)) {
     detectedDocType = 'GST_JSON_REGISTER';
     targetSuite = 'gst';
-  } else if (/26AS|AIS|TIS|ITR[-_ ]?[1-7U]|ACKNOWLEDGEMENT|GROSS TOTAL INCOME|SECTION 80C/.test(upper)) {
-    detectedDocType = /26AS|AIS|TIS/.test(upper) ? 'AIS_TIS_26AS' : 'ITR_1961';
+  } else if (/FORM\s*16A|NON-SALARY|SECTION\s*194/.test(upper) && /CERTIFICATE NO/.test(upper)) {
+    detectedDocType = 'Form16A';
     targetSuite = 'incometax';
-  } else if (/CHALLAN|24Q|26Q|27Q|TRACES|FORM 16|DEDUCTOR|DEDUCTEE/.test(upper)) {
+  } else if (/FORM\s*(?:NO\.?\s*)?16\b|PART\s*A.*PART\s*B|SECTION\s*17\(1\)|16\(IA\)/.test(upper)) {
+    detectedDocType = 'Form16';
+    targetSuite = 'incometax';
+  } else if (/FORM\s*26AS|ANNUAL TAX STATEMENT|PART\s*A.*DEDUCTOR/.test(upper)) {
+    detectedDocType = 'Form26AS';
+    targetSuite = 'incometax';
+  } else if (/TAXPAYER INFORMATION SUMMARY|\bTIS\b.*PROCESSED VALUE/.test(upper)) {
+    detectedDocType = 'TIS';
+    targetSuite = 'incometax';
+  } else if (/ANNUAL INFORMATION STATEMENT|\bAIS\b|SFT-0\d\d/.test(upper)) {
+    detectedDocType = 'AIS';
+    targetSuite = 'incometax';
+  } else if (/CHALLAN\s*(?:NO|280)|ITNS\s*280|BSR CODE/.test(upper)) {
+    detectedDocType = 'TaxChallan';
+    targetSuite = 'incometax';
+  } else if (/INTEREST CERTIFICATE|SAVINGS INTEREST|FIXED DEPOSIT INTEREST|HOUSING LOAN.*24\(B\)/.test(upper)) {
+    detectedDocType = 'InterestCertificate';
+    targetSuite = 'incometax';
+  } else if (/CAPITAL GAIN|STCG|LTCG|BROKER P&L|DEMAT HOLDING/.test(upper)) {
+    detectedDocType = 'CapitalGainsStatement';
+    targetSuite = 'incometax';
+  } else if (/ITR[-_ ]?[1-7U]|ACKNOWLEDGEMENT|GROSS TOTAL INCOME|SECTION 80C/.test(upper)) {
+    detectedDocType = 'ITR_1961';
+    targetSuite = 'incometax';
+  } else if (/24Q|26Q|27Q|TRACES|DEDUCTOR|DEDUCTEE/.test(upper)) {
     detectedDocType = 'TDS_RPU_FVU_CSV';
     targetSuite = 'tds';
   } else if (/IFSC|NEFT|RTGS|IMPS|UPI|CLOSING BALANCE|OPENING BALANCE|BANK STATEMENT|WITHDRAWAL|DEPOSIT/.test(upper)) {
-    detectedDocType = 'BANK_STATEMENT';
+    detectedDocType = 'BankStatement';
     targetSuite = 'banking';
   } else if (/TRIAL BALANCE|PROFIT.*LOSS|BALANCE SHEET|SUNDRY DEBTORS|LEDGER|VOUCHER|TALLY/.test(upper)) {
     detectedDocType = 'TALLY_XML';
@@ -390,16 +416,22 @@ function extractUniversalDocumentDeterministicFallback(params: {
         .replace(/\s+/g, ' ')
         .trim()
         .slice(0, 160);
-      const isCredit = /\bCR\b|CREDIT|RECEIPT|DEPOSIT/i.test(line);
+      const isCredit = /\bCR\b|CREDIT|RECEIPT|DEPOSIT|INTEREST|DIVIDEND|SALARY/i.test(line);
       const isDebit = /\bDR\b|DEBIT|WITHDRAWAL|PAYMENT/i.test(line);
       const primaryAmt = amounts[0] || 0;
       const secondaryAmt = amounts[1] || 0;
+      const secMatch = line.match(/\b(19[0-9][A-Z]{0,2}|206C|80[A-Z0-9]+|24\(b\))\b/i);
       rows.push({
         date: dateM ? dateM[1] : '',
+        originalDescription: line.slice(0, 220),
+        interpretedDescription: cleanedDesc || line.slice(0, 140),
+        transactionCategory: isCredit ? 'Income / Credit' : isDebit ? 'Expense / Outflow' : 'Extracted Entry',
+        sectionCode: secMatch ? secMatch[1].toUpperCase() : '',
         particulars: cleanedDesc || line.slice(0, 120),
         debit: isDebit ? primaryAmt : amounts.length >= 2 && !isCredit ? primaryAmt : 0,
         credit: isCredit ? primaryAmt : amounts.length >= 2 ? secondaryAmt : !isDebit ? primaryAmt : 0,
         amount: primaryAmt,
+        tdsAmount: amounts.length >= 2 ? secondaryAmt : 0,
         closingBalance: amounts.length >= 3 ? amounts[amounts.length - 1] : 0,
       });
     }
@@ -412,6 +444,7 @@ function extractUniversalDocumentDeterministicFallback(params: {
     detectedTan: tanMatch?.[1] || '',
     detectedGstin: gstinMatch?.[1] || '',
     detectedPeriod: fyMatch?.[1]?.replace('/', '-') || '',
+    detectedAy: ayMatch?.[1]?.replace('/', '-') || '',
     extractedText: raw.slice(0, 8000),
     summary: `Text-layer extraction completed for ${params.fileName}: ${rows.length} structured row(s) detected${
       panMatch?.[1] ? ` · PAN ${panMatch[1]}` : ''
@@ -433,6 +466,7 @@ export async function extractUniversalDocumentWithAi(params: {
   detectedTan: string;
   detectedGstin: string;
   detectedPeriod: string;
+  detectedAy: string;
   extractedText: string;
   summary: string;
   rows: Array<Record<string, string | number>>;
@@ -458,13 +492,15 @@ export async function extractUniversalDocumentWithAi(params: {
     ? wrapUntrustedAiInput(params.fileName, sanitizeTextForAi(params.textSnippet).sanitizedText, 24000)
     : '';
   parts.push({
-    text: `Extract structured accounting/tax/audit/compliance data from this uploaded document (${sanitizeTextForAi(params.fileName).sanitizedText}).
+    text: `Extract structured Indian tax, accounting, and compliance data from this uploaded document (${sanitizeTextForAi(params.fileName).sanitizedText}).
 Target suite hint: ${params.suiteHint || 'Auto-detect'}.
+Document Type Identification (set detectedDocType accurately to one of these when applicable):
+- AIS, TIS, Form26AS, Form16, Form16A, ITR_1961, TaxChallan, InterestCertificate, CapitalGainsStatement, BankStatement, SalarySlip, InvestmentProof, ForeignIncomeFTC, GST_JSON_REGISTER, TALLY_XML, Financial / Tax Document.
 Rules:
-- Read all visible text, tables, invoices, vouchers, trial balance lines, bank entries, or tax certificates faithfully.
+- Read all visible text, tables, Form 26AS Part A/B/C/D/E rows, AIS SFT/TDS lines (distinguish Reported vs Modified vs Feedback), TIS Processed/Derived figures, Form 16 Part A/B salary & tax breakups, Form 16A certificates, bank statements, interest/dividend certificates, broker P&L, or tax challans faithfully.
 - Never fabricate entries or guess unreadable PAN/TAN/GSTIN numbers (leave empty string if absent).
-- Convert extracted tabular lines into key-value JSON records in 'rows' (with consistent column keys across rows).
-- Convert dates to YYYY-MM-DD where possible.
+- Extract both Financial Year (detectedPeriod, e.g. 2025-26) and Assessment Year (detectedAy, e.g. 2026-27) if present.
+- In 'rowsJson', serialize a JSON array of row objects using consistent keys: originalDescription (exact verbatim narration/line), interpretedDescription (clear semantic explanation), transactionCategory (e.g. Salary Income, Interest Income, Dividend Income, Capital Gains, TDS Credit, Advance/Self-Assessment Tax, Deduction 80C/80D/80G, Housing Loan 24(b), Other), reportingEntity (bank/employer/deductor name), amount (number), tdsAmount (number), date (YYYY-MM-DD), sectionCode (e.g. 192, 194A, 194J, 80C), and taxApplicableCategory.
 ${safeDocSnippet ? `\nText snippet:\n${safeDocSnippet}` : ''}`,
   });
 
@@ -474,7 +510,7 @@ ${safeDocSnippet ? `\nText snippet:\n${safeDocSnippet}` : ''}`,
       contents: [{ role: 'user', parts }],
       config: {
         systemInstruction:
-          'You are an Indian Chartered Accountancy OCR & structured document extraction engine. Extract faithfully from the supplied PDF/image without hallucination.',
+          'You are an Indian Chartered Accountancy OCR & structured document extraction engine. Extract faithfully from the supplied PDF/image without hallucination, keeping original descriptions verbatim.',
         thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
         responseMimeType: 'application/json',
         responseSchema: {
@@ -486,11 +522,13 @@ ${safeDocSnippet ? `\nText snippet:\n${safeDocSnippet}` : ''}`,
             detectedTan: { type: Type.STRING },
             detectedGstin: { type: Type.STRING },
             detectedPeriod: { type: Type.STRING },
+            detectedAy: { type: Type.STRING },
             extractedText: { type: Type.STRING },
             summary: { type: Type.STRING },
             rowsJson: {
               type: Type.STRING,
-              description: 'JSON serialized array of extracted row objects',
+              description:
+                'JSON serialized array of extracted row objects with originalDescription, interpretedDescription, transactionCategory, reportingEntity, amount, tdsAmount, date, sectionCode, taxApplicableCategory',
             },
           },
           required: [
@@ -500,6 +538,7 @@ ${safeDocSnippet ? `\nText snippet:\n${safeDocSnippet}` : ''}`,
             'detectedTan',
             'detectedGstin',
             'detectedPeriod',
+            'detectedAy',
             'extractedText',
             'summary',
             'rowsJson',
@@ -526,6 +565,7 @@ ${safeDocSnippet ? `\nText snippet:\n${safeDocSnippet}` : ''}`,
       detectedTan: String(parsed.detectedTan || ''),
       detectedGstin: String(parsed.detectedGstin || ''),
       detectedPeriod: String(parsed.detectedPeriod || ''),
+      detectedAy: String(parsed.detectedAy || ''),
       extractedText: String(parsed.extractedText || ''),
       summary: String(parsed.summary || 'Extracted document data staged for human verification.'),
       rows,

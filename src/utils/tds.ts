@@ -3123,6 +3123,17 @@ export const blankState = (): AppState => {
     tdsInvoiceDeductees: [],
     tdsInvoiceStatutoryMaster: [],
     tdsInvoiceStatutoryUpdates: [],
+    ldcCertificates: [],
+    unifiedChallans: [],
+    challanAuditLogs: [],
+    statutoryFormSchemas: [],
+    form141Schedules: [],
+    form142VdaEntries: [],
+    tracesConsolidatedFiles: [],
+    justificationReports: [],
+    masterTaxReconciliationRuns: [],
+    masterReconTransfers: [],
+    officialPortalConfigs: [],
     dueDateCalendar: [],
     portalLogs: [],
     portalCredentials: [],
@@ -3689,6 +3700,17 @@ export function convertAny(j: any): Partial<AppState> | null {
       tdsInvoiceDeductees: Array.isArray(j.tdsInvoiceDeductees) ? j.tdsInvoiceDeductees : [],
       tdsInvoiceStatutoryMaster: Array.isArray(j.tdsInvoiceStatutoryMaster) ? j.tdsInvoiceStatutoryMaster : [],
       tdsInvoiceStatutoryUpdates: Array.isArray(j.tdsInvoiceStatutoryUpdates) ? j.tdsInvoiceStatutoryUpdates : [],
+      ldcCertificates: Array.isArray(j.ldcCertificates) ? j.ldcCertificates : [],
+      unifiedChallans: Array.isArray(j.unifiedChallans) ? j.unifiedChallans : [],
+      challanAuditLogs: Array.isArray(j.challanAuditLogs) ? j.challanAuditLogs : [],
+      statutoryFormSchemas: Array.isArray(j.statutoryFormSchemas) ? j.statutoryFormSchemas : [],
+      form141Schedules: Array.isArray(j.form141Schedules) ? j.form141Schedules : [],
+      form142VdaEntries: Array.isArray(j.form142VdaEntries) ? j.form142VdaEntries : [],
+      tracesConsolidatedFiles: Array.isArray(j.tracesConsolidatedFiles) ? j.tracesConsolidatedFiles : [],
+      justificationReports: Array.isArray(j.justificationReports) ? j.justificationReports : [],
+      masterTaxReconciliationRuns: Array.isArray(j.masterTaxReconciliationRuns) ? j.masterTaxReconciliationRuns : [],
+      masterReconTransfers: Array.isArray(j.masterReconTransfers) ? j.masterReconTransfers : [],
+      officialPortalConfigs: Array.isArray(j.officialPortalConfigs) ? j.officialPortalConfigs : [],
       dueDateCalendar: Array.isArray(j.dueDateCalendar) ? j.dueDateCalendar : [],
       portalLogs: Array.isArray(j.portalLogs) ? j.portalLogs : [],
       portalCredentials: Array.isArray(j.portalCredentials) ? j.portalCredentials : [],
@@ -3858,6 +3880,17 @@ export function hydrateAppState(raw: any): AppState {
     tdsInvoiceDeductees: Array.isArray(raw.tdsInvoiceDeductees) ? raw.tdsInvoiceDeductees : [],
     tdsInvoiceStatutoryMaster: Array.isArray(raw.tdsInvoiceStatutoryMaster) ? raw.tdsInvoiceStatutoryMaster : [],
     tdsInvoiceStatutoryUpdates: Array.isArray(raw.tdsInvoiceStatutoryUpdates) ? raw.tdsInvoiceStatutoryUpdates : [],
+    ldcCertificates: Array.isArray(raw.ldcCertificates) ? raw.ldcCertificates : [],
+    unifiedChallans: Array.isArray(raw.unifiedChallans) ? raw.unifiedChallans : [],
+    challanAuditLogs: Array.isArray(raw.challanAuditLogs) ? raw.challanAuditLogs : [],
+    statutoryFormSchemas: Array.isArray(raw.statutoryFormSchemas) ? raw.statutoryFormSchemas : [],
+    form141Schedules: Array.isArray(raw.form141Schedules) ? raw.form141Schedules : [],
+    form142VdaEntries: Array.isArray(raw.form142VdaEntries) ? raw.form142VdaEntries : [],
+    tracesConsolidatedFiles: Array.isArray(raw.tracesConsolidatedFiles) ? raw.tracesConsolidatedFiles : [],
+    justificationReports: Array.isArray(raw.justificationReports) ? raw.justificationReports : [],
+    masterTaxReconciliationRuns: Array.isArray(raw.masterTaxReconciliationRuns) ? raw.masterTaxReconciliationRuns : [],
+    masterReconTransfers: Array.isArray(raw.masterReconTransfers) ? raw.masterReconTransfers : [],
+    officialPortalConfigs: Array.isArray(raw.officialPortalConfigs) ? raw.officialPortalConfigs : [],
     dueDateCalendar: Array.isArray(raw.dueDateCalendar) ? raw.dueDateCalendar : [],
     portalLogs: Array.isArray(raw.portalLogs) ? raw.portalLogs : [],
     portalCredentials: Array.isArray(raw.portalCredentials) ? raw.portalCredentials : [],
@@ -4062,21 +4095,68 @@ export function loadStoredState(): AppState {
   return b;
 }
 
+export function buildCompactLocalCachePayload(state: AppState): string {
+  const buildFvu = (rowLimit: number, maxRaw: number) =>
+    (state.fvuRecords || []).map((f) => {
+      const list = f.parsedDeductees || [];
+      const capped = list.length > rowLimit ? list.slice(0, rowLimit) : list;
+      return {
+        ...f,
+        rawText:
+          f.rawText && f.rawText.length > maxRaw
+            ? f.rawText.slice(0, maxRaw)
+            : f.rawText,
+        parsedDeductees: capped.map((d) => ({
+          ...d,
+          sourceTrace: undefined,
+        })),
+      };
+    });
+
+  let payload = JSON.stringify({ ...state, fvuRecords: buildFvu(1000, 50_000) });
+  if (payload.length > 3_500_000) {
+    payload = JSON.stringify({ ...state, fvuRecords: buildFvu(250, 16_000) });
+  }
+  if (payload.length > 4_000_000) {
+    payload = JSON.stringify({ ...state, fvuRecords: buildFvu(0, 0) });
+  }
+  return payload;
+}
+
 export function saveState(state: AppState): boolean {
   try {
     const raw = JSON.stringify(state);
-    localStorage.setItem(LOCAL_STORAGE_KEY, raw);
-    localStorage.setItem('tds_compliance_persistent_mirror', raw);
-    if (
+    const hasMeaningful = Boolean(
       (state.deductors && state.deductors.length > 0) ||
-      (state.records && state.records.length > 0) ||
-      (state.clients && state.clients.length > 0) ||
-      (state.gstReturns && state.gstReturns.length > 0) ||
-      (state.itrFilings && state.itrFilings.length > 0)
-    ) {
-      localStorage.setItem('tds_compliance_state_backup', raw);
+        (state.records && state.records.length > 0) ||
+        (state.clients && state.clients.length > 0) ||
+        (state.gstReturns && state.gstReturns.length > 0) ||
+        (state.itrFilings && state.itrFilings.length > 0) ||
+        (state.unifiedChallans && state.unifiedChallans.length > 0) ||
+        (state.ldcCertificates && state.ldcCertificates.length > 0)
+    );
+    try {
+      localStorage.setItem(LOCAL_STORAGE_KEY, raw);
+      if (raw.length < 1_500_000) {
+        localStorage.setItem('tds_compliance_persistent_mirror', raw);
+        if (hasMeaningful) {
+          localStorage.setItem('tds_compliance_state_backup', raw);
+        }
+      }
+      return true;
+    } catch {
+      // Fallback for 10,000+ record datasets exceeding ~5MB localStorage budget:
+      // full data remains intact in active session & server persistence (/api/tds/state).
+      const compact = buildCompactLocalCachePayload(state);
+      try {
+        localStorage.removeItem('tds_compliance_persistent_mirror');
+        localStorage.removeItem('tds_compliance_state_backup');
+        localStorage.setItem(LOCAL_STORAGE_KEY, compact);
+        return true;
+      } catch {
+        return false;
+      }
     }
-    return true;
   } catch (e) {
     console.error('Save failed:', e);
     return false;

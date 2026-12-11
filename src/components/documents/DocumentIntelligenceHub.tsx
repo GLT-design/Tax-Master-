@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AppState,
+  AppUser,
   ClientMaster,
   ComplianceDocument,
   DocumentBatchRecord,
@@ -24,6 +25,8 @@ import {
   syncDocumentIntelligenceRecordToPracticeState,
   UploadedRawFileInput,
 } from '../../utils/documentIntelligenceEngine';
+import { InvoiceDocumentCanvasViewer } from '../tds/InvoiceDocumentCanvasViewer';
+import { MasterTaxReconciliationCenter } from '../shared/MasterTaxReconciliationCenter';
 import { buildAuthHeaders } from '../../utils/sync';
 import { uid } from '../../utils/tds';
 import { useUiFeedback } from '../UiFeedback';
@@ -41,17 +44,22 @@ import {
   Filter,
   History,
   Layers,
+  Lock,
   RefreshCw,
   Search,
+  Shield,
   ShieldAlert,
   ShieldCheck,
+  Table2,
   Trash2,
+  Unlock,
   Upload,
   X,
 } from 'lucide-react';
 
 interface DocumentIntelligenceHubProps {
   state: AppState;
+  currentUser?: AppUser | null;
   actorName: string;
   selectedClientCode?: string;
   defaultFy?: string;
@@ -64,17 +72,36 @@ interface DocumentIntelligenceHubProps {
   legacyDocuments?: ComplianceDocument[];
 }
 
-type HubSubView = 'all' | 'ais_tis' | 'form26as' | 'reconcile' | 'errors';
+type HubSubView = 'all' | 'transactions' | 'ais_tis' | 'form26as' | 'reconcile' | 'master_recon' | 'errors';
 
 const CATEGORY_OPTIONS: Array<{ value: DocumentIntelligenceCategory | 'AUTO'; label: string }> = [
   { value: 'AUTO', label: 'Auto-Classify Each File' },
   { value: 'AIS', label: 'AIS (Annual Info Statement)' },
   { value: 'TIS', label: 'TIS (Taxpayer Info Summary)' },
-  { value: 'Form26AS', label: 'Form 26AS' },
+  { value: 'Form26AS', label: 'Form 26AS (Act 1961 Tax Statement)' },
+  { value: 'Form168', label: 'Form 168 (Act 2025 Annual Tax Statement)' },
   { value: 'PrefilledITR', label: 'Pre-filled ITR JSON' },
   { value: 'FiledITR', label: 'Filed ITR JSON / Ack' },
   { value: 'Form16', label: 'Form 16 (Salary TDS)' },
   { value: 'Form16A', label: 'Form 16A (Non-Salary TDS)' },
+  { value: 'Form130', label: 'Form 130 (Act 2025 Salary TDS Cert)' },
+  { value: 'Form131', label: 'Form 131 (Act 2025 Non-Salary TDS Cert)' },
+  { value: 'Form132', label: 'Form 132 (Act 2025 Sec 141 Special Cert)' },
+  { value: 'Form133', label: 'Form 133 (Act 2025 TCS Cert)' },
+  { value: 'Form138', label: 'Form 138 (Act 2025 Salary TDS Return)' },
+  { value: 'Form140', label: 'Form 140 (Act 2025 Resident TDS Return)' },
+  { value: 'Form141', label: 'Form 141 (Act 2025 Special TDS Schedule)' },
+  { value: 'Form142', label: 'Form 142 (Act 2025 VDA Statement)' },
+  { value: 'Form143', label: 'Form 143 (Act 2025 TCS Statement)' },
+  { value: 'Form144', label: 'Form 144 (Act 2025 Non-Resident Return)' },
+  { value: 'ConsolidatedFile', label: 'TRACES Consolidated File (.conso / ZIP)' },
+  { value: 'JustificationReport', label: 'TRACES Justification Report' },
+  { value: 'InterestCertificate', label: 'Interest Certificate / 24(b)' },
+  { value: 'CapitalGainsStatement', label: 'Capital Gains / Broker P&L' },
+  { value: 'TaxChallan', label: 'Tax Challan 280 (Advance / SA)' },
+  { value: 'SalarySlip', label: 'Salary Slip / Pay Advice' },
+  { value: 'InvestmentProof', label: 'Deduction Proof (80C / 80D / 80G)' },
+  { value: 'ForeignIncomeFTC', label: 'Foreign Income / Form 67 FTC' },
   { value: 'BankStatement', label: 'Bank Statement' },
   { value: 'PANCard', label: 'PAN Card' },
   { value: 'Audit3CD', label: 'Audit / Form 3CD Working Paper' },
@@ -121,6 +148,7 @@ function statusTone(
     case 'Pending Review':
     case 'Partial':
     case 'OCR / Review Required':
+    case 'Password Required':
     case 'Missing':
       return 'text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-900/60';
     case 'Failed':
@@ -138,6 +166,7 @@ function statusTone(
 
 export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = ({
   state,
+  currentUser,
   actorName,
   selectedClientCode,
   defaultFy,
@@ -170,15 +199,20 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
   const [filterClient, setFilterClient] = useState<string>(selectedClientCode || 'ALL');
   const [filterCategory, setFilterCategory] = useState<string>('ALL');
   const [filterStatus, setFilterStatus] = useState<string>('ALL');
+  const [filterYear, setFilterYear] = useState<string>('ALL');
+  const [filterFormat, setFilterFormat] = useState<string>('ALL');
 
-  // Detail Drawer state
+  // Detail Drawer state & in-session preview blobs + PDF unlock
   const [activeDocId, setActiveDocId] = useState<string | null>(null);
-  const [detailRightTab, setDetailRightTab] = useState<'extracted' | 'edit' | 'history'>('extracted');
+  const [detailRightTab, setDetailRightTab] = useState<'extracted' | 'transactions' | 'edit' | 'history'>('extracted');
   const [batchForm, setBatchForm] = useState<BatchManualCorrectionUpdates>({});
   const [editReason, setEditReason] = useState<string>('Practitioner review & verification');
   const [reviewComments, setReviewComments] = useState<string>('');
   const [retryTargetDocId, setRetryTargetDocId] = useState<string | null>(null);
   const [showLegacyPanel, setShowLegacyPanel] = useState(false);
+  const [pdfUnlockTargetDocId, setPdfUnlockTargetDocId] = useState<string | null>(null);
+  const [pdfUnlockPassword, setPdfUnlockPassword] = useState<string>('');
+  const sessionBlobsRef = useRef<Map<string, { blob: Blob; buffer: ArrayBuffer; mimeType: string }>>(new Map());
 
   const clients: ClientMaster[] = state.clients || [];
   const docRecords = state.documentIntelligenceRecords || [];
@@ -267,6 +301,10 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
         text: [payload.extractedText, payload.summary, JSON.stringify(payload.rows || [])].filter(Boolean).join('\n'),
         rows: payload.rows,
         summary: payload.summary,
+        detectedPan: payload.detectedPan || undefined,
+        detectedTan: payload.detectedTan || undefined,
+        detectedAy: payload.detectedAy || undefined,
+        detectedPeriod: payload.detectedPeriod || undefined,
       };
     } catch {
       return null;
@@ -285,6 +323,7 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
 
     try {
       const rawInputs: UploadedRawFileInput[] = [];
+      const buffersByName = new Map<string, { blob: Blob; buffer: ArrayBuffer; mimeType: string }>();
       for (const f of fileArr) {
         setProcessingBatch({
           active: true,
@@ -292,6 +331,12 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
           currentFile: f.name,
         });
         const buffer = await f.arrayBuffer();
+        const blobMime = f.type || 'application/octet-stream';
+        buffersByName.set(f.name, {
+          blob: new Blob([buffer], { type: blobMime }),
+          buffer,
+          mimeType: blobMime,
+        });
         let previewDataUrl: string | undefined;
         if (f.size > 0 && f.size <= 1_800_000 && typeof FileReader !== 'undefined') {
           previewDataUrl = await new Promise<string | undefined>((resolve) => {
@@ -319,6 +364,13 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
         existingRecords: docRecords,
         ocrFallback,
       });
+
+      for (const rec of result.newRecords) {
+        const entry = buffersByName.get(rec.originalFileName);
+        if (entry) {
+          sessionBlobsRef.current.set(rec.docId, entry);
+        }
+      }
 
       setLastBatchResult(result.batch);
 
@@ -349,13 +401,18 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
       }
 
       const autoMatchedCount = result.newRecords.filter(
-        (r) => !r.panMismatch && r.extractionStatus !== 'Failed' && r.clientCode !== 'UNMAPPED' && r.clientCode !== 'PAN_MISMATCH_REVIEW'
+        (r) =>
+          !r.panMismatch &&
+          r.extractionStatus === 'Extracted' &&
+          r.confidenceLevel !== 'Low' &&
+          r.clientCode !== 'UNMAPPED' &&
+          r.clientCode !== 'PAN_MISMATCH_REVIEW'
       ).length;
 
       notify(
         `Processed ${result.batch.totalFiles} file(s)`,
         result.batch.failedCount > 0 ? 'warning' : 'success',
-        `Extracted: ${result.batch.extractedCount} · Synced to Direct Tax: ${autoMatchedCount} · Warnings/Mismatch: ${result.batch.warningCount} · Failed: ${result.batch.failedCount}`
+        `Extracted: ${result.batch.extractedCount} · Synced to Direct Tax: ${autoMatchedCount} · Warnings/Review: ${result.batch.warningCount} · Failed: ${result.batch.failedCount}`
       );
     } catch (err: any) {
       notify('Batch ingestion failed', 'error', err?.message || 'Unexpected batch error');
@@ -364,12 +421,25 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
     }
   };
 
-  const handleRetryRecord = async (doc: DocumentIntelligenceRecord, overrideBuffer?: ArrayBuffer) => {
+  const handleRetryRecord = async (
+    doc: DocumentIntelligenceRecord,
+    overrideBuffer?: ArrayBuffer,
+    password?: string
+  ) => {
+    const cachedBuf = overrideBuffer || sessionBlobsRef.current.get(doc.docId)?.buffer;
+    if (overrideBuffer) {
+      sessionBlobsRef.current.set(doc.docId, {
+        blob: new Blob([overrideBuffer], { type: doc.mimeType || 'application/octet-stream' }),
+        buffer: overrideBuffer,
+        mimeType: doc.mimeType || 'application/octet-stream',
+      });
+    }
     const res = await retryFailedDocumentRecord({
       record: doc,
       actorName,
       clients,
-      overrideBuffer,
+      overrideBuffer: cachedBuf,
+      password,
     });
     onMutateState((prev) => {
       const nextDocs = (prev.documentIntelligenceRecords || []).map((r) =>
@@ -378,7 +448,9 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
       const nextErrors = res.newErrorEntry
         ? [res.newErrorEntry, ...(prev.documentErrorLogs || [])]
         : (prev.documentErrorLogs || []).map((e) =>
-            e.docId === doc.docId ? { ...e, finalStatus: 'Resolved' as const, retryCount: res.updatedRecord.retryCount } : e
+            e.docId === doc.docId
+              ? { ...e, finalStatus: 'Resolved' as const, retryCount: res.updatedRecord.retryCount }
+              : e
           );
       return {
         ...prev,
@@ -388,11 +460,36 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
       };
     }, `Retried document extraction for ${doc.originalFileName}`);
 
+    if (res.updatedRecord.extractionStatus === 'Extracted') {
+      setPdfUnlockTargetDocId(null);
+      setPdfUnlockPassword('');
+    }
+
     notify(
-      res.updatedRecord.extractionStatus === 'Failed' ? 'Retry encountered error' : 'Retry succeeded',
-      res.updatedRecord.extractionStatus === 'Failed' ? 'warning' : 'success',
+      res.updatedRecord.extractionStatus === 'Failed' || res.updatedRecord.extractionStatus === 'Password Required'
+        ? 'Retry requires attention'
+        : 'Retry succeeded',
+      res.updatedRecord.extractionStatus === 'Failed' || res.updatedRecord.extractionStatus === 'Password Required'
+        ? 'warning'
+        : 'success',
       `${doc.originalFileName} -> ${res.updatedRecord.extractionStatus}`
     );
+  };
+
+  const handleToggleTxnVerification = (docId: string, txnId: string, nextStatus: 'Verified' | 'Needs Review') => {
+    onMutateState((prev) => {
+      const nextDocs = (prev.documentIntelligenceRecords || []).map((d) => {
+        if (d.docId !== docId || !d.interpretedTransactions) return d;
+        return {
+          ...d,
+          interpretedTransactions: d.interpretedTransactions.map((tx) =>
+            tx.id === txnId ? { ...tx, verificationStatus: nextStatus } : tx
+          ),
+          updatedAt: new Date().toISOString(),
+        };
+      });
+      return { ...prev, documentIntelligenceRecords: nextDocs };
+    }, `Marked extracted transaction ${txnId} as ${nextStatus}`);
   };
 
   const handleSaveMultiFieldEditAndSync = (e?: React.FormEvent, createClientIfMissing = false) => {
@@ -608,11 +705,33 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
   };
 
   // Filtered rows
+  const availableYears = useMemo(() => {
+    const set = new Set<string>();
+    docRecords.forEach((d) => {
+      if (d.ay) set.add(`AY ${d.ay}`);
+      else if (d.fy) set.add(`FY ${d.fy}`);
+    });
+    return Array.from(set).sort().reverse();
+  }, [docRecords]);
+
+  const availableFormats = useMemo(() => {
+    const set = new Set<string>();
+    docRecords.forEach((d) => {
+      if (d.detectedFormat) set.add(d.detectedFormat);
+    });
+    return Array.from(set).sort();
+  }, [docRecords]);
+
   const filteredDocs = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return docRecords.filter((d) => {
       if (filterClient !== 'ALL' && d.clientCode !== filterClient) return false;
       if (filterCategory !== 'ALL' && d.documentCategory !== filterCategory) return false;
+      if (filterFormat !== 'ALL' && d.detectedFormat !== filterFormat) return false;
+      if (filterYear !== 'ALL') {
+        const label = d.ay ? `AY ${d.ay}` : d.fy ? `FY ${d.fy}` : '';
+        if (label !== filterYear) return false;
+      }
       if (filterStatus !== 'ALL') {
         const matchesStatus =
           d.extractionStatus === filterStatus ||
@@ -628,10 +747,24 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
         (d.clientName || '').toLowerCase().includes(q) ||
         (d.clientCode || '').toLowerCase().includes(q) ||
         (d.ay || '').toLowerCase().includes(q) ||
-        d.documentCategory.toLowerCase().includes(q)
+        d.documentCategory.toLowerCase().includes(q) ||
+        (d.interpretedTransactions || []).some(
+          (tx) =>
+            tx.originalDescription.toLowerCase().includes(q) ||
+            tx.interpretedDescription.toLowerCase().includes(q) ||
+            tx.reportingEntity.toLowerCase().includes(q)
+        )
       );
     });
-  }, [docRecords, filterClient, filterCategory, filterStatus, searchQuery]);
+  }, [docRecords, filterClient, filterCategory, filterStatus, filterYear, filterFormat, searchQuery]);
+
+  const interpretedTxns = useMemo(
+    () =>
+      filteredDocs.flatMap((doc) =>
+        (doc.interpretedTransactions || []).map((tx) => ({ doc, tx }))
+      ),
+    [filteredDocs]
+  );
 
   const aisTisDocs = useMemo(
     () => filteredDocs.filter((d) => d.documentCategory === 'AIS' || d.documentCategory === 'TIS'),
@@ -639,7 +772,7 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
   );
 
   const form26AsDocs = useMemo(
-    () => filteredDocs.filter((d) => d.documentCategory === 'Form26AS'),
+    () => filteredDocs.filter((d) => d.documentCategory === 'Form26AS' || d.documentCategory === 'Form168'),
     [filteredDocs]
   );
 
@@ -648,7 +781,12 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
     const extracted = docRecords.filter((d) => d.extractionStatus === 'Extracted').length;
     const mismatchOrFailed = docRecords.filter((d) => d.panMismatch || d.extractionStatus === 'Failed').length;
     const pendingReview = docRecords.filter(
-      (d) => d.reviewStatus === 'Pending Review' || d.reviewStatus === 'PAN Mismatch Blocked'
+      (d) =>
+        d.reviewStatus === 'Pending Review' ||
+        d.reviewStatus === 'PAN Mismatch Blocked' ||
+        d.extractionStatus === 'Password Required' ||
+        d.extractionStatus === 'OCR / Review Required' ||
+        d.extractionStatus === 'Partial'
     ).length;
     const reconIssues = reconciliations.filter((r) => r.status !== 'Matched').length;
     return { total, extracted, mismatchOrFailed, pendingReview, reconIssues };
@@ -786,15 +924,15 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
               : 'Drop multiple files here or click to select (6, 10, or 25+ mixed tax files)'}
           </div>
           <p className="text-slate-500 dark:text-slate-400">
-            Supports <code>.json</code> (ITR/AIS/TIS/26AS), <code>.pdf</code> (26AS/Form 16/PAN/Scanned),{' '}
-            <code>.xlsx</code>/<code>.xls</code>/<code>.csv</code> (Bank &amp; Schedules), <code>.xml</code>,{' '}
-            <code>.zip</code> (multi-entry unpack), and images (<code>.png</code>/<code>.jpg</code>).
+            Supports <code>.json</code> (ITR/AIS/TIS/26AS), <code>.pdf</code> (Searchable/Scanned/Encrypted Form 16/16A/26AS/PAN),{' '}
+            <code>.xlsx</code>/<code>.xlsm</code>/<code>.xls</code>/<code>.csv</code>/<code>.tsv</code>, <code>.docx</code>/<code>.doc</code>,{' '}
+            <code>.html</code>, <code>.xml</code>, <code>.zip</code>, and images (<code>.png</code>/<code>.jpg</code>/<code>.tiff</code>/<code>.bmp</code>).
           </p>
           <input
             ref={fileInputRef}
             type="file"
             multiple
-            accept=".json,.pdf,.xlsx,.xls,.csv,.xml,.zip,.txt,.png,.jpg,.jpeg"
+            accept=".json,.pdf,.xlsx,.xlsm,.xls,.csv,.tsv,.xml,.html,.htm,.doc,.docx,.zip,.txt,.png,.jpg,.jpeg,.tif,.tiff,.bmp"
             className="hidden"
             onChange={(e) => {
               if (e.target.files && e.target.files.length > 0) {
@@ -873,9 +1011,11 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
           <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg">
             {[
               { id: 'all' as HubSubView, label: `All Documents (${filteredDocs.length})` },
+              { id: 'transactions' as HubSubView, label: `Transactions & Descriptions (${interpretedTxns.length})` },
               { id: 'ais_tis' as HubSubView, label: `AIS / TIS View (${aisTisDocs.length})` },
-              { id: 'form26as' as HubSubView, label: `Form 26AS View (${form26AsDocs.length})` },
+              { id: 'form26as' as HubSubView, label: `Form 26AS / 168 View (${form26AsDocs.length})` },
               { id: 'reconcile' as HubSubView, label: `Reconciliation & Gaps (${reconciliations.length})` },
+              { id: 'master_recon' as HubSubView, label: 'Master Recon Center' },
               { id: 'errors' as HubSubView, label: `Processing Error Log (${errorLogs.length})` },
             ].map((tab) => (
               <button
@@ -901,7 +1041,7 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search filename, PAN, client, AY..."
+                placeholder="Search file, description, PAN, entity..."
                 className="pl-8 pr-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 w-56"
               />
             </div>
@@ -932,13 +1072,39 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
               ))}
             </select>
             <select
+              value={filterYear}
+              onChange={(e) => setFilterYear(e.target.value)}
+              className="border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-semibold"
+            >
+              <option value="ALL">All AY / FY</option>
+              {availableYears.map((yr) => (
+                <option key={yr} value={yr}>
+                  {yr}
+                </option>
+              ))}
+            </select>
+            <select
+              value={filterFormat}
+              onChange={(e) => setFilterFormat(e.target.value)}
+              className="border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-semibold"
+            >
+              <option value="ALL">All Formats</option>
+              {availableFormats.map((fmt) => (
+                <option key={fmt} value={fmt}>
+                  {fmt}
+                </option>
+              ))}
+            </select>
+            <select
               value={filterStatus}
               onChange={(e) => setFilterStatus(e.target.value)}
               className="border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-semibold"
             >
               <option value="ALL">All Statuses</option>
               <option value="Extracted">Extracted</option>
+              <option value="Partial">Partial</option>
               <option value="OCR / Review Required">OCR / Review Required</option>
+              <option value="Password Required">Password Required</option>
               <option value="Failed">Failed</option>
               <option value="PAN Mismatch Blocked">PAN Mismatch Blocked</option>
               <option value="Duplicate Detected">Duplicate Detected</option>
@@ -1073,11 +1239,27 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
                             <Eye className="w-3 h-3 text-[#d4af37]" />
                             <span>Inspect</span>
                           </button>
-                          {doc.extractionStatus === 'Failed' && (
+                          {doc.extractionStatus === 'Password Required' && (
                             <button
                               type="button"
                               onClick={() => {
-                                if (doc.rawJsonString || doc.rawTextSnippet) {
+                                setActiveDocId(doc.docId);
+                                setPdfUnlockTargetDocId(doc.docId);
+                                setPdfUnlockPassword('');
+                                setDetailRightTab('extracted');
+                              }}
+                              title="Provide PDF Password to Unlock & Extract"
+                              className="px-2 py-1 rounded border border-amber-400 bg-amber-50 text-amber-900 font-semibold inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Lock className="w-3 h-3" />
+                              <span>Unlock</span>
+                            </button>
+                          )}
+                          {(doc.extractionStatus === 'Failed' || doc.extractionStatus === 'OCR / Review Required') && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (sessionBlobsRef.current.has(doc.docId) || doc.rawJsonString || doc.rawTextSnippet) {
                                   void handleRetryRecord(doc);
                                 } else {
                                   setRetryTargetDocId(doc.docId);
@@ -1092,6 +1274,7 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
                           )}
                           {!doc.panMismatch &&
                             doc.extractionStatus !== 'Failed' &&
+                            doc.extractionStatus !== 'Password Required' &&
                             doc.clientCode === 'UNMAPPED' &&
                             doc.pan &&
                             /^[A-Z]{5}[0-9]{4}[A-Z]$/.test(doc.pan) && (
@@ -1104,16 +1287,24 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
                                 Create Client &amp; Sync
                               </button>
                             )}
-                          {!doc.panMismatch && doc.reviewStatus !== 'Applied to Return' && doc.extractionStatus !== 'Failed' && (
-                            <button
-                              type="button"
-                              onClick={() => handleApproveDoc(doc.docId, doc.clientCode !== 'UNMAPPED' && doc.clientCode !== 'PAN_MISMATCH_REVIEW')}
-                              title="Approve & Sync Across Direct Tax Suite"
-                              className="px-2 py-1 rounded border border-emerald-300 bg-emerald-50 text-emerald-800 font-semibold cursor-pointer"
-                            >
-                              Approve &amp; Sync
-                            </button>
-                          )}
+                          {!doc.panMismatch &&
+                            doc.reviewStatus !== 'Applied to Return' &&
+                            doc.extractionStatus !== 'Failed' &&
+                            doc.extractionStatus !== 'Password Required' && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleApproveDoc(
+                                    doc.docId,
+                                    doc.clientCode !== 'UNMAPPED' && doc.clientCode !== 'PAN_MISMATCH_REVIEW'
+                                  )
+                                }
+                                title="Approve & Sync Across Direct Tax Suite"
+                                className="px-2 py-1 rounded border border-emerald-300 bg-emerald-50 text-emerald-800 font-semibold cursor-pointer"
+                              >
+                                Approve &amp; Sync
+                              </button>
+                            )}
                           <button
                             type="button"
                             onClick={() => handleDownloadJsonSummary(doc)}
@@ -1124,7 +1315,10 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
                           </button>
                           <button
                             type="button"
-                            onClick={() => handleDeleteDocRecord(doc)}
+                            onClick={() => {
+                              sessionBlobsRef.current.delete(doc.docId);
+                              handleDeleteDocRecord(doc);
+                            }}
                             title="Remove Record"
                             className="p-1.5 rounded border border-rose-200 dark:border-rose-900/50 hover:bg-rose-600 hover:text-white text-rose-700 dark:text-rose-400 cursor-pointer transition"
                           >
@@ -1136,6 +1330,95 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
                   ))}
                 </tbody>
               </table>
+            )}
+          </div>
+        )}
+
+        {/* SUB-VIEW 1B: INTERPRETED TRANSACTIONS & VERBATIM DESCRIPTIONS */}
+        {subView === 'transactions' && (
+          <div className="space-y-3">
+            <div className="text-slate-600 dark:text-slate-400">
+              Every line preserves the <strong>Original Description verbatim</strong> alongside its interpreted tax category, reporting entity, amount, and confidence level.
+            </div>
+            {interpretedTxns.length === 0 ? (
+              <div className="py-10 text-center text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-800 rounded-lg">
+                No extracted transaction lines match the current filter. Upload AIS, Form 26AS, Form 16/16A, Bank Statements, or Interest/Capital Gains statements above.
+              </div>
+            ) : (
+              <div className="border border-slate-200 dark:border-slate-800 rounded-lg overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead className="bg-slate-100 dark:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 border-b border-slate-200 dark:border-slate-700">
+                    <tr>
+                      <th className="py-2 px-3">Date</th>
+                      <th className="py-2 px-3">Source Document</th>
+                      <th className="py-2 px-3">Original Description (Verbatim)</th>
+                      <th className="py-2 px-3">Interpreted Description &amp; Category</th>
+                      <th className="py-2 px-3">Reporting Entity</th>
+                      <th className="py-2 px-3 text-right">Amount (₹)</th>
+                      <th className="py-2 px-3 text-right">TDS (₹)</th>
+                      <th className="py-2 px-3">Tax Head / Confidence</th>
+                      <th className="py-2 px-3 text-right">Verification</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                    {interpretedTxns.slice(0, 200).map(({ doc, tx }) => (
+                      <tr key={tx.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
+                        <td className="py-2 px-3 font-mono tabular-nums whitespace-nowrap">{tx.transactionDate || 'N/A'}</td>
+                        <td className="py-2 px-3">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActiveDocId(doc.docId);
+                              setDetailRightTab('transactions');
+                            }}
+                            className="font-semibold text-[#0f2145] dark:text-[#d4af37] hover:underline text-left cursor-pointer"
+                          >
+                            {tx.sourceDocumentName}
+                          </button>
+                          <div className="text-[10.5px] font-mono text-slate-500">{doc.clientCode}</div>
+                        </td>
+                        <td className="py-2 px-3 max-w-[240px] font-mono text-[11px] text-slate-700 dark:text-slate-300 break-words">
+                          {tx.originalDescription}
+                        </td>
+                        <td className="py-2 px-3 max-w-[240px]">
+                          <div className="font-semibold text-slate-900 dark:text-slate-100">{tx.interpretedDescription}</div>
+                          <div className="text-[10.5px] text-slate-500">{tx.transactionCategory}</div>
+                        </td>
+                        <td className="py-2 px-3 text-slate-700 dark:text-slate-300">{tx.reportingEntity || 'Not Available'}</td>
+                        <td className="py-2 px-3 text-right font-mono tabular-nums font-bold">
+                          {formatFinancialValue(tx.amount)}
+                        </td>
+                        <td className="py-2 px-3 text-right font-mono tabular-nums">
+                          {formatFinancialValue(tx.tdsAmount)}
+                        </td>
+                        <td className="py-2 px-3 whitespace-nowrap">
+                          <div className="font-semibold text-slate-800 dark:text-slate-200">{tx.applicableTaxCategory}</div>
+                          <div className="text-[10.5px] text-slate-500">{tx.confidence} conf.</div>
+                        </td>
+                        <td className="py-2 px-3 text-right whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleToggleTxnVerification(
+                                doc.docId,
+                                tx.id,
+                                tx.verificationStatus === 'Verified' ? 'Needs Review' : 'Verified'
+                              )
+                            }
+                            className={`px-2 py-0.5 rounded border text-[10.5px] font-semibold cursor-pointer ${
+                              tx.verificationStatus === 'Verified'
+                                ? 'text-emerald-700 bg-emerald-50 border-emerald-200 dark:text-emerald-400 dark:bg-emerald-950/40 dark:border-emerald-900'
+                                : 'text-amber-700 bg-amber-50 border-amber-200 dark:text-amber-400 dark:bg-amber-950/40 dark:border-amber-900'
+                            }`}
+                          >
+                            {tx.verificationStatus}
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
           </div>
         )}
@@ -1196,9 +1479,11 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
                         <tr>
                           <th className="py-2 px-3">Code</th>
                           <th className="py-2 px-3">Information Description</th>
-                          <th className="py-2 px-3">Source / Deductor</th>
+                          <th className="py-2 px-3">Source / Reporting Entity</th>
                           <th className="py-2 px-3 text-right">Reported Value</th>
-                          <th className="py-2 px-3 text-right">Tax Deducted</th>
+                          <th className="py-2 px-3 text-right">Modified Value</th>
+                          <th className="py-2 px-3 text-right">TDS / TCS</th>
+                          <th className="py-2 px-3">Feedback / Status</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
@@ -1208,7 +1493,11 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
                             <td className="py-2 px-3 font-semibold">{line.description}</td>
                             <td className="py-2 px-3 text-slate-600 dark:text-slate-300">{line.sourceName || 'Not Available'}</td>
                             <td className="py-2 px-3 text-right font-mono tabular-nums">{formatFinancialValue(line.reportedAmount)}</td>
+                            <td className="py-2 px-3 text-right font-mono tabular-nums">{formatFinancialValue(line.modifiedAmount)}</td>
                             <td className="py-2 px-3 text-right font-mono tabular-nums">{formatFinancialValue(line.tdsOrTcsAmount)}</td>
+                            <td className="py-2 px-3 text-[11px] text-slate-600 dark:text-slate-300">
+                              {line.feedbackStatus || line.taxpayerFeedback || 'Active'}
+                            </td>
                           </tr>
                         ))}
                       </tbody>
@@ -1220,8 +1509,10 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
                         <tr>
                           <th className="py-2 px-3">TIS Information Category</th>
                           <th className="py-2 px-3 text-right">Reported Value</th>
-                          <th className="py-2 px-3 text-right">Accepted Value</th>
+                          <th className="py-2 px-3 text-right">Processed Value</th>
+                          <th className="py-2 px-3 text-right">Derived Value</th>
                           <th className="py-2 px-3 text-right">Modified Value</th>
+                          <th className="py-2 px-3 text-right">Accepted Value</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
@@ -1229,8 +1520,10 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
                           <tr key={`${doc.docId}-tis-${catIdx}`}>
                             <td className="py-2 px-3 font-semibold">{catLine.category}</td>
                             <td className="py-2 px-3 text-right font-mono tabular-nums">{formatFinancialValue(catLine.reportedValue)}</td>
-                            <td className="py-2 px-3 text-right font-mono tabular-nums">{formatFinancialValue(catLine.acceptedValue)}</td>
+                            <td className="py-2 px-3 text-right font-mono tabular-nums">{formatFinancialValue(catLine.processedValue)}</td>
+                            <td className="py-2 px-3 text-right font-mono tabular-nums">{formatFinancialValue(catLine.derivedValue)}</td>
                             <td className="py-2 px-3 text-right font-mono tabular-nums">{formatFinancialValue(catLine.modifiedValue)}</td>
+                            <td className="py-2 px-3 text-right font-mono tabular-nums font-bold">{formatFinancialValue(catLine.acceptedValue)}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -1242,16 +1535,79 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
           </div>
         )}
 
-        {/* SUB-VIEW 3: FORM 26AS STRUCTURED VIEW */}
+        {/* SUB-VIEW 3: FORM 26AS & ACT 2025 FORM 168 STRUCTURED VIEW */}
         {subView === 'form26as' && (
           <div className="space-y-4">
             {form26AsDocs.length === 0 ? (
               <div className="py-10 text-center text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-800 rounded-lg">
-                No Form 26AS files uploaded yet. Upload PDF, JSON, or TRACES extracts above to view Part A Deductors, Part B TCS, and Part C Challans.
+                No Form 26AS or Form 168 files uploaded yet. Upload PDF, JSON, Excel, HTML, or TRACES extracts above to view Part A Deductors, Part B TCS, Part C Challans, Part D Refunds, Part E SFT &amp; Form 168 Annual Tax Statements.
               </div>
             ) : (
-              form26AsDocs.map((doc) => (
-                <div key={doc.docId} className="border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+              form26AsDocs.map((doc) => {
+                if (doc.documentCategory === 'Form168') {
+                  const f168 = doc.form168Extract;
+                  return (
+                    <div key={doc.docId} className="border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden space-y-0">
+                      <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                        <div className="font-bold text-slate-900 dark:text-slate-100">
+                          [Form 168 · Act 2025] {doc.originalFileName} · Taxpayer: {f168?.assesseeName || doc.clientName} · PAN:{' '}
+                          <span className="font-mono">{doc.pan || 'Not Available'}</span> ·{' '}
+                          {f168?.taxYear || doc.fy ? `TY ${f168?.taxYear || doc.fy}` : 'TY Not Available'}
+                        </div>
+                        <div className="font-mono tabular-nums font-bold text-emerald-700 dark:text-emerald-400">
+                          TDS Credit: {formatFinancialValue(f168?.totalTdsDeposited ?? doc.extractedFinancials.tdsAmount)} · Self/Adv Tax: {formatFinancialValue(f168?.totalAdvanceSelfTax ?? doc.extractedFinancials.advanceSelfTax)}
+                        </div>
+                      </div>
+                      {f168 && f168.tdsRows.length > 0 ? (
+                        <div className="overflow-x-auto max-h-96 overflow-y-auto">
+                          <table className="w-full text-left border-collapse">
+                            <thead className="bg-slate-100 dark:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                              <tr>
+                                <th className="py-2 px-3">Deductor Name</th>
+                                <th className="py-2 px-3">TAN</th>
+                                <th className="py-2 px-3">Section</th>
+                                <th className="py-2 px-3">Date / Period</th>
+                                <th className="py-2 px-3">Status</th>
+                                <th className="py-2 px-3 text-right">Amount Paid / Credited</th>
+                                <th className="py-2 px-3 text-right">Tax Deducted</th>
+                                <th className="py-2 px-3 text-right">TDS Deposited</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                              {f168.tdsRows.map((row) => (
+                                <tr key={row.id}>
+                                  <td className="py-2 px-3 font-semibold">{row.deductorName}</td>
+                                  <td className="py-2 px-3 font-mono">{row.deductorTan}</td>
+                                  <td className="py-2 px-3 font-mono">{row.sectionCode}</td>
+                                  <td className="py-2 px-3 font-mono text-[11px]">{row.transactionDate || row.bookingDate || 'N/A'}</td>
+                                  <td className="py-2 px-3 font-mono text-[11px]">{row.bookingStatus || 'F'}</td>
+                                  <td className="py-2 px-3 text-right font-mono tabular-nums">{formatFinancialValue(row.amountPaidCredited)}</td>
+                                  <td className="py-2 px-3 text-right font-mono tabular-nums">{formatFinancialValue(row.taxDeducted)}</td>
+                                  <td className="py-2 px-3 text-right font-mono tabular-nums font-bold">{formatFinancialValue(row.tdsDeposited)}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      ) : (
+                        <div className="p-4 text-slate-500 dark:text-slate-400">
+                          Form 168 metadata captured cleanly; no line-level deductor rows extracted from raw file text.
+                        </div>
+                      )}
+                      {f168 && (
+                        <div className="px-4 py-2.5 bg-slate-50/70 dark:bg-slate-950/40 border-t border-slate-200 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-300 flex flex-wrap gap-4">
+                          <span>TCS Rows: <strong>{f168.tcsRows.length}</strong> ({formatFinancialValue(f168.totalTcsCollected)})</span>
+                          <span>Tax Paid Challans: <strong>{f168.taxesPaidRows.length}</strong> ({formatFinancialValue(f168.totalAdvanceSelfTax)})</span>
+                          <span>SFT / High-Value Items: <strong>{f168.sftRows.length}</strong></span>
+                          <span>Demands / Refunds: <strong>{f168.demandsRefundsRows.length}</strong></span>
+                        </div>
+                      )}
+                    </div>
+                  );
+                }
+
+                return (
+                <div key={doc.docId} className="border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden space-y-0">
                   <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
                     <div className="font-bold text-slate-900 dark:text-slate-100">
                       {doc.originalFileName} · Assessee: {doc.form26AsExtract?.assesseeName || doc.clientName} · PAN:{' '}
@@ -1259,41 +1615,56 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
                       {doc.ay ? `AY ${doc.ay}` : 'AY Not Available'}
                     </div>
                     <div className="font-mono tabular-nums font-bold text-emerald-700 dark:text-emerald-400">
-                      Total TDS: {formatFinancialValue(doc.form26AsExtract?.totalTdsDeposited ?? doc.extractedFinancials.tdsAmount)}
+                      Part A TDS: {formatFinancialValue(doc.form26AsExtract?.totalTdsDeposited ?? doc.extractedFinancials.tdsAmount)} · Part C Tax: {formatFinancialValue(doc.form26AsExtract?.totalAdvanceSelfTax)}
                     </div>
                   </div>
                   {doc.form26AsExtract && doc.form26AsExtract.partARows.length > 0 ? (
-                    <table className="w-full text-left border-collapse">
-                      <thead className="bg-slate-100 dark:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200">
-                        <tr>
-                          <th className="py-2 px-3">Part A Deductor Name</th>
-                          <th className="py-2 px-3">TAN</th>
-                          <th className="py-2 px-3">Section</th>
-                          <th className="py-2 px-3 text-right">Amount Paid / Credited</th>
-                          <th className="py-2 px-3 text-right">Tax Deducted</th>
-                          <th className="py-2 px-3 text-right">TDS Deposited</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                        {doc.form26AsExtract.partARows.map((row) => (
-                          <tr key={row.id}>
-                            <td className="py-2 px-3 font-semibold">{row.deductorName}</td>
-                            <td className="py-2 px-3 font-mono">{row.deductorTan}</td>
-                            <td className="py-2 px-3 font-mono">{row.sectionCode}</td>
-                            <td className="py-2 px-3 text-right font-mono tabular-nums">{formatFinancialValue(row.amountPaidCredited)}</td>
-                            <td className="py-2 px-3 text-right font-mono tabular-nums">{formatFinancialValue(row.taxDeducted)}</td>
-                            <td className="py-2 px-3 text-right font-mono tabular-nums font-bold">{formatFinancialValue(row.tdsDeposited)}</td>
+                    <div className="overflow-x-auto max-h-96 overflow-y-auto">
+                      <table className="w-full text-left border-collapse">
+                        <thead className="bg-slate-100 dark:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                          <tr>
+                            <th className="py-2 px-3">Part A Deductor Name</th>
+                            <th className="py-2 px-3">TAN</th>
+                            <th className="py-2 px-3">Section</th>
+                            <th className="py-2 px-3">Txn / Booking Date</th>
+                            <th className="py-2 px-3">Booking Status</th>
+                            <th className="py-2 px-3 text-right">Amount Paid / Credited</th>
+                            <th className="py-2 px-3 text-right">Tax Deducted</th>
+                            <th className="py-2 px-3 text-right">TDS Deposited</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                          {doc.form26AsExtract.partARows.map((row) => (
+                            <tr key={row.id}>
+                              <td className="py-2 px-3 font-semibold">{row.deductorName}</td>
+                              <td className="py-2 px-3 font-mono">{row.deductorTan}</td>
+                              <td className="py-2 px-3 font-mono">{row.sectionCode}</td>
+                              <td className="py-2 px-3 font-mono text-[11px]">{row.transactionDate || row.bookingDate || 'N/A'}</td>
+                              <td className="py-2 px-3 font-mono text-[11px]">{row.bookingStatus || 'F'}</td>
+                              <td className="py-2 px-3 text-right font-mono tabular-nums">{formatFinancialValue(row.amountPaidCredited)}</td>
+                              <td className="py-2 px-3 text-right font-mono tabular-nums">{formatFinancialValue(row.taxDeducted)}</td>
+                              <td className="py-2 px-3 text-right font-mono tabular-nums font-bold">{formatFinancialValue(row.tdsDeposited)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   ) : (
                     <div className="p-4 text-slate-500 dark:text-slate-400">
                       No structured Part A deductor lines detected; open Detail View to inspect raw text or upload OCR PDF.
                     </div>
                   )}
+                  {doc.form26AsExtract && (doc.form26AsExtract.partCChallanRows.length > 0 || (doc.form26AsExtract.partDRefunds?.length || 0) > 0 || (doc.form26AsExtract.partESftRows?.length || 0) > 0) && (
+                    <div className="px-4 py-2.5 bg-slate-50/70 dark:bg-slate-950/40 border-t border-slate-200 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-300 flex flex-wrap gap-4">
+                      <span>Part B TCS Rows: <strong>{doc.form26AsExtract.partBCollectorRows.length}</strong></span>
+                      <span>Part C Tax Paid Challans: <strong>{doc.form26AsExtract.partCChallanRows.length}</strong> ({formatFinancialValue(doc.form26AsExtract.totalAdvanceSelfTax)})</span>
+                      <span>Part D Refunds: <strong>{doc.form26AsExtract.partDRefunds?.length || 0}</strong></span>
+                      <span>Part E SFT Transactions: <strong>{doc.form26AsExtract.partESftRows?.length || 0}</strong></span>
+                    </div>
+                  )}
                 </div>
-              ))
+                );
+              })
             )}
           </div>
         )}
@@ -1469,6 +1840,17 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
             )}
           </div>
         )}
+
+        {/* SUB-VIEW 4B: MASTER TAX RECONCILIATION CENTER */}
+        {subView === 'master_recon' && (
+          <MasterTaxReconciliationCenter
+            state={state}
+            currentUser={currentUser}
+            onMutateState={onMutateState}
+            defaultClientCode={selectedClientCode}
+            defaultFy={defaultFy}
+          />
+        )}
       </div>
 
       {/* LEGACY HISTORICAL ARCHIVE DRAWER (ZERO DATA LOSS PRESERVATION) */}
@@ -1593,37 +1975,90 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
               {/* LEFT PANE: ORIGINAL DOCUMENT VIEWER & IMMUTABLE METADATA */}
               <div className="lg:col-span-5 space-y-4">
                 <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
-                  <div className="px-3.5 py-2 bg-slate-100 dark:bg-slate-800 font-bold text-slate-800 dark:text-slate-100">
-                    Original File Preview
+                  <div className="px-3.5 py-2 bg-slate-100 dark:bg-slate-800 font-bold text-slate-800 dark:text-slate-100 flex items-center justify-between gap-2">
+                    <span>Original Document Preview</span>
+                    {activeDoc.extensionMismatchNote && (
+                      <span className="font-mono text-[10.5px] text-amber-700 dark:text-amber-400">
+                        Signature Override ({activeDoc.detectedFormat})
+                      </span>
+                    )}
                   </div>
-                  <div className="p-3 bg-slate-50 dark:bg-slate-950">
-                    {activeDoc.previewDataUrl && activeDoc.mimeType.startsWith('image/') ? (
+                  <div className="p-2.5 bg-slate-50 dark:bg-slate-950">
+                    {sessionBlobsRef.current.has(activeDoc.docId) ? (
+                      <InvoiceDocumentCanvasViewer
+                        blob={sessionBlobsRef.current.get(activeDoc.docId)?.blob || null}
+                        fileName={activeDoc.originalFileName}
+                        mimeType={activeDoc.mimeType}
+                        fallbackText={activeDoc.rawJsonString || activeDoc.rawTextSnippet}
+                        maxHeightClass="h-[380px]"
+                      />
+                    ) : activeDoc.previewDataUrl && activeDoc.mimeType.startsWith('image/') ? (
                       <img
                         src={activeDoc.previewDataUrl}
                         alt={activeDoc.originalFileName}
-                        className="max-h-72 mx-auto rounded border border-slate-200 dark:border-slate-800 object-contain"
+                        className="max-h-80 mx-auto rounded border border-slate-200 dark:border-slate-800 object-contain"
                       />
                     ) : activeDoc.previewDataUrl && activeDoc.mimeType === 'application/pdf' ? (
                       <iframe
                         title={activeDoc.originalFileName}
                         src={activeDoc.previewDataUrl}
-                        className="w-full h-72 rounded border border-slate-200 dark:border-slate-800 bg-white"
+                        className="w-full h-80 rounded border border-slate-200 dark:border-slate-800 bg-white"
                       />
                     ) : activeDoc.rawJsonString ? (
-                      <pre className="p-3 rounded bg-slate-950 text-emerald-300 font-mono text-[11px] max-h-72 overflow-auto">
+                      <pre className="p-3 rounded bg-slate-950 text-emerald-300 font-mono text-[11px] max-h-80 overflow-auto">
                         {activeDoc.rawJsonString.slice(0, 8000)}
                       </pre>
                     ) : activeDoc.rawTextSnippet ? (
-                      <pre className="p-3 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 font-mono text-[11px] whitespace-pre-wrap max-h-72 overflow-auto">
+                      <pre className="p-3 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 font-mono text-[11px] whitespace-pre-wrap max-h-80 overflow-auto">
                         {activeDoc.rawTextSnippet}
                       </pre>
                     ) : (
                       <div className="py-12 text-center text-slate-500 dark:text-slate-400">
-                        Binary file stored safely ({activeDoc.detectedFormat} · {(activeDoc.fileSizeBytes / 1024).toFixed(1)} KB). Preview unavailable for scanned/large file without text layer.
+                        Binary file stored safely ({activeDoc.detectedFormat} · {(activeDoc.fileSizeBytes / 1024).toFixed(1)} KB). Re-select file on Retry to render live canvas preview for prior-session uploads.
                       </div>
                     )}
                   </div>
                 </div>
+
+                {/* Extraction Quality Report Card */}
+                {activeDoc.qualityReport && (
+                  <div className="border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 space-y-2 text-[11.5px] bg-slate-50/70 dark:bg-slate-950/60">
+                    <div className="font-bold text-slate-900 dark:text-slate-100 flex items-center justify-between gap-2">
+                      <span>Extraction Quality Report</span>
+                      <span
+                        className={`font-mono font-bold ${
+                          activeDoc.qualityReport.mathValidationResult === 'Variance Detected'
+                            ? 'text-amber-700 dark:text-amber-400'
+                            : 'text-emerald-700 dark:text-emerald-400'
+                        }`}
+                      >
+                        Confidence {activeDoc.qualityReport.overallConfidencePct}% · {activeDoc.qualityReport.mathValidationResult}
+                      </span>
+                    </div>
+                    <dl className="grid grid-cols-2 gap-y-1.5 gap-x-3">
+                      <dt className="text-slate-500 dark:text-slate-400">Format Signature</dt>
+                      <dd className="font-mono text-slate-800 dark:text-slate-200">{activeDoc.qualityReport.actualSignatureDetected}</dd>
+                      <dt className="text-slate-500 dark:text-slate-400">Extraction Method</dt>
+                      <dd className="text-slate-800 dark:text-slate-200">{activeDoc.qualityReport.extractionMethod}</dd>
+                      <dt className="text-slate-500 dark:text-slate-400">Parser Profile</dt>
+                      <dd className="font-mono text-slate-800 dark:text-slate-200">{activeDoc.qualityReport.parserProfileUsed}</dd>
+                      <dt className="text-slate-500 dark:text-slate-400">Pages / Sheets</dt>
+                      <dd className="font-mono tabular-nums text-slate-800 dark:text-slate-200">
+                        {activeDoc.qualityReport.pagesOrSheetsProcessed} · {activeDoc.qualityReport.recordsIdentified} txns
+                      </dd>
+                    </dl>
+                    {activeDoc.qualityReport.mathValidationDetail && (
+                      <div className="pt-1 border-t border-slate-200 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-300">
+                        • {activeDoc.qualityReport.mathValidationDetail}
+                      </div>
+                    )}
+                    {activeDoc.qualityReport.autoPostBlockedReasons && activeDoc.qualityReport.autoPostBlockedReasons.length > 0 && (
+                      <div className="pt-1 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+                        Return Auto-Commit Blocked: {activeDoc.qualityReport.autoPostBlockedReasons.join(' · ')}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {/* Permanent Metadata Table */}
                 <div className="border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 space-y-2 text-[11.5px]">
@@ -1651,6 +2086,40 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
 
               {/* RIGHT PANE: STRUCTURED EXTRACTION, MANUAL EDIT & AUDIT TRAIL */}
               <div className="lg:col-span-7 space-y-4">
+                {(activeDoc.extractionStatus === 'Password Required' || pdfUnlockTargetDocId === activeDoc.docId) && (
+                  <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200 space-y-2.5">
+                    <div className="font-bold flex items-center gap-1.5">
+                      <Lock className="w-4 h-4 shrink-0" />
+                      <span>Password-Protected PDF — Enter Password to Decrypt &amp; Extract</span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="password"
+                        value={pdfUnlockPassword}
+                        onChange={(e) => setPdfUnlockPassword(e.target.value)}
+                        placeholder="Enter PDF password (e.g. PAN+DOB)"
+                        className="flex-1 min-w-[200px] border border-amber-300 dark:border-amber-700 rounded-lg px-3 py-1.5 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-mono"
+                      />
+                      <button
+                        type="button"
+                        disabled={!pdfUnlockPassword.trim()}
+                        onClick={() => {
+                          if (sessionBlobsRef.current.has(activeDoc.docId)) {
+                            void handleRetryRecord(activeDoc, undefined, pdfUnlockPassword.trim());
+                          } else {
+                            setRetryTargetDocId(activeDoc.docId);
+                            retryFileInputRef.current?.click();
+                          }
+                        }}
+                        className="px-3.5 py-1.5 rounded-lg bg-[#0f2145] text-white font-bold inline-flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
+                      >
+                        <Unlock className="w-3.5 h-3.5 text-[#d4af37]" />
+                        <span>Unlock &amp; Extract</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {activeDoc.panMismatch && (
                   <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-300 dark:border-rose-800 text-rose-900 dark:text-rose-200 flex items-start gap-2.5">
                     <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-rose-700 dark:text-rose-400" />
@@ -1679,9 +2148,10 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
                   </div>
                 )}
 
-                <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg w-fit">
+                <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg w-fit">
                   {[
                     { id: 'extracted' as const, label: 'Extracted Result' },
+                    { id: 'transactions' as const, label: `Transactions (${activeDoc.interpretedTransactions?.length || 0})` },
                     { id: 'edit' as const, label: `Manual Correction (${activeDoc.manualCorrections.length})` },
                     { id: 'history' as const, label: `Audit & Versions (${activeDoc.auditHistory.length})` },
                   ].map((t) => (
@@ -2031,17 +2501,55 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
                     )}
 
                     {activeDoc.form16Extract && (
-                      <div className="border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 space-y-2 text-[11px]">
-                        <div className="font-bold text-slate-900 dark:text-slate-100">
-                          Form 16 / 16A Certificate Breakup ({activeDoc.form16Extract.certificateNo || 'Cert N/A'})
+                      <div className="border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 space-y-2.5 text-[11px]">
+                        <div className="font-bold text-slate-900 dark:text-slate-100 flex flex-wrap items-center justify-between gap-2">
+                          <span>Form 16 Salary Certificate ({activeDoc.form16Extract.certificateNo || 'Cert N/A'})</span>
+                          <span className="font-mono text-slate-600 dark:text-slate-300">
+                            Part A: {activeDoc.form16Extract.partAPresent ? 'Yes' : 'No'} · Part B: {activeDoc.form16Extract.partBPresent ? 'Yes' : 'No'} · Cross-Check: {activeDoc.form16Extract.panCrossCheckStatus || 'N/A'}
+                          </span>
                         </div>
                         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                           <div><span className="text-slate-500">Employer:</span> <span className="font-semibold">{activeDoc.form16Extract.employerName || 'N/A'}</span></div>
                           <div><span className="text-slate-500">TAN:</span> <span className="font-mono font-semibold">{activeDoc.form16Extract.employerTan || 'N/A'}</span></div>
                           <div><span className="text-slate-500">Sec 17(1):</span> <span className="font-mono font-bold">{formatFinancialValue(activeDoc.form16Extract.grossSalarySec17_1)}</span></div>
+                          <div><span className="text-slate-500">Perquisites 17(2):</span> <span className="font-mono">{formatFinancialValue(activeDoc.form16Extract.perquisitesSec17_2)}</span></div>
                           <div><span className="text-slate-500">Sec 10 Exempt:</span> <span className="font-mono">{formatFinancialValue(activeDoc.form16Extract.exemptAllowancesSec10)}</span></div>
                           <div><span className="text-slate-500">Std Ded 16(ia):</span> <span className="font-mono">{formatFinancialValue(activeDoc.form16Extract.standardDeduction16ia)}</span></div>
-                          <div><span className="text-slate-500">TDS Deducted:</span> <span className="font-mono font-bold">{formatFinancialValue(activeDoc.form16Extract.totalTaxDeducted)}</span></div>
+                          <div><span className="text-slate-500">Chapter VI-A:</span> <span className="font-mono">{formatFinancialValue(activeDoc.form16Extract.chapterViaTotal)}</span></div>
+                          <div><span className="text-slate-500">Rebate 87A / Cess:</span> <span className="font-mono">{formatFinancialValue(activeDoc.form16Extract.rebate87A)} / {formatFinancialValue(activeDoc.form16Extract.healthEducationCess)}</span></div>
+                          <div><span className="text-slate-500">Tax Liability / TDS:</span> <span className="font-mono font-bold">{formatFinancialValue(activeDoc.form16Extract.totalTaxLiability)} / {formatFinancialValue(activeDoc.form16Extract.totalTaxDeducted)}</span></div>
+                        </div>
+                      </div>
+                    )}
+
+                    {activeDoc.form16AExtract && (
+                      <div className="border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 space-y-2 text-[11px]">
+                        <div className="font-bold text-slate-900 dark:text-slate-100">
+                          Form 16A Non-Salary TDS Certificate ({activeDoc.form16AExtract.certificateNo || 'Cert N/A'})
+                        </div>
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                          <div><span className="text-slate-500">Deductor:</span> <span className="font-semibold">{activeDoc.form16AExtract.deductorName || 'N/A'}</span></div>
+                          <div><span className="text-slate-500">Deductor TAN:</span> <span className="font-mono">{activeDoc.form16AExtract.deductorTan || 'N/A'}</span></div>
+                          <div><span className="text-slate-500">Section / Quarter:</span> <span className="font-mono">{activeDoc.form16AExtract.sectionCode || 'N/A'} · {activeDoc.form16AExtract.quarter || 'N/A'}</span></div>
+                          <div><span className="text-slate-500">Gross Paid:</span> <span className="font-mono font-bold">{formatFinancialValue(activeDoc.form16AExtract.totalAmountPaidCredited)}</span></div>
+                          <div><span className="text-slate-500">TDS Deducted:</span> <span className="font-mono font-bold">{formatFinancialValue(activeDoc.form16AExtract.totalTdsDeducted)}</span></div>
+                          <div><span className="text-slate-500">TDS Deposited:</span> <span className="font-mono font-bold">{formatFinancialValue(activeDoc.form16AExtract.totalTdsDeposited)}</span></div>
+                        </div>
+                      </div>
+                    )}
+
+                    {activeDoc.supportingExtract && (
+                      <div className="border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 space-y-2 text-[11px]">
+                        <div className="font-bold text-slate-900 dark:text-slate-100">
+                          Supporting Schedule: {activeDoc.supportingExtract.subType} ({activeDoc.supportingExtract.issuerName || 'Entity N/A'})
+                        </div>
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                          <div><span className="text-slate-500">Gross Amount:</span> <span className="font-mono font-bold">{formatFinancialValue(activeDoc.supportingExtract.grossAmount)}</span></div>
+                          <div><span className="text-slate-500">Housing Int 24(b):</span> <span className="font-mono">{formatFinancialValue(activeDoc.supportingExtract.housingLoanInterest24b)}</span></div>
+                          <div><span className="text-slate-500">Taxable Amount:</span> <span className="font-mono">{formatFinancialValue(activeDoc.supportingExtract.taxableAmount)}</span></div>
+                          <div><span className="text-slate-500">STCG / LTCG:</span> <span className="font-mono">{formatFinancialValue(activeDoc.supportingExtract.stcgAmount)} / {formatFinancialValue(activeDoc.supportingExtract.ltcgAmount)}</span></div>
+                          <div><span className="text-slate-500">Exempt / Deduction:</span> <span className="font-mono">{formatFinancialValue(activeDoc.supportingExtract.exemptOrDeductionAmount)}</span></div>
+                          <div><span className="text-slate-500">Tax Paid / FTC:</span> <span className="font-mono font-bold">{formatFinancialValue(activeDoc.supportingExtract.taxDeductedOrPaid ?? activeDoc.supportingExtract.foreignTaxPaid)}</span></div>
                         </div>
                       </div>
                     )}
@@ -2081,6 +2589,39 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
                             </table>
                           </div>
                         )}
+                      </div>
+                    )}
+
+                    {activeDoc.extractedTables && activeDoc.extractedTables.length > 0 && (
+                      <div className="border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 space-y-2 text-[11px]">
+                        <div className="font-bold text-slate-900 dark:text-slate-100">
+                          Extracted Sheets / HTML / Word Tables ({activeDoc.extractedTables.length})
+                        </div>
+                        {activeDoc.extractedTables.slice(0, 3).map((tbl) => (
+                          <div key={tbl.id} className="border border-slate-200 dark:border-slate-800 rounded-lg overflow-x-auto">
+                            <div className="px-2.5 py-1 bg-slate-100 dark:bg-slate-800 font-semibold text-slate-700 dark:text-slate-200">
+                              {tbl.sheetOrSectionName} ({tbl.totalRowCount} rows)
+                            </div>
+                            <table className="w-full text-left border-collapse">
+                              <thead className="bg-slate-50 dark:bg-slate-900 font-bold">
+                                <tr>
+                                  {tbl.headers.slice(0, 8).map((h, hIdx) => (
+                                    <th key={hIdx} className="py-1 px-2">{h}</th>
+                                  ))}
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                                {tbl.rows.slice(0, 8).map((r, rIdx) => (
+                                  <tr key={rIdx}>
+                                    {tbl.headers.slice(0, 8).map((_, cIdx) => (
+                                      <td key={cIdx} className="py-1 px-2 font-mono text-[10.5px]">{r[cIdx] || ''}</td>
+                                    ))}
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        ))}
                       </div>
                     )}
 
@@ -2135,7 +2676,7 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
                           )}
                           <button
                             type="button"
-                            disabled={activeDoc.panMismatch}
+                            disabled={activeDoc.panMismatch || activeDoc.extractionStatus === 'Password Required'}
                             onClick={() => handleApproveDoc(activeDoc.docId, false)}
                             className="px-3 py-2 rounded-lg border border-emerald-600 text-emerald-700 dark:text-emerald-400 font-bold disabled:opacity-40 cursor-pointer"
                           >
@@ -2145,6 +2686,7 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
                             type="button"
                             disabled={
                               activeDoc.panMismatch ||
+                              activeDoc.extractionStatus === 'Password Required' ||
                               activeDoc.clientCode === 'UNMAPPED' ||
                               activeDoc.clientCode === 'PAN_MISMATCH_REVIEW'
                             }
@@ -2156,6 +2698,60 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
                         </div>
                       </div>
                     </div>
+                  </div>
+                )}
+
+                {detailRightTab === 'transactions' && (
+                  <div className="space-y-3">
+                    {(!activeDoc.interpretedTransactions || activeDoc.interpretedTransactions.length === 0) ? (
+                      <div className="p-6 text-center text-slate-500 border border-slate-200 dark:border-slate-800 rounded-xl">
+                        No interpreted line-item transactions extracted for this document.
+                      </div>
+                    ) : (
+                      <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto">
+                        <table className="w-full text-left border-collapse text-[11px]">
+                          <thead className="bg-slate-100 dark:bg-slate-800 font-bold">
+                            <tr>
+                              <th className="py-2 px-2.5">Date</th>
+                              <th className="py-2 px-2.5">Original Description</th>
+                              <th className="py-2 px-2.5">Interpreted Description &amp; Head</th>
+                              <th className="py-2 px-2.5 text-right">Amount</th>
+                              <th className="py-2 px-2.5 text-right">TDS</th>
+                              <th className="py-2 px-2.5 text-right">Status</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                            {activeDoc.interpretedTransactions.map((tx) => (
+                              <tr key={tx.id}>
+                                <td className="py-1.5 px-2.5 font-mono">{tx.transactionDate || 'N/A'}</td>
+                                <td className="py-1.5 px-2.5 font-mono max-w-[180px] break-words">{tx.originalDescription}</td>
+                                <td className="py-1.5 px-2.5">
+                                  <div className="font-semibold">{tx.interpretedDescription}</div>
+                                  <div className="text-[10.5px] text-slate-500">{tx.transactionCategory} · {tx.applicableTaxCategory}</div>
+                                </td>
+                                <td className="py-1.5 px-2.5 text-right font-mono font-bold">{formatFinancialValue(tx.amount)}</td>
+                                <td className="py-1.5 px-2.5 text-right font-mono">{formatFinancialValue(tx.tdsAmount)}</td>
+                                <td className="py-1.5 px-2.5 text-right">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleToggleTxnVerification(
+                                        activeDoc.docId,
+                                        tx.id,
+                                        tx.verificationStatus === 'Verified' ? 'Needs Review' : 'Verified'
+                                      )
+                                    }
+                                    className="px-2 py-0.5 rounded border border-slate-300 dark:border-slate-700 font-semibold cursor-pointer"
+                                  >
+                                    {tx.verificationStatus}
+                                  </button>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
                   </div>
                 )}
 

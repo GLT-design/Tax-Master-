@@ -58,6 +58,7 @@ import {
   ParsedIncomeTaxImport,
 } from '../utils/parsers';
 import { DocumentIntelligenceHub } from './documents/DocumentIntelligenceHub';
+import { IntegratedChallanPaymentCenter } from './shared/IntegratedChallanPaymentCenter';
 import { aiAnalyzeNotice, checkPortalConnectivity } from '../utils/sync';
 import { getEffectiveCalendarDate, PORTAL_URLS } from '../utils/dueDateCalendar';
 import { ayOf, fmtD, is2025Act, todayISO, uid } from '../utils/tds';
@@ -1730,6 +1731,7 @@ export const IncomeTaxWorkspace: React.FC<IncomeTaxWorkspaceProps> = ({
       {activeTab === 'imports' && (
         <DocumentIntelligenceHub
           state={state}
+          currentUser={currentUser}
           actorName={currentUser?.name || currentUser?.username || 'Practitioner'}
           selectedClientCode={ui.client}
           defaultFy={ui.fy}
@@ -1873,6 +1875,17 @@ export const IncomeTaxWorkspace: React.FC<IncomeTaxWorkspaceProps> = ({
               ))}
               {(state.itChallans280 || []).length === 0 && <div className="py-4 text-center text-slate-500 dark:text-slate-400">No Challan 280 tax payments logged for FY {ui.fy}.</div>}
             </div>
+          </div>
+
+          <div className="lg:col-span-2">
+            <IntegratedChallanPaymentCenter
+              state={state}
+              currentUser={currentUser}
+              suiteContext="incometax"
+              onMutateState={onMutateState}
+              activeClientCode={ui.client}
+              activeFy={ui.fy}
+            />
           </div>
         </div>
       )}

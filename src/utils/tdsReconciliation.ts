@@ -187,6 +187,12 @@ export interface DeducteeBreakupRow {
   cin: string;
   deductionType: string;
   certNo: string;
+  ldcStatus?: 'Available' | 'Available in Source' | 'Not available in source' | 'Linked Manually' | 'Linked Certificate' | 'Invalid / Expired Cert' | 'Not Applicable';
+  linkedLdcId?: string;
+  exactAmountPaid?: number;
+  exactTdsAmount?: number;
+  lineNo?: number;
+  rawLineText?: string;
   isDuplicate: boolean;
   discrepancyFlags: string[];
 }
@@ -259,6 +265,39 @@ const pNum = (v: unknown): number => {
   const n = Number(String(v ?? '0').replace(/,/g, '').replace(/%/g, '').trim());
   return isNaN(n) ? 0 : n;
 };
+
+const normChNo = (v: string | undefined): string => {
+  const s = String(v || '').trim();
+  if (!s) return '';
+  if (/^\d+$/.test(s)) return s.replace(/^0+/, '') || '0';
+  return s.toUpperCase();
+};
+
+function getValidStatutoryRatesForSection(sectionRaw: string): number[] | null {
+  const s = String(sectionRaw || '')
+    .toUpperCase()
+    .replace(/^SEC(?:TION)?\s*/i, '')
+    .replace(/[^A-Z0-9()]/g, '');
+  if (!s) return null;
+  if (s.includes('192A') || s.includes('392A')) return [10];
+  if (s.includes('192') || s.includes('392') || s.includes('195') || s.includes('395')) return null; // Slab / DTAA variable rates
+  if (s.includes('194C') || s.includes('394C')) return [1, 2];
+  if (s.includes('194J') || s.includes('394J')) return [2, 10];
+  if (s.includes('194IA') || s.includes('394IA')) return [1];
+  if (s.includes('194IB') || s.includes('394IB')) return [2, 5];
+  if (s.includes('194I') || s.includes('394I')) return [2, 10];
+  if (s.includes('194H') || s.includes('394H')) return [2, 5];
+  if (s.includes('194DA') || s.includes('394DA')) return [2, 5];
+  if (s.includes('194G') || s.includes('394G')) return [2, 5];
+  if (s.includes('194M') || s.includes('394M')) return [2, 5];
+  if (s.includes('194D') || s.includes('394D')) return [2, 5, 10];
+  if (s.includes('194O') || s.includes('394O') || s.includes('194Q') || s.includes('394Q')) return [0.1, 1];
+  if (s.includes('194S') || s.includes('394S')) return [1];
+  if (s.includes('194BA') || s.includes('394BA') || s.includes('194BB') || s.includes('394BB') || s.includes('194B') || s.includes('394B')) return [30];
+  if (s.includes('193') || s.includes('393') || s.includes('194A') || s.includes('394A') || s.includes('194K') || s.includes('394K') || s.includes('194LA') || s.includes('394LA') || s.includes('194R') || s.includes('394R') || s.includes('194T') || s.includes('394T') || s === '194' || s === '394') return [10];
+  if (s.includes('206C') || s.includes('406C')) return [0.1, 1, 2, 2.5, 5, 20];
+  return null;
+}
 
 /**
  * Formats official OLTAS CIN string as `BSR(7)-DDMMYY-CHALLAN(5)`
@@ -379,6 +418,10 @@ export function analyzeTdsWorkspace(
       challanSrNo?: number;
       deductionType: string;
       certNo: string;
+      ldcStatus?: 'Available' | 'Available in Source' | 'Not available in source' | 'Linked Manually' | 'Linked Certificate' | 'Invalid / Expired Cert' | 'Not Applicable';
+      linkedLdcId?: string;
+      lineNo?: number;
+      rawLineText?: string;
     }>;
   }) => {
     if (targetFy && targetFy !== 'ALL' && batch.fy !== targetFy) return;
@@ -389,59 +432,82 @@ export function analyzeTdsWorkspace(
     const batchCinById = new Map<string, { challanNo: string; cin: string; chId: string }>();
     const batchCinBySrNo = new Map<number, { challanNo: string; cin: string; chId: string }>();
 
-    // First pre-compute CIN map for batch challans
+    // First pre-compute CIN map for batch challans (including leading-zero normalized challanNo)
     batch.challans.forEach((ch, idx) => {
       const cin = formatCin(ch.bsr, ch.depositDate, ch.challanNo);
       const info = { challanNo: ch.challanNo, cin, chId: ch.id };
       batchCinById.set(ch.id, info);
-      if (ch.challanNo) batchCinById.set(ch.challanNo, info);
+      if (ch.challanNo) {
+        batchCinById.set(ch.challanNo, info);
+        const norm = normChNo(ch.challanNo);
+        if (norm && !batchCinById.has(norm)) batchCinById.set(norm, info);
+      }
       batchCinBySrNo.set(ch.srNo || idx + 1, info);
     });
 
-    // Track duplicates strictly within THIS quarter+fy+form+client batch
+    // Track duplicates strictly within THIS quarter+fy+form+client batch (with challan & exact paise separation)
     const seenDedKeys = new Map<string, number>();
     const batchDeducteeRows: DeducteeBreakupRow[] = [];
+    const deducteesByChallanId = new Map<string, DeducteeBreakupRow[]>();
 
     batch.deductees.forEach((d) => {
       const cleanPan = (d.pan || '').toUpperCase().trim() || 'PANNOTAVBL';
       const panValid = okPan(cleanPan);
-      const dupKey = `${cleanPan}|${d.section}|${d.paymentDate}|${Math.round(d.amountPaid)}`;
+
+      // Resolve linked challan strictly inside the same batch (exact ID, raw challanNo, leading-zero normalized challanNo, or srNo)
+      const normMap = d.challanMapping ? normChNo(d.challanMapping) : '';
+      const linkedCh =
+        (d.challanMapping && batchCinById.get(d.challanMapping)) ||
+        (normMap && batchCinById.get(normMap)) ||
+        (d.challanSrNo !== undefined && batchCinBySrNo.get(d.challanSrNo)) ||
+        (batch.challans.length === 1 ? batchCinBySrNo.get(batch.challans[0].srNo || 1) : undefined);
+
+      const dupKey = `${cleanPan}|${d.section}|${d.paymentDate}|${d.amountPaid.toFixed(2)}|${d.tdsAmount.toFixed(2)}|${normChNo(linkedCh?.challanNo || d.challanMapping || '')}`;
       const seenCount = (seenDedKeys.get(dupKey) || 0) + 1;
       seenDedKeys.set(dupKey, seenCount);
       const isDuplicate = seenCount > 1;
 
-      // Resolve linked challan strictly inside the same batch
-      const linkedCh =
-        (d.challanMapping && batchCinById.get(d.challanMapping)) ||
-        (d.challanSrNo !== undefined && batchCinBySrNo.get(d.challanSrNo)) ||
-        (batch.challans.length === 1 ? batchCinBySrNo.get(batch.challans[0].srNo || 1) : undefined);
-
-      const expectedRateLabel = calcDeducteeTdsRate(
+      const defaultRateLabel = calcDeducteeTdsRate(
         d.section,
         d.deducteeType,
         panValid ? 'Valid PAN' : 'PAN Not Available',
         d.deductionType === 'Lower Rate' || Boolean(d.certNo)
       );
-      const expectedRateNumeric = pNum(expectedRateLabel);
+      const defaultRateNumeric = pNum(defaultRateLabel);
       const rateNumeric =
         pNum(d.rateRaw) ||
         (d.amountPaid > 0 && d.tdsAmount > 0 ? Number(((d.tdsAmount / d.amountPaid) * 100).toFixed(2)) : 0);
       const rateLabel = d.rateRaw || (rateNumeric > 0 ? `${rateNumeric}%` : '0%');
 
+      const validSectionRates = getValidStatutoryRatesForSection(d.section);
+      const isValidTierOrVariableRate =
+        panValid &&
+        rateNumeric > 0 &&
+        (validSectionRates === null
+          ? d.section.includes('192') || d.section.includes('392') || d.section.includes('195') || d.section.includes('395')
+            ? Math.abs(d.tdsAmount - (d.amountPaid * rateNumeric) / 100) <= 5
+            : false
+          : validSectionRates.some((r) => Math.abs(r - rateNumeric) < 0.05));
+
+      const effectiveExpectedRateNumeric = isValidTierOrVariableRate ? rateNumeric : defaultRateNumeric;
+      const expectedRateLabel = isValidTierOrVariableRate ? `${rateNumeric}%` : defaultRateLabel;
+
       const isLowerOrNil = d.deductionType === 'Lower Rate' || d.deductionType === 'Nil Rate' || Boolean(d.certNo);
-      const expectedTdsAmount =
-        isLowerOrNil || expectedRateNumeric === 0
+      const expectedTdsExact =
+        isLowerOrNil || effectiveExpectedRateNumeric === 0
           ? d.tdsAmount
-          : Math.round((d.amountPaid * expectedRateNumeric) / 100);
-      const varianceTds = Math.round(d.tdsAmount - expectedTdsAmount);
+          : (d.amountPaid * effectiveExpectedRateNumeric) / 100;
+      const expectedTdsAmount = Math.round(expectedTdsExact);
+      const rawVarianceExact = d.tdsAmount - expectedTdsExact;
+      const varianceTds = Math.abs(rawVarianceExact) <= 2 ? 0 : Math.round(rawVarianceExact);
 
       const flags: string[] = [];
       if (!panValid) flags.push('Invalid PAN');
       if (isDuplicate) flags.push('Duplicate Deductee');
       if (!linkedCh) flags.push('Unmatched Challan');
-      if (d.amountPaid > 0 && !isLowerOrNil && expectedTdsAmount > 0 && d.tdsAmount < expectedTdsAmount - 2) {
+      if (d.amountPaid > 0 && !isLowerOrNil && expectedTdsExact > 0 && d.tdsAmount < expectedTdsExact - 2) {
         flags.push('Short Deduction');
-      } else if (d.amountPaid > 0 && expectedTdsAmount > 0 && d.tdsAmount > expectedTdsAmount + 10) {
+      } else if (d.amountPaid > 0 && expectedTdsExact > 0 && d.tdsAmount > expectedTdsExact + 10) {
         flags.push('Excess Deduction');
       }
 
@@ -469,11 +535,13 @@ export function analyzeTdsWorkspace(
         paymentDate: d.paymentDate,
         deductionDate: d.deductionDate,
         amountPaid: Math.round(d.amountPaid),
+        exactAmountPaid: d.amountPaid,
         rateNumeric,
         rateLabel,
         expectedRateLabel,
-        expectedRateNumeric,
+        expectedRateNumeric: effectiveExpectedRateNumeric,
         tdsAmount: Math.round(d.tdsAmount),
+        exactTdsAmount: d.tdsAmount,
         expectedTdsAmount,
         varianceTds,
         challanMapping: linkedCh?.chId || d.challanMapping || '',
@@ -481,9 +549,18 @@ export function analyzeTdsWorkspace(
         cin: linkedCh?.cin || 'Unmatched',
         deductionType: d.deductionType,
         certNo: d.certNo,
+        ldcStatus: d.ldcStatus,
+        linkedLdcId: d.linkedLdcId,
+        lineNo: d.lineNo,
+        rawLineText: d.rawLineText,
         isDuplicate,
         discrepancyFlags: flags,
       };
+      if (linkedCh?.chId) {
+        const arr = deducteesByChallanId.get(linkedCh.chId) || [];
+        arr.push(row);
+        deducteesByChallanId.set(linkedCh.chId, arr);
+      }
 
       // Discrepancy items for Deductee
       if (flags.includes('Short Deduction')) {
@@ -575,23 +652,21 @@ export function analyzeTdsWorkspace(
       batchDeducteeRows.push(row);
     });
 
-    // Now analyze Challans in this batch against batchDeducteeRows
+    // Now analyze Challans in this batch in O(1) per challan using exact unrounded paise sums
     batch.challans.forEach((ch, idx) => {
       const cin = formatCin(ch.bsr, ch.depositDate, ch.challanNo);
-      const linkedDeds = batchDeducteeRows.filter(
-        (d) =>
-          d.challanMapping === ch.id ||
-          (ch.challanNo && d.challanNo === ch.challanNo) ||
-          (batch.challans.length === 1 && d.cin === cin)
-      );
-      const allocatedTds = Math.round(linkedDeds.reduce((s, d) => s + d.tdsAmount, 0));
-      const availableTdsCap = ch.tdsAmount + ch.surcharge + ch.cess;
-      const unallocatedBalance = Math.round(availableTdsCap - allocatedTds);
+      const linkedDeds = deducteesByChallanId.get(ch.id) || [];
+      const allocatedTdsExact = linkedDeds.reduce((s, d) => s + (d.exactTdsAmount ?? d.tdsAmount), 0);
+      const allocatedTds = Math.round(allocatedTdsExact);
+      const availableTdsCapExact = ch.tdsAmount + ch.surcharge + ch.cess;
+      const availableTdsCap = Math.round(availableTdsCapExact);
+      const unallocatedExact = availableTdsCapExact - allocatedTdsExact;
+      const unallocatedBalance = Math.abs(unallocatedExact) <= 2 ? 0 : Math.round(unallocatedExact);
 
       let reconFlag: ChallanAnalysisRow['reconFlag'] = 'Matched';
-      if (linkedDeds.length === 0 && availableTdsCap > 0) reconFlag = 'Unmatched Challan';
-      else if (unallocatedBalance < -2) reconFlag = 'Over-Allocated (Short)';
-      else if (unallocatedBalance > 10) reconFlag = 'Unallocated Surplus';
+      if (linkedDeds.length === 0 && availableTdsCapExact > 0) reconFlag = 'Unmatched Challan';
+      else if (unallocatedExact < -2) reconFlag = 'Over-Allocated (Short)';
+      else if (unallocatedExact > 10) reconFlag = 'Unallocated Surplus';
 
       const chEffectiveSection = ch.section || linkedDeds.find((ld) => ld.section && ld.section !== '—')?.section || '';
       const chDual = getDualActSectionCodes(chEffectiveSection);
@@ -809,9 +884,9 @@ export function analyzeTdsWorkspace(
         creditDate: d.creditDate || d.paymentDate || '',
         paymentDate: d.paymentDate || '',
         deductionDate: d.deductionDate || d.paymentDate || '',
-        amountPaid: d.amountPaid || 0,
+        amountPaid: d.exactAmountPaid ?? d.amountPaid ?? 0,
         rateRaw: d.rate ? `${d.rate}%` : '',
-        tdsAmount: d.tdsAmount || 0,
+        tdsAmount: d.exactTdsAmount ?? d.tdsAmount ?? 0,
         challanMapping: `fvu_${fvu.id}_cd_${d.challanSrNo}`,
         challanSrNo: d.challanSrNo,
         deductionType:
@@ -823,6 +898,10 @@ export function analyzeTdsWorkspace(
             ? 'Higher Rate'
             : 'Normal Rate',
         certNo: d.certNo || '',
+        ldcStatus: d.ldcStatus,
+        linkedLdcId: d.linkedLdcId,
+        lineNo: d.lineNo,
+        rawLineText: d.sourceTrace?.rawLineText,
       })),
     });
   });
@@ -844,7 +923,7 @@ export function analyzeTdsWorkspace(
 
     const challanDeposited = Math.round(qCh.reduce((s, c) => s + c.tdsAmount + c.surcharge + c.cess, 0));
     const adjustmentsInterestFee = Math.round(qCh.reduce((s, c) => s + c.interest + c.fee234e, 0));
-    const deducteeTds = Math.round(qDd.reduce((s, d) => s + d.tdsAmount, 0));
+    const deducteeTds = Math.round(qDd.reduce((s, d) => s + (d.exactTdsAmount ?? d.tdsAmount), 0));
     const correctionsDelta = Math.round(
       qCh
         .filter((c) => /correction/i.test(c.paymentType))
@@ -892,8 +971,8 @@ export function analyzeTdsWorkspace(
 
   quarterMatrix.push(fyTotalRow);
 
-  const totalPaid = Math.round(deducteeRows.reduce((s, d) => s + d.amountPaid, 0));
-  const totalTdsDeducted = Math.round(deducteeRows.reduce((s, d) => s + d.tdsAmount, 0));
+  const totalPaid = Math.round(deducteeRows.reduce((s, d) => s + (d.exactAmountPaid ?? d.amountPaid), 0));
+  const totalTdsDeducted = Math.round(deducteeRows.reduce((s, d) => s + (d.exactTdsAmount ?? d.tdsAmount), 0));
   const totalChallanTds = Math.round(challanRows.reduce((s, c) => s + c.tdsAmount + c.surcharge + c.cess, 0));
   const totalInterestAndFee = Math.round(challanRows.reduce((s, c) => s + c.interest + c.fee234e, 0));
   const totalChallanDeposited = Math.round(challanRows.reduce((s, c) => s + c.totalDeposited, 0));

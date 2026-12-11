@@ -106,9 +106,10 @@ const SUITE_MODULE_SUBTABS: Record<ManagedSuiteId, Array<{ id: string; label: st
   tds: [
     { id: 'home', label: 'TDS Home' },
     { id: 'filing', label: '138(24Q) / 140(26Q) / 144(27Q) / 143(27EQ)' },
-    { id: 'challans', label: 'Challan 281' },
+    { id: 'challans', label: 'Challan 281 & Online Payment' },
     { id: 'fvu', label: 'FVU / TXT Generator' },
     { id: 'certificates', label: 'Form 16 / 16A / 27D' },
+    { id: 'ldc', label: 'Lower Deduction Certs (LDC)' },
     { id: 'notifications', label: 'Notices & Defaults' },
     { id: '24q', label: 'Salary 24Q Linkage' },
   ],

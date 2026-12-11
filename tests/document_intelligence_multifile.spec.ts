@@ -87,6 +87,79 @@ function makeXlsxBuffer(rows: any[][], sheetName = 'BankStatement'): ArrayBuffer
   return u8;
 }
 
+function makeMultiSheetXlsxBuffer(sheets: Array<{ name: string; rows: any[][] }>): ArrayBuffer {
+  const wb = XLSX.utils.book_new();
+  for (const s of sheets) {
+    const ws = XLSX.utils.aoa_to_sheet(s.rows);
+    XLSX.utils.book_append_sheet(wb, ws, s.name);
+  }
+  return XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+}
+
+async function makeDocxBuffer(paragraphs: string[], tableRows?: string[][]): Promise<ArrayBuffer> {
+  const zip = new JSZip();
+  const pXml = paragraphs
+    .map((p) => `<w:p><w:r><w:t>${p.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</w:t></w:r></w:p>`)
+    .join('');
+  const tblXml = tableRows
+    ? `<w:tbl>${tableRows
+        .map(
+          (row) =>
+            `<w:tr>${row
+              .map(
+                (cell) =>
+                  `<w:tc><w:p><w:r><w:t>${cell.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</w:t></w:r></w:p></w:tc>`
+              )
+              .join('')}</w:tr>`
+        )
+        .join('')}</w:tbl>`
+    : '';
+  zip.file(
+    '[Content_Types].xml',
+    '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/></Types>'
+  );
+  zip.file(
+    'word/document.xml',
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${pXml}${tblXml}</w:body></w:document>`
+  );
+  return await zip.generateAsync({ type: 'arraybuffer' });
+}
+
+function makeMultiPagePdfBuffer(pagesLines: string[][]): ArrayBuffer {
+  const objects: string[] = [];
+  const kidsRefs = pagesLines.map((_, idx) => `${3 + idx * 2} 0 R`).join(' ');
+  objects.push('1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj');
+  objects.push(`2 0 obj << /Type /Pages /Kids [${kidsRefs}] /Count ${pagesLines.length} >> endobj`);
+  pagesLines.forEach((lines, idx) => {
+    const pageId = 3 + idx * 2;
+    const contentId = pageId + 1;
+    const escaped = lines
+      .map((l) => `(${l.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)')}) Tj T*`)
+      .join('\n');
+    const streamContent = `BT\n/F1 11 Tf\n40 760 Td\n14 TL\n${escaped}\nET`;
+    objects.push(`${pageId} 0 obj << /Type /Page /Parent 2 0 R /Contents ${contentId} 0 R >> endobj`);
+    objects.push(`${contentId} 0 obj << /Length ${streamContent.length} >>\nstream\n${streamContent}\nendstream\nendobj`);
+  });
+  const pdf = `%PDF-1.4\n${objects.join('\n')}\ntrailer << /Root 1 0 R >>\n%%EOF`;
+  return new TextEncoder().encode(pdf).buffer;
+}
+
+function makeEncryptedMinimalPdfBuffer(): ArrayBuffer {
+  const pdf = `%PDF-1.4
+1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
+2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj
+3 0 obj << /Type /Page /Parent 2 0 R /Contents 4 0 R >> endobj
+4 0 obj << /Length 12 >>
+stream
+BT ET
+endstream
+endobj
+5 0 obj << /Filter /Standard /V 2 /R 3 /Length 128 /P -1340 /O <0000000000000000000000000000000000000000000000000000000000000000> /U <0000000000000000000000000000000000000000000000000000000000000000> >> endobj
+trailer << /Root 1 0 R /Encrypt 5 0 R /ID [<0123456789ABCDEF><0123456789ABCDEF>] >>
+%%EOF`;
+  return new TextEncoder().encode(pdf).buffer;
+}
+
 const CLIENT_A: ClientMaster = {
   clientId: 'CL-A',
   code: 'ABC-01',
@@ -924,7 +997,761 @@ async function runTests() {
     assert.equal(exported.jsonObject.ITR.ITRU.PartB_ATI.AdditionalTax140B, 42000);
   });
 
-  console.log(`\nDOCUMENT INTELLIGENCE MULTI-FILE TESTS: ${passed}/15 passed.`);
+  // ============================================================================
+  // MANDATORY 22-SCENARIO INTELLIGENCE & FORMAT TEST SUITE (SCENARIOS 16 - 37)
+  // ============================================================================
+
+  // SCENARIO 16 (Matrix #1): Form 26AS PDF (Part A TDS, Part B TCS, Part C Challans, Part D Refunds, Part E SFT)
+  await test('Scenario 16 (Matrix #1): Form 26AS PDF extracts Part A/B/C/D/E with booking status & amounts', async () => {
+    const res = await processMultiFileDocumentBatch(
+      [
+        {
+          fileName: 'ABC_26AS_Complete.pdf',
+          mimeType: 'application/pdf',
+          buffer: makePdfBufferFromLines([
+            'FORM 26AS ANNUAL TAX STATEMENT UNDER SECTION 203AA',
+            'Name of Assessee: ABC Trading Pvt Ltd',
+            'PAN: AAACA1111A Assessment Year: 2025-26',
+            'PART A - Details of Tax Deducted at Source',
+            'Beta Tech Services DELB12345C 194J 15-09-2024 F 250000 25000 25000',
+            'PART B - Details of Tax Collected at Source',
+            'Gamma Motors Ltd MUMG22222D 206C 20-11-2024 F 800000 8000 8000',
+            'PART C - Details of Tax Paid (Other than TDS or TCS)',
+            '0210456 15-12-2024 00412 100 Advance Tax 120000',
+            'PART D - Details of Paid Refund',
+            '2023-24 21-07-2024 Refund Paid 14500',
+            'PART E - Details of SFT Transactions',
+            'SFT-005 Purchase of Time Deposit HDFC Bank 10-01-2025 1000000',
+          ]),
+        },
+      ],
+      { uploaderName: 'CA Reviewer', clients: CLIENTS }
+    );
+    const rec = res.newRecords[0];
+    assert.equal(rec.documentCategory, 'Form26AS');
+    assert.equal(rec.pan, 'AAACA1111A');
+    assert.equal(rec.ay, '2025-26');
+    assert.ok(rec.form26AsExtract);
+    assert.equal(rec.form26AsExtract!.partARows.length, 1);
+    assert.equal(rec.form26AsExtract!.partARows[0].deductorTan, 'DELB12345C');
+    assert.equal(rec.form26AsExtract!.partARows[0].bookingStatus, 'F');
+    assert.equal(rec.form26AsExtract!.partBCollectorRows.length, 1);
+    assert.equal(rec.form26AsExtract!.partCChallanRows.length, 1);
+    assert.equal(rec.form26AsExtract!.partCChallanRows[0].amountDeposited, 120000);
+    assert.ok((rec.form26AsExtract!.partDRefunds || []).length >= 1);
+    assert.ok((rec.form26AsExtract!.partESftRows || []).length >= 1);
+  });
+
+  // SCENARIO 17 (Matrix #2): Form 26AS TRACES caret TXT + HTML portal export
+  await test('Scenario 17 (Matrix #2): Form 26AS TRACES caret TXT parses Part A deductors & challans', async () => {
+    const tracesTxt = [
+      'FORM 26AS^ANNUAL TAX STATEMENT^AY 2025-26^AAACA1111A^ABC Trading Pvt Ltd',
+      'PARTA^1^Alpha Advisory Pvt Ltd^DELA44444E^194J^12-10-2024^F^300000^30000^30000',
+      'PARTC^1^0510221^14-03-2025^00881^400^45000',
+    ].join('\n');
+    const res = await processMultiFileDocumentBatch(
+      [{ fileName: 'TRACES_26AS_ABC.txt', mimeType: 'text/plain', buffer: makeTextBuf(tracesTxt) }],
+      { uploaderName: 'CA Reviewer', clients: CLIENTS }
+    );
+    const rec = res.newRecords[0];
+    assert.equal(rec.documentCategory, 'Form26AS');
+    assert.equal(rec.pan, 'AAACA1111A');
+    assert.ok(rec.form26AsExtract);
+    assert.equal(rec.form26AsExtract!.partARows.length, 1);
+    assert.equal(rec.form26AsExtract!.partARows[0].deductorTan, 'DELA44444E');
+    assert.equal(rec.form26AsExtract!.partARows[0].tdsDeposited, 30000);
+    assert.equal(rec.extractedFinancials.tdsAmount, 30000);
+    assert.equal(rec.extractedFinancials.advanceSelfTax, 45000);
+  });
+
+  // SCENARIO 18 (Matrix #3): AIS JSON & PDF distinguish Reported vs Modified vs Taxpayer Feedback
+  await test('Scenario 18 (Matrix #3): AIS keeps Reported vs Modified vs Taxpayer Feedback distinct', async () => {
+    const aisJson = {
+      aisData: {
+        pan: 'AAACA1111A',
+        nameOfAssessee: 'ABC Trading Pvt Ltd',
+        assessmentYear: '2026-27',
+        sftInformation: [
+          {
+            infoCode: 'SFT-016',
+            description: 'Interest from Term Deposit',
+            sourceName: 'State Bank of India',
+            reportedValue: 112000,
+            modifiedValue: 95000,
+            taxpayerFeedback: 'Information partially incorrect',
+            feedbackStatus: 'Accepted',
+            tdsAmount: 11200,
+          },
+        ],
+      },
+    };
+    const res = await processMultiFileDocumentBatch(
+      [
+        { fileName: 'ABC_AIS_Feedback.json', buffer: makeTextBuf(JSON.stringify(aisJson)) },
+        {
+          fileName: 'ABC_AIS_Statement.pdf',
+          mimeType: 'application/pdf',
+          buffer: makePdfBufferFromLines([
+            'ANNUAL INFORMATION STATEMENT (AIS)',
+            'PAN: AAACA1111A Assessment Year: 2026-27',
+            'SFT-015 Dividend Income Infosys Ltd 28000',
+            'TDS 194A Interest Income HDFC Bank 32000',
+          ]),
+        },
+      ],
+      { uploaderName: 'CA Reviewer', clients: CLIENTS }
+    );
+    const jsonRec = res.newRecords[0];
+    const pdfRec = res.newRecords[1];
+    assert.equal(jsonRec.documentCategory, 'AIS');
+    assert.equal(jsonRec.aisExtract!.lines[0].reportedAmount, 112000);
+    assert.equal(jsonRec.aisExtract!.lines[0].modifiedAmount, 95000);
+    assert.equal(jsonRec.aisExtract!.lines[0].taxpayerFeedback, 'Information partially incorrect');
+    assert.equal(jsonRec.aisExtract!.lines[0].feedbackStatus, 'Accepted');
+    assert.equal(pdfRec.documentCategory, 'AIS');
+    assert.equal(pdfRec.ay, '2026-27');
+    assert.ok((pdfRec.aisExtract?.lines.length || 0) >= 1);
+  });
+
+  // SCENARIO 19 (Matrix #4): TIS JSON & PDF distinguish Processed vs Derived vs Reported vs Accepted from AIS
+  await test('Scenario 19 (Matrix #4): TIS preserves Processed vs Derived vs Reported vs Accepted values distinctly', async () => {
+    const tisJson = {
+      tisSummary: {
+        pan: 'BBBCB2222B',
+        name: 'XYZ Consultants',
+        assessmentYear: '2026-27',
+        categories: [
+          {
+            category: 'Salary',
+            processedValue: 1850000,
+            derivedValue: 1850000,
+            reportedValue: 1850000,
+            modifiedValue: 1850000,
+            acceptedValue: 1850000,
+          },
+          {
+            category: 'Interest from Deposit',
+            processedValue: 72000,
+            derivedValue: 68500,
+            reportedValue: 72000,
+            modifiedValue: 68500,
+            acceptedValue: 68500,
+          },
+        ],
+      },
+    };
+    const res = await processMultiFileDocumentBatch(
+      [
+        { fileName: 'XYZ_TIS.json', buffer: makeTextBuf(JSON.stringify(tisJson)) },
+        {
+          fileName: 'XYZ_TIS_Summary.pdf',
+          mimeType: 'application/pdf',
+          buffer: makePdfBufferFromLines([
+            'TAXPAYER INFORMATION SUMMARY (TIS)',
+            'PAN: BBBCB2222B Assessment Year: 2026-27',
+            'Processed Value Derived Value Accepted Value',
+            'Interest from Savings Bank 24500 24500 24500',
+          ]),
+        },
+      ],
+      { uploaderName: 'CA Reviewer', clients: CLIENTS }
+    );
+    const jsonRec = res.newRecords[0];
+    const pdfRec = res.newRecords[1];
+    assert.equal(jsonRec.documentCategory, 'TIS');
+    assert.equal(jsonRec.tisExtract!.categories[1].processedValue, 72000);
+    assert.equal(jsonRec.tisExtract!.categories[1].derivedValue, 68500);
+    assert.equal(jsonRec.tisExtract!.categories[1].acceptedValue, 68500);
+    assert.equal(pdfRec.documentCategory, 'TIS');
+    assert.equal(pdfRec.pan, 'BBBCB2222B');
+  });
+
+  // SCENARIO 20 (Matrix #5): Form 16 Part A + Part B cross-validation & PAN mismatch check
+  await test('Scenario 20 (Matrix #5): Form 16 extracts Part A + Part B breakups & flags internal PAN conflict', async () => {
+    const cleanRes = await processMultiFileDocumentBatch(
+      [
+        {
+          fileName: 'XYZ_Form16_Complete.pdf',
+          mimeType: 'application/pdf',
+          buffer: makePdfBufferFromLines([
+            'FORM NO. 16 PART A AND PART B',
+            'Certificate No: CERT-16-9001',
+            'Name and address of the Employer: Global Fintech Pvt Ltd',
+            'TAN of the Deductor: BLRG11223D',
+            'PAN of the Employee: BBBCB2222B Assessment Year: 2026-27',
+            '1(a) Salary as per provisions contained in section 17(1): 1650000',
+            '1(b) Value of perquisites under section 17(2): 85000',
+            '2 Less: Allowances exempt under section 10: 60000',
+            '4(a) Standard deduction under section 16(ia): 75000',
+            '10 Total deductions under Chapter VI-A: 150000',
+            '12 Total taxable income: 1450000',
+            '15 Health and education cess: 8400',
+            '17 Net tax payable: 218400',
+            'Total Tax Deducted: 218400',
+          ]),
+        },
+      ],
+      { uploaderName: 'CA Reviewer', clients: CLIENTS }
+    );
+    const cleanDoc = cleanRes.newRecords[0];
+    assert.equal(cleanDoc.documentCategory, 'Form16');
+    assert.equal(cleanDoc.form16Extract!.partAPresent, true);
+    assert.equal(cleanDoc.form16Extract!.partBPresent, true);
+    assert.equal(cleanDoc.form16Extract!.grossSalarySec17_1, 1650000);
+    assert.equal(cleanDoc.form16Extract!.perquisitesSec17_2, 85000);
+    assert.equal(cleanDoc.form16Extract!.standardDeduction16ia, 75000);
+    assert.equal(cleanDoc.form16Extract!.healthEducationCess, 8400);
+    assert.equal(cleanDoc.form16Extract!.totalTaxDeducted, 218400);
+
+    // Internal Part A vs Part B PAN conflict must block auto-merge & raise warning
+    const mismatchRes = await processMultiFileDocumentBatch(
+      [
+        {
+          fileName: 'Bad_Form16_PartAB.pdf',
+          mimeType: 'application/pdf',
+          buffer: makePdfBufferFromLines([
+            'FORM NO. 16',
+            'PART A Certificate No: A-111 PAN of Employee: AAACA1111A TAN: DELA11111A',
+            'PART B Annexure PAN of Employee: BBBCB2222B Gross Salary: 900000',
+          ]),
+        },
+      ],
+      { uploaderName: 'CA Reviewer', clients: CLIENTS }
+    );
+    const badDoc = mismatchRes.newRecords[0];
+    assert.equal(badDoc.form16Extract!.panCrossCheckStatus, 'Mismatch');
+    assert.ok(badDoc.validationWarnings.some((w) => w.toLowerCase().includes('part a') || w.toLowerCase().includes('mismatch')));
+  });
+
+  // SCENARIO 21 (Matrix #6): Form 16A Non-Salary TDS Certificate PDF
+  await test('Scenario 21 (Matrix #6): Form 16A Non-Salary TDS certificate extracts Deductor/Section/Quarter/Amounts', async () => {
+    const res = await processMultiFileDocumentBatch(
+      [
+        {
+          fileName: 'PQR_Form16A_194J.pdf',
+          mimeType: 'application/pdf',
+          buffer: makePdfBufferFromLines([
+            'FORM NO. 16A Certificate under section 203 for TDS on Non-Salary Payments',
+            'Certificate No: F16A-771209 Quarter: Q3',
+            'Name and address of the Deductor: Orion Engineering Ltd',
+            'TAN of the Deductor: MUMO55443C PAN of Deductor: AAACO1234K',
+            'PAN of the Deductee: CCCPC3333C Assessment Year: 2026-27',
+            'Section: 194J Fees for Professional Services',
+            'Amount paid / credited: 600000',
+            'Total Tax Deducted: 60000',
+            'Total Tax Deposited: 60000',
+          ]),
+        },
+      ],
+      { uploaderName: 'CA Reviewer', clients: CLIENTS }
+    );
+    const doc = res.newRecords[0];
+    assert.equal(doc.documentCategory, 'Form16A');
+    assert.equal(doc.pan, 'CCCPC3333C');
+    assert.ok(doc.form16AExtract);
+    assert.equal(doc.form16AExtract!.deductorTan, 'MUMO55443C');
+    assert.equal(doc.form16AExtract!.sectionCode, '194J');
+    assert.equal(doc.form16AExtract!.quarter, 'Q3');
+    assert.equal(doc.form16AExtract!.totalAmountPaidCredited, 600000);
+    assert.equal(doc.form16AExtract!.totalTdsDeposited, 60000);
+  });
+
+  // SCENARIO 22 (Matrix #7): Third-party multi-sheet Excel with varied column headers
+  await test('Scenario 22 (Matrix #7): Multi-sheet XLSX with varied third-party headers extracts all sheets cleanly', async () => {
+    const buf = makeMultiSheetXlsxBuffer([
+      {
+        name: 'Summary',
+        rows: [
+          ['Client Statement Export'],
+          ['PAN', 'AAACA1111A', 'IFSC', 'ICIC0000222'],
+          ['Opening Balance', 100000],
+          ['Closing Balance', 214500],
+        ],
+      },
+      {
+        name: 'Transactions',
+        rows: [
+          ['Txn Date', 'Transaction Description', 'Dr Amt', 'Cr Amt', 'Running Balance'],
+          ['2025-05-02', 'NEFT/ICIC0009/SALARY CREDIT', 0, 95000, 195000],
+          ['2025-06-15', 'SAVINGS INT CREDIT Q1', 0, 24500, 219500],
+          ['2025-07-01', 'UPI/RENT EXPENSE', 5000, 0, 214500],
+        ],
+      },
+    ]);
+    const res = await processMultiFileDocumentBatch(
+      [{ fileName: 'ThirdParty_Bank_MultiSheet.xlsx', buffer: buf }],
+      { uploaderName: 'CA Reviewer', clients: CLIENTS }
+    );
+    const doc = res.newRecords[0];
+    assert.equal(doc.documentCategory, 'BankStatement');
+    assert.equal(doc.pan, 'AAACA1111A');
+    assert.equal(doc.extractedTables!.length, 2);
+    assert.equal(doc.extractedFinancials.bankCreditsTotal, 119500);
+    assert.equal(doc.extractedFinancials.bankDebitsTotal, 5000);
+    assert.equal(doc.extractedFinancials.interestIncome, 24500);
+    assert.equal(doc.qualityReport!.pagesOrSheetsProcessed, 2);
+  });
+
+  // SCENARIO 23 (Matrix #8): CSV with quoted currency values & TSV tab-delimited statement
+  await test('Scenario 23 (Matrix #8): Quoted CSV & Tab-delimited TSV parse numeric cells without comma corruption', async () => {
+    const csv = [
+      'Date,Narration,Debit,Credit,Balance',
+      '2025-04-10,"NEFT/ABC/DIVIDEND PAYOUT","0","18,500.00","1,18,500.00"',
+      '2025-05-12,"FD INTEREST CREDIT","0","22,000.00","1,40,500.00"',
+    ].join('\n');
+    const tsv = [
+      'Txn Date\tParticulars\tWithdrawal\tDeposit\tClosing Balance',
+      '2025-04-15\tRTGS VENDOR PAYMENT\t40000\t0\t60000',
+      '2025-04-20\tCLIENT RECEIPT\t0\t125000\t185000',
+    ].join('\n');
+    const res = await processMultiFileDocumentBatch(
+      [
+        { fileName: 'ABC_Bank.csv', buffer: makeTextBuf(csv) },
+        { fileName: 'XYZ_Ledger.tsv', buffer: makeTextBuf(tsv) },
+      ],
+      { selectedClientCode: 'ABC-01', uploaderName: 'CA Reviewer', clients: CLIENTS }
+    );
+    assert.equal(res.newRecords[0].detectedFormat, 'CSV');
+    assert.equal(res.newRecords[0].extractedFinancials.bankCreditsTotal, 40500);
+    assert.equal(res.newRecords[1].detectedFormat, 'TSV');
+    assert.equal(res.newRecords[1].extractedFinancials.bankCreditsTotal, 125000);
+    assert.equal(res.newRecords[1].extractedFinancials.bankDebitsTotal, 40000);
+  });
+
+  // SCENARIO 24 (Matrix #9): Structured XML extraction + XXE DOCTYPE/ENTITY security block
+  await test('Scenario 24 (Matrix #9): Structured XML extracts amounts/records cleanly & blocks XXE DOCTYPE', async () => {
+    const cleanXml = `<?xml version="1.0" encoding="UTF-8"?>
+<ITR_Extract>
+  <PAN>BBBCB2222B</PAN>
+  <AssessmentYear>2026-27</AssessmentYear>
+  <Deductor>
+    <DeductorName>Zenith Cloud Pvt Ltd</DeductorName>
+    <TAN>BLRZ99887C</TAN>
+    <Section>194J</Section>
+    <AmountPaid>420000</AmountPaid>
+    <TDSDeposited>42000</TDSDeposited>
+  </Deductor>
+</ITR_Extract>`;
+    const xxeXml = `<?xml version="1.0"?><!DOCTYPE foo [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><root>&xxe;</root>`;
+    const res = await processMultiFileDocumentBatch(
+      [
+        { fileName: 'XYZ_26AS_Export.xml', buffer: makeTextBuf(cleanXml) },
+        { fileName: 'Malicious_XXE.xml', buffer: makeTextBuf(xxeXml) },
+      ],
+      { uploaderName: 'CA Reviewer', clients: CLIENTS }
+    );
+    const xmlDoc = res.newRecords[0];
+    const xxeDoc = res.newRecords[1];
+    assert.equal(xmlDoc.detectedFormat, 'XML');
+    assert.equal(xmlDoc.pan, 'BBBCB2222B');
+    assert.ok((xmlDoc.extractedTables?.length || 0) >= 1);
+    assert.equal(xxeDoc.extractionStatus, 'Failed');
+    assert.ok(res.errorEntries.some((e) => e.errorCategory === 'Security Blocked'));
+  });
+
+  // SCENARIO 25 (Matrix #10): Word .docx with structured tax table + .doc recovery
+  await test('Scenario 25 (Matrix #10): Word .docx table & legacy .doc extract structured tax & entity fields', async () => {
+    const docxBuf = await makeDocxBuffer(
+      [
+        'FORM 16A TDS SUMMARY CERTIFICATE',
+        'PAN of Deductee: AAACA1111A Assessment Year: 2026-27',
+        'Deductor TAN: DELA11111A',
+      ],
+      [
+        ['Deductor', 'Section', 'Payment Date', 'Gross Amount', 'TDS Deposited'],
+        ['Acme Legal LLP', '194J', '2025-08-18', '350000', '35000'],
+      ]
+    );
+    const docBuf = makeTextBuf('FORM 26AS STATEMENT PAN AAACA1111A AY 2026-27 Total TDS Deposited: 35000');
+    const res = await processMultiFileDocumentBatch(
+      [
+        { fileName: 'ABC_Certificate.docx', buffer: docxBuf },
+        { fileName: 'ABC_LegacySummary.doc', buffer: docBuf },
+      ],
+      { uploaderName: 'CA Reviewer', clients: CLIENTS }
+    );
+    const docxRec = res.newRecords[0];
+    const docRec = res.newRecords[1];
+    assert.equal(docxRec.detectedFormat, 'DOCX');
+    assert.equal(docxRec.pan, 'AAACA1111A');
+    assert.ok((docxRec.extractedTables?.length || 0) >= 1);
+    assert.equal(docxRec.extractedFinancials.tdsAmount, 35000);
+    assert.equal(docRec.detectedFormat, 'DOC');
+    assert.equal(docRec.pan, 'AAACA1111A');
+  });
+
+  // SCENARIO 26 (Matrix #11): HTML portal export with table rows
+  await test('Scenario 26 (Matrix #11): HTML portal download extracts clean <table> rows and amounts', async () => {
+    const html = `<!DOCTYPE html><html><body>
+      <h2>Form 26AS Portal Export</h2>
+      <p>PAN: CCCPC3333C | Assessment Year: 2026-27</p>
+      <table>
+        <thead><tr><th>Deductor</th><th>TAN</th><th>Section</th><th>Amount Paid</th><th>TDS Deposited</th></tr></thead>
+        <tbody>
+          <tr><td>Kite Infra Ltd</td><td>MUMK11223A</td><td>194C</td><td>900000</td><td>18000</td></tr>
+        </tbody>
+      </table>
+    </body></html>`;
+    const res = await processMultiFileDocumentBatch(
+      [{ fileName: 'PQR_Portal_26AS.html', mimeType: 'text/html', buffer: makeTextBuf(html) }],
+      { uploaderName: 'CA Reviewer', clients: CLIENTS }
+    );
+    const doc = res.newRecords[0];
+    assert.equal(doc.detectedFormat, 'HTML');
+    assert.equal(doc.documentCategory, 'Form26AS');
+    assert.equal(doc.pan, 'CCCPC3333C');
+    assert.equal(doc.extractedTables!.length, 1);
+    assert.equal(doc.extractedFinancials.tdsAmount, 18000);
+  });
+
+  // SCENARIO 27 (Matrix #12): Scanned PDF without OCR -> OCR / Review Required; with OCR -> Extracted
+  await test('Scenario 27 (Matrix #12): Scanned PDF without OCR stays OCR/Review Required; with OCR extracts structured profile', async () => {
+    const scannedBuf = makeScannedEmptyPdfBuffer();
+    const noOcr = await processMultiFileDocumentBatch(
+      [{ fileName: 'Scanned_Form16_Raw.pdf', mimeType: 'application/pdf', buffer: scannedBuf }],
+      { uploaderName: 'CA Reviewer', clients: CLIENTS }
+    );
+    assert.equal(noOcr.newRecords[0].extractionStatus, 'OCR / Review Required');
+    assert.equal(noOcr.newRecords[0].confidenceLevel, 'Low');
+
+    const withOcr = await processMultiFileDocumentBatch(
+      [{ fileName: 'Scanned_Form16_OCR.pdf', mimeType: 'application/pdf', buffer: scannedBuf }],
+      {
+        uploaderName: 'CA Reviewer',
+        clients: CLIENTS,
+        ocrFallback: async () => ({
+          text: [
+            'FORM NO. 16 PART B',
+            'PAN of the Employee: AAACA1111A Assessment Year: 2026-27',
+            'Employer TAN: DELA11111A',
+            'Gross Salary: 1100000',
+            'Total Tax Deducted: 88000',
+          ].join('\n'),
+          detectedPan: 'AAACA1111A',
+        }),
+      }
+    );
+    const ocrDoc = withOcr.newRecords[0];
+    assert.equal(ocrDoc.documentCategory, 'Form16');
+    assert.equal(ocrDoc.pan, 'AAACA1111A');
+    assert.equal(ocrDoc.extractedFinancials.salaryIncome, 1100000);
+    assert.equal(ocrDoc.extractedFinancials.tdsAmount, 88000);
+  });
+
+  // SCENARIO 28 (Matrix #13): Raster Image (PNG) with and without OCR fallback
+  await test('Scenario 28 (Matrix #13): Image upload extracts via OCR fallback & flags OCR/Review Required without OCR', async () => {
+    const pngMagic = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]).buffer;
+    const withoutOcr = await processMultiFileDocumentBatch(
+      [{ fileName: 'Interest_Slip.png', mimeType: 'image/png', buffer: pngMagic }],
+      { uploaderName: 'CA Reviewer', clients: CLIENTS }
+    );
+    assert.equal(withoutOcr.newRecords[0].detectedFormat, 'IMAGE');
+    assert.equal(withoutOcr.newRecords[0].extractionStatus, 'OCR / Review Required');
+
+    const withOcr = await processMultiFileDocumentBatch(
+      [{ fileName: 'Interest_Slip_OCR.png', mimeType: 'image/png', buffer: pngMagic }],
+      {
+        uploaderName: 'CA Reviewer',
+        clients: CLIENTS,
+        ocrFallback: async () => ({
+          text: 'HDFC BANK INTEREST CERTIFICATE\nPAN: BBBCB2222B Assessment Year: 2026-27\nSavings Bank Interest Earned: 34500',
+          detectedPan: 'BBBCB2222B',
+        }),
+      }
+    );
+    assert.equal(withOcr.newRecords[0].extractionStatus, 'Extracted');
+    assert.equal(withOcr.newRecords[0].documentCategory, 'InterestCertificate');
+    assert.equal(withOcr.newRecords[0].extractedFinancials.interestIncome, 34500);
+  });
+
+  // SCENARIO 29 (Matrix #14): Password-protected PDF state + retry unlock
+  await test('Scenario 29 (Matrix #14): Encrypted PDF reports Password Required & resolves cleanly on unlocked retry', async () => {
+    const encRes = await processMultiFileDocumentBatch(
+      [{ fileName: 'Protected_AIS.pdf', mimeType: 'application/pdf', buffer: makeEncryptedMinimalPdfBuffer() }],
+      { uploaderName: 'CA Reviewer', clients: CLIENTS }
+    );
+    const encDoc = encRes.newRecords[0];
+    assert.equal(encDoc.extractionStatus, 'Password Required');
+    assert.equal(encDoc.isEncryptedPdf, true);
+    assert.ok(encRes.errorEntries.some((e) => e.errorCategory === 'Encrypted / Password Required'));
+
+    const unlockedPdf = makePdfBufferFromLines([
+      'ANNUAL INFORMATION STATEMENT (AIS)',
+      'PAN: AAACA1111A Assessment Year: 2026-27',
+      'SFT-016 Interest from Savings/FD HDFC Bank 42000 4200',
+    ]);
+    const retryRes = await retryFailedDocumentRecord({
+      record: encDoc,
+      actorName: 'CA Reviewer',
+      clients: CLIENTS,
+      overrideBuffer: unlockedPdf,
+    });
+    assert.equal(retryRes.updatedRecord.extractionStatus, 'Extracted');
+    assert.equal(retryRes.updatedRecord.pan, 'AAACA1111A');
+  });
+
+  // SCENARIO 30 (Matrix #15): Extension-mismatched file (HTML table saved as .xls & PDF saved as .txt)
+  await test('Scenario 30 (Matrix #15): Magic-byte sniffer overrides misleading .xls/.txt file extensions', async () => {
+    const htmlAsXls = `<html><body><p>PAN: AAACA1111A AY: 2026-27</p><table><tr><th>Date</th><th>Description</th><th>Credit</th></tr><tr><td>2025-05-01</td><td>NEFT INTEREST CREDIT</td><td>19500</td></tr></table></body></html>`;
+    const pdfAsTxt = makePdfBufferFromLines([
+      'INCOME TAX DEPARTMENT PAN CARD',
+      'Permanent Account Number: BBBCB2222B',
+      'Name: XYZ Consultants',
+    ]);
+    const res = await processMultiFileDocumentBatch(
+      [
+        { fileName: 'Portal_Export_Misnamed.xls', buffer: makeTextBuf(htmlAsXls) },
+        { fileName: 'Misnamed_PAN.txt', buffer: pdfAsTxt },
+      ],
+      { uploaderName: 'CA Reviewer', clients: CLIENTS }
+    );
+    assert.equal(res.newRecords[0].detectedFormat, 'HTML');
+    assert.ok(res.newRecords[0].extensionMismatchNote);
+    assert.equal(res.newRecords[1].detectedFormat, 'PDF');
+    assert.ok(res.newRecords[1].extensionMismatchNote);
+    assert.equal(res.newRecords[1].pan, 'BBBCB2222B');
+  });
+
+  // SCENARIO 31 (Matrix #16): Multi-page PDF reads all pages cleanly
+  await test('Scenario 31 (Matrix #16): Multi-page PDF extracts figures spanning Page 1, Page 2, and Page 3', async () => {
+    const multiPageBuf = makeMultiPagePdfBuffer([
+      ['FORM 26AS ANNUAL TAX STATEMENT', 'PAN: AAACA1111A Assessment Year: 2026-27'],
+      ['PART A Details of Tax Deducted', 'Alpha Tech Ltd DELA11111A 194J 200000 20000 20000'],
+      ['PART C Tax Paid Challan', '0210456 2025-09-15 00123 Advance Tax 80000'],
+    ]);
+    const res = await processMultiFileDocumentBatch(
+      [{ fileName: 'ABC_3Page_26AS.pdf', mimeType: 'application/pdf', buffer: multiPageBuf }],
+      { uploaderName: 'CA Reviewer', clients: CLIENTS }
+    );
+    const doc = res.newRecords[0];
+    assert.equal(doc.documentCategory, 'Form26AS');
+    assert.ok((doc.qualityReport?.pagesOrSheetsProcessed || 0) >= 3);
+    assert.equal(doc.extractedFinancials.tdsAmount, 20000);
+    assert.equal(doc.extractedFinancials.advanceSelfTax, 80000);
+  });
+
+  // SCENARIO 32 (Matrix #17): Supporting Docs (Interest Cert 24(b), Capital Gains, Challan 280, Salary Slip, 80G Proof, Foreign FTC)
+  await test('Scenario 32 (Matrix #17): All supporting tax certificate & schedule categories classify and extract accurately', async () => {
+    const docs: UploadedRawFileInput[] = [
+      {
+        fileName: 'Housing_Interest_Cert_24b.pdf',
+        mimeType: 'application/pdf',
+        buffer: makePdfBufferFromLines([
+          'HOUSING LOAN INTEREST CERTIFICATE SECTION 24(B)',
+          'HDFC Home Finance PAN: AAACA1111A Assessment Year: 2026-27',
+          'Housing Loan Interest Paid u/s 24(b): 185000',
+          'Principal Repaid u/s 80C: 110000',
+        ]),
+      },
+      {
+        fileName: 'Zerodha_Capital_Gains_PL.csv',
+        buffer: makeTextBuf('Date,Script,Type,Gain Loss\n2025-07-10,TCS EQ,STCG,64000\n2025-09-12,INFY EQ,LTCG,145000'),
+      },
+      {
+        fileName: 'Challan_280_AdvanceTax.pdf',
+        mimeType: 'application/pdf',
+        buffer: makePdfBufferFromLines([
+          'CHALLAN NO. ITNS 280',
+          'PAN: AAACA1111A Assessment Year: 2026-27',
+          'BSR Code: 0210456 Date of Deposit: 15-12-2025',
+          'Minor Head: 100 Advance Tax',
+          'Total Amount Deposited: 150000',
+        ]),
+      },
+      {
+        fileName: 'Salary_Payslip_Mar2026.pdf',
+        mimeType: 'application/pdf',
+        buffer: makePdfBufferFromLines([
+          'MONTHLY SALARY PAYSLIP',
+          'Employee PAN: BBBCB2222B Assessment Year: 2026-27',
+          'Basic Pay: 75000 HRA: 25000 Gross Salary: 120000',
+          'TDS Deducted: 14000',
+        ]),
+      },
+      {
+        fileName: 'Section_80G_Donation_Receipt.pdf',
+        mimeType: 'application/pdf',
+        buffer: makePdfBufferFromLines([
+          'DONATION RECEIPT UNDER SECTION 80G',
+          'Donor PAN: AAACA1111A Assessment Year: 2026-27',
+          'Trust Name: Seva Relief Trust',
+          'Donation Amount: 50000',
+        ]),
+      },
+      {
+        fileName: 'Form_67_Foreign_FTC.pdf',
+        mimeType: 'application/pdf',
+        buffer: makePdfBufferFromLines([
+          'FORM NO. 67 STATEMENT OF FOREIGN INCOME AND FTC',
+          'PAN: CCCPC3333C Assessment Year: 2026-27 Country: USA',
+          'Foreign Income Offered to Tax: 500000',
+          'Foreign Tax Paid: 75000 DTAA Section 90',
+        ]),
+      },
+    ];
+    const res = await processMultiFileDocumentBatch(docs, { uploaderName: 'CA Reviewer', clients: CLIENTS });
+    assert.equal(res.newRecords.length, 6);
+    assert.equal(res.newRecords[0].documentCategory, 'InterestCertificate');
+    assert.equal(res.newRecords[0].supportingExtract!.housingLoanInterest24b, 185000);
+    assert.equal(res.newRecords[1].documentCategory, 'CapitalGainsStatement');
+    assert.ok((res.newRecords[1].extractedFinancials.capitalGainsIncome || 0) >= 209000);
+    assert.equal(res.newRecords[2].documentCategory, 'TaxChallan');
+    assert.equal(res.newRecords[2].extractedFinancials.advanceSelfTax, 150000);
+    assert.equal(res.newRecords[3].documentCategory, 'SalarySlip');
+    assert.equal(res.newRecords[3].extractedFinancials.salaryIncome, 120000);
+    assert.equal(res.newRecords[4].documentCategory, 'InvestmentProof');
+    assert.equal(res.newRecords[4].extractedFinancials.chapterViaDeductions, 50000);
+    assert.equal(res.newRecords[5].documentCategory, 'ForeignIncomeFTC');
+    assert.equal(res.newRecords[5].supportingExtract!.foreignTaxPaid, 75000);
+  });
+
+  // SCENARIO 33 (Matrix #18): Verbatim Original vs Interpreted Transactions table verification
+  await test('Scenario 33 (Matrix #18): Interpreted transactions preserve verbatim originalDescription with semantic tax interpretation', async () => {
+    const csv = [
+      'Date,Narration,Debit,Credit,Balance',
+      '2025-05-01,"NEFT/INB/HDFC/INT ON SAVINGS ACC 8812",0,14250,114250',
+      '2025-06-10,"ACH/INFOSYS DIV FINAL FY25",0,9800,124050',
+    ].join('\n');
+    const res = await processMultiFileDocumentBatch(
+      [{ fileName: 'ABC_Bank_Interpret.csv', buffer: makeTextBuf(csv) }],
+      { selectedClientCode: 'ABC-01', uploaderName: 'CA Reviewer', clients: CLIENTS }
+    );
+    const txns = res.newRecords[0].interpretedTransactions || [];
+    assert.equal(txns.length, 2);
+    assert.equal(txns[0].originalDescription, 'NEFT/INB/HDFC/INT ON SAVINGS ACC 8812');
+    assert.notEqual(txns[0].interpretedDescription, txns[0].originalDescription);
+    assert.ok(/interest/i.test(txns[0].transactionCategory));
+    assert.equal(txns[1].originalDescription, 'ACH/INFOSYS DIV FINAL FY25');
+    assert.equal(txns[1].transactionCategory, 'Dividend Income');
+  });
+
+  // SCENARIO 34 (Matrix #19): Extraction Quality Report math balance verification
+  await test('Scenario 34 (Matrix #19): Quality Report flags 26AS Tax Deducted vs Deposited variance cleanly', async () => {
+    const res = await processMultiFileDocumentBatch(
+      [
+        {
+          fileName: 'ABC_26AS_Variance.pdf',
+          mimeType: 'application/pdf',
+          buffer: makePdfBufferFromLines([
+            'FORM 26AS ANNUAL TAX STATEMENT',
+            'PAN: AAACA1111A Assessment Year: 2026-27',
+            'Delta Logistics Ltd DELA77777D 194C 500000 10000 6000',
+          ]),
+        },
+      ],
+      { uploaderName: 'CA Reviewer', clients: CLIENTS }
+    );
+    const qr = res.newRecords[0].qualityReport;
+    assert.ok(qr);
+    assert.equal(qr!.mathValidationResult, 'Variance Detected');
+    assert.ok(qr!.mathValidationDetail.includes('4,000') || qr!.mathValidationDetail.includes('Deposited'));
+  });
+
+  // SCENARIO 35 (Matrix #20): Strict sync-gating (OCR / Review Required & Password Required never auto-commit to Tax Return)
+  await test('Scenario 35 (Matrix #20): Partial, OCR/Review Required, and Password Required docs never auto-commit to Tax Return', async () => {
+    const batch = await processMultiFileDocumentBatch(
+      [
+        { fileName: 'ABC_ScanOnly.pdf', mimeType: 'application/pdf', buffer: makeScannedEmptyPdfBuffer() },
+        { fileName: 'ABC_Locked.pdf', mimeType: 'application/pdf', buffer: makeEncryptedMinimalPdfBuffer() },
+      ],
+      { selectedClientCode: 'ABC-01', uploaderName: 'CA Reviewer', clients: CLIENTS }
+    );
+    const st = blankState();
+    st.clients = CLIENTS;
+    st.documentIntelligenceRecords = batch.newRecords;
+    const synced = syncCleanBatchRecordsToState({
+      state: st,
+      docIds: batch.newRecords.map((r) => r.docId),
+      actorName: 'CA Reviewer',
+    });
+    assert.equal(synced.syncedCount, 0);
+    assert.equal((synced.nextState.taxComputations || []).length, 0);
+    assert.ok(batch.newRecords.every((r) => (r.qualityReport?.autoPostBlockedReasons.length || 0) > 0));
+  });
+
+  // SCENARIO 36 (Matrix #21): Cross-source AIS vs TIS vs 26AS vs Form 16A vs Interest Cert reconciliations
+  await test('Scenario 36 (Matrix #21): Cross-source reconciliation evaluates AIS vs TIS vs 26AS vs Form16A/InterestCert', async () => {
+    const res = await processMultiFileDocumentBatch(
+      [
+        {
+          fileName: 'ABC_AIS_Recon.json',
+          buffer: makeTextBuf(
+            JSON.stringify({
+              aisData: {
+                pan: 'AAACA1111A',
+                assessmentYear: '2026-27',
+                tdsTcsSummary: { totalTdsDeposited: 60000 },
+                sftInformation: [{ infoCode: 'SFT-016', description: 'Interest', reportedValue: 50000, tdsAmount: 5000 }],
+              },
+            })
+          ),
+        },
+        {
+          fileName: 'ABC_26AS_Recon.pdf',
+          mimeType: 'application/pdf',
+          buffer: makePdfBufferFromLines([
+            'FORM 26AS ANNUAL TAX STATEMENT',
+            'PAN: AAACA1111A Assessment Year: 2026-27',
+            'Alpha Ltd DELA99999A 194J 500000 50000 50000',
+          ]),
+        },
+        {
+          fileName: 'ABC_InterestCert_Recon.pdf',
+          mimeType: 'application/pdf',
+          buffer: makePdfBufferFromLines([
+            'FIXED DEPOSIT INTEREST CERTIFICATE',
+            'PAN: AAACA1111A Assessment Year: 2026-27',
+            'Total Interest Paid: 50000',
+          ]),
+        },
+      ],
+      { uploaderName: 'CA Reviewer', clients: CLIENTS }
+    );
+    const recons = buildDocumentReconciliations(res.newRecords, []);
+    const tdsLine = recons.find((r) => r.metricLabel.includes('TDS'));
+    const intLine = recons.find((r) => r.metricLabel.includes('Interest'));
+    assert.ok(tdsLine);
+    assert.equal(tdsLine!.status, 'Amount Variance');
+    assert.equal(tdsLine!.varianceAmount, 10000);
+    assert.ok(intLine);
+    assert.equal(intLine!.aisAmount, 50000);
+    assert.equal(intLine!.form16OrBankAmount, 50000);
+    assert.equal(intLine!.status, 'Matched');
+  });
+
+  // SCENARIO 37 (Matrix #22): Multi-client + multi-AY batch (Act 1961 AY 2025-26 & Act 2025 TY 2026-27 / AY 2027-28)
+  await test('Scenario 37 (Matrix #22): Multi-client & multi-AY batch cleanly isolates Act 1961 (AY 2025-26) vs Act 2025 (TY 2026-27 / AY 2027-28)', async () => {
+    const res = await processMultiFileDocumentBatch(
+      [
+        {
+          fileName: 'ClientA_2025_26.json',
+          buffer: makeTextBuf(JSON.stringify({ aisData: { pan: 'AAACA1111A', assessmentYear: '2025-26', tdsTcsSummary: { totalTdsDeposited: 35000 } } })),
+        },
+        {
+          fileName: 'ClientB_2027_28.json',
+          buffer: makeTextBuf(JSON.stringify({ aisData: { pan: 'BBBCB2222B', assessmentYear: '2027-28', tdsTcsSummary: { totalTdsDeposited: 88000 } } })),
+        },
+        {
+          fileName: 'ClientC_2026_27_TY.json',
+          buffer: makeTextBuf(JSON.stringify({ aisData: { pan: 'CCCPC3333C', taxYear: '2026-27', tdsTcsSummary: { totalTdsDeposited: 12000 } } })),
+        },
+      ],
+      { uploaderName: 'CA Partner', clients: CLIENTS }
+    );
+    assert.equal(res.newRecords.length, 3);
+    assert.equal(res.newRecords[0].clientCode, 'ABC-01');
+    assert.equal(res.newRecords[0].governingAct, 'ACT_1961');
+    assert.equal(res.newRecords[1].clientCode, 'XYZ-02');
+    assert.equal(res.newRecords[1].governingAct, 'ACT_2025');
+    assert.equal(res.newRecords[2].clientCode, 'PQR-03');
+    assert.equal(res.newRecords[2].governingAct, 'ACT_2025');
+    const recons = buildDocumentReconciliations(res.newRecords, []);
+    assert.ok(recons.some((r) => r.clientCode === 'ABC-01' && r.ay === '2025-26'));
+    assert.ok(recons.some((r) => r.clientCode === 'XYZ-02' && r.ay === '2027-28'));
+    assert.ok(recons.some((r) => r.clientCode === 'PQR-03' && r.ay === '2027-28'));
+  });
+
+  console.log(`\nDOCUMENT INTELLIGENCE MULTI-FILE TESTS: ${passed}/37 passed.`);
   if (process.exitCode && process.exitCode !== 0) {
     process.exit(process.exitCode);
   }

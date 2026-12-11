@@ -2,11 +2,30 @@ export type DocumentIntelligenceCategory =
   | 'AIS'
   | 'TIS'
   | 'Form26AS'
+  | 'Form168'
   | 'PrefilledITR'
   | 'FiledITR'
   | 'Form16'
   | 'Form16A'
+  | 'Form130'
+  | 'Form131'
+  | 'Form132'
+  | 'Form133'
+  | 'Form138'
+  | 'Form140'
+  | 'Form141'
+  | 'Form142'
+  | 'Form143'
+  | 'Form144'
+  | 'ConsolidatedFile'
+  | 'JustificationReport'
   | 'BankStatement'
+  | 'InterestCertificate'
+  | 'CapitalGainsStatement'
+  | 'TaxChallan'
+  | 'InvestmentProof'
+  | 'SalarySlip'
+  | 'ForeignIncomeFTC'
   | 'PANCard'
   | 'Audit3CD'
   | 'GSTStatement'
@@ -20,6 +39,7 @@ export type DocumentExtractionStatus =
   | 'Extracted'
   | 'Partial'
   | 'OCR / Review Required'
+  | 'Password Required'
   | 'Failed';
 
 export type DocumentValidationStatus =
@@ -80,9 +100,12 @@ export interface DocumentAisCategoryLine {
   sourceName: string;
   sourceTanOrPan?: string;
   reportedAmount: NullableFinancial;
+  modifiedAmount?: NullableFinancial;
   processedAmount: NullableFinancial;
   tdsOrTcsAmount: NullableFinancial;
   dateOfPaymentOrTxn?: string;
+  taxpayerFeedback?: string;
+  feedbackStatus?: string;
   statusTag?: string;
 }
 
@@ -95,6 +118,7 @@ export interface DocumentAisExtract {
   sftCount: number;
   tdsTcsCount: number;
   totalReportedGross: NullableFinancial;
+  totalModifiedGross?: NullableFinancial;
   totalTdsTcs: NullableFinancial;
   salaryReported: NullableFinancial;
   interestReported: NullableFinancial;
@@ -109,6 +133,7 @@ export interface DocumentTisExtract {
   pan: string | null;
   ay: string | null;
   fy: string | null;
+  taxYear?: string | null;
   processedTotalIncome: NullableFinancial;
   derivedTotalIncome: NullableFinancial;
   salaryProcessed: NullableFinancial;
@@ -117,9 +142,14 @@ export interface DocumentTisExtract {
   businessProcessed: NullableFinancial;
   capitalGainsProcessed: NullableFinancial;
   otherIncomeProcessed: NullableFinancial;
+  tisVsAisDistinctionNote?: string;
   categories: Array<{
     category: string;
+    informationSource?: string;
+    description?: string;
     reportedValue: NullableFinancial;
+    processedValue?: NullableFinancial;
+    derivedValue?: NullableFinancial;
     modifiedValue: NullableFinancial;
     acceptedValue: NullableFinancial;
   }>;
@@ -131,9 +161,11 @@ export interface DocumentForm26AsPartARow {
   deductorTan: string;
   sectionCode: string;
   transactionDate?: string;
+  bookingDate?: string;
   amountPaidCredited: NullableFinancial;
   taxDeducted: NullableFinancial;
   tdsDeposited: NullableFinancial;
+  challanDetails?: string;
   bookingStatus?: string;
 }
 
@@ -156,7 +188,15 @@ export interface DocumentForm26AsExtract {
   partBCollectorRows: DocumentForm26AsPartARow[];
   partCChallanRows: DocumentForm26AsPartCRow[];
   partDRefunds: Array<{ ay: string; mode: string; amount: NullableFinancial; dateIssued?: string }>;
+  partESftRows?: Array<{
+    sftCode: string;
+    description: string;
+    reportingEntity: string;
+    transactionDate?: string;
+    amount: NullableFinancial;
+  }>;
   totalPartAGross: NullableFinancial;
+  totalTdsDeducted?: NullableFinancial;
   totalTdsDeposited: NullableFinancial;
   totalTcsCollected: NullableFinancial;
   totalAdvanceSelfTax: NullableFinancial;
@@ -220,19 +260,206 @@ export interface DocumentForm16Extract {
   employeeName: string | null;
   employeePan: string | null;
   employerName: string | null;
+  employerPan?: string | null;
   employerTan: string | null;
   certificateNo: string | null;
+  employmentPeriod?: string | null;
   ay: string | null;
   fy: string | null;
+  partAPresent?: boolean;
+  partBPresent?: boolean;
+  partABValidatedMatch?: boolean;
+  partABValidationNote?: string;
+  panCrossCheckStatus?: 'Matched' | 'Mismatch' | 'Unverified';
   grossSalarySec17_1: NullableFinancial;
   perquisitesSec17_2: NullableFinancial;
+  profitsInLieuSec17_3?: NullableFinancial;
   exemptAllowancesSec10: NullableFinancial;
   standardDeduction16ia: NullableFinancial;
   professionalTax16iii: NullableFinancial;
   netTaxableSalary: NullableFinancial;
+  otherIncomeReported?: NullableFinancial;
+  grossTotalIncome?: NullableFinancial;
   chapterViaTotal: NullableFinancial;
+  totalTaxableIncome?: NullableFinancial;
+  taxOnTotalIncome?: NullableFinancial;
+  rebate87A?: NullableFinancial;
+  surchargeAmount?: NullableFinancial;
+  healthEducationCess?: NullableFinancial;
+  reliefSec89?: NullableFinancial;
+  totalTaxLiability?: NullableFinancial;
   totalTaxDeducted: NullableFinancial;
-  quarters: Array<{ quarter: string; receiptNo?: string; amountPaid: NullableFinancial; taxDeducted: NullableFinancial }>;
+  totalTdsDeposited?: NullableFinancial;
+  quarters: Array<{
+    quarter: string;
+    receiptNo?: string;
+    amountPaid: NullableFinancial;
+    taxDeducted: NullableFinancial;
+    tdsDeposited?: NullableFinancial;
+  }>;
+  challans?: Array<{
+    bsrCode: string;
+    depositDate: string;
+    challanSerialNo: string;
+    taxDeposited: NullableFinancial;
+  }>;
+}
+
+export interface DocumentForm16AExtract {
+  deductorName: string | null;
+  deductorTan: string | null;
+  deductorPan: string | null;
+  deducteeName: string | null;
+  deducteePan: string | null;
+  certificateNo: string | null;
+  fy: string | null;
+  ay: string | null;
+  quarter: string | null;
+  natureOfPayment: string | null;
+  sectionCode: string | null;
+  totalAmountPaidCredited: NullableFinancial;
+  totalTdsDeducted: NullableFinancial;
+  totalTdsDeposited: NullableFinancial;
+  rows: Array<{
+    id: string;
+    dateOfPaymentOrCredit: string;
+    natureOfPayment: string;
+    sectionCode: string;
+    amountPaidCredited: NullableFinancial;
+    taxDeducted: NullableFinancial;
+    tdsDeposited: NullableFinancial;
+  }>;
+  challans: Array<{
+    bsrCode: string;
+    depositDate: string;
+    challanSerialNo: string;
+    amountDeposited: NullableFinancial;
+  }>;
+}
+
+export interface DocumentForm168Extract {
+  assesseeName: string | null;
+  pan: string | null;
+  taxYear: string | null;
+  fy: string | null;
+  ay: string | null;
+  feedbackStatus: string | null;
+  tdsRows: DocumentForm26AsPartARow[];
+  tcsRows: DocumentForm26AsPartARow[];
+  taxesPaidRows: DocumentForm26AsPartCRow[];
+  sftRows: Array<{
+    sftCode: string;
+    description: string;
+    reportingEntity: string;
+    transactionDate?: string;
+    amount: NullableFinancial;
+  }>;
+  demandsRefundsRows: Array<{
+    taxYear: string;
+    type: 'Demand' | 'Refund';
+    amount: NullableFinancial;
+    dateIssued?: string;
+    status?: string;
+  }>;
+  totalTdsGross: NullableFinancial;
+  totalTdsDeposited: NullableFinancial;
+  totalTcsCollected: NullableFinancial;
+  totalAdvanceSelfTax: NullableFinancial;
+}
+
+export interface DocumentSupportingExtract {
+  subType:
+    | 'SavingsInterest'
+    | 'FDInterest'
+    | 'BankInterestCertificate'
+    | 'DividendStatement'
+    | 'CapitalGains'
+    | 'MutualFundStatement'
+    | 'ShareTradingPnL'
+    | 'DematStatement'
+    | 'SalarySlip'
+    | 'RentReceipt'
+    | 'HousingLoanInterest'
+    | 'Donation80G'
+    | 'Insurance80C80D'
+    | 'AdvanceTaxChallan'
+    | 'SelfAssessmentChallan'
+    | 'ForeignIncomeFTC'
+    | 'GenericSupporting';
+  issuerName: string | null;
+  issuerPanOrTan?: string | null;
+  referenceOrAccountNo?: string | null;
+  periodLabel?: string | null;
+  grossAmount: NullableFinancial;
+  exemptOrDeductionAmount?: NullableFinancial;
+  taxableAmount?: NullableFinancial;
+  taxDeductedOrPaid: NullableFinancial;
+  bsrCode?: string | null;
+  challanSerialNo?: string | null;
+  challanDate?: string | null;
+  foreignCountry?: string | null;
+  foreignTaxPaid?: NullableFinancial;
+  housingLoanInterest24b?: NullableFinancial;
+  stcgAmount?: NullableFinancial;
+  ltcgAmount?: NullableFinancial;
+  notes?: string;
+}
+
+export interface DocumentInterpretedTransaction {
+  id: string;
+  originalDescription: string;
+  interpretedDescription: string;
+  transactionCategory: string;
+  sourceDocumentName: string;
+  sourceDocId: string;
+  reportingEntity: string;
+  reportingEntityId?: string;
+  amount: NullableFinancial;
+  tdsAmount?: NullableFinancial;
+  transactionDate: string | null;
+  applicableTaxCategory: string;
+  taxHead:
+    | 'Salary'
+    | 'House Property'
+    | 'Business / Profession'
+    | 'Capital Gains'
+    | 'Other Sources'
+    | 'TDS / Tax Credit'
+    | 'Deductions / Exemptions'
+    | 'Foreign Income / FTC'
+    | 'Banking / Unclassified';
+  sectionCode?: string;
+  confidence: ConfidenceLevel;
+  verificationStatus: 'Extracted' | 'Verified' | 'Needs Review' | 'Corrected';
+  tableRef?: string;
+  notes?: string;
+}
+
+export interface DocumentExtractedTable {
+  id: string;
+  sheetOrSectionName: string;
+  headers: string[];
+  rows: string[][];
+  totalRowCount: number;
+}
+
+export interface DocumentExtractionQualityReport {
+  documentRecognitionResult: string;
+  actualSignatureDetected: string;
+  extractionMethod: string;
+  parserProfileUsed: string;
+  pagesOrSheetsProcessed: number;
+  sheetOrSectionNames: string[];
+  recordsIdentified: number;
+  fieldsExtractedCount: number;
+  missingFieldsCount: number;
+  doubtfulFields: string[];
+  mathValidationResult: 'Balanced' | 'Variance Detected' | 'Not Verifiable';
+  mathValidationDetail: string;
+  sourceMatchingResult: string;
+  overallConfidence: ConfidenceLevel;
+  overallConfidencePct: number;
+  autoPostBlockedReasons: string[];
 }
 
 export interface DocumentBankStatementExtract {
@@ -300,8 +527,25 @@ export interface DocumentIntelligenceRecord {
   parserVersion: string;
   documentCategory: DocumentIntelligenceCategory;
   categoryConfidence: ConfidenceLevel;
-  detectedFormat: 'JSON' | 'PDF' | 'XLSX' | 'CSV' | 'XML' | 'IMAGE' | 'ZIP' | 'TXT' | 'UNKNOWN';
+  detectedFormat:
+    | 'JSON'
+    | 'PDF'
+    | 'XLSX'
+    | 'XLSM'
+    | 'CSV'
+    | 'TSV'
+    | 'XML'
+    | 'HTML'
+    | 'DOCX'
+    | 'DOC'
+    | 'IMAGE'
+    | 'ZIP'
+    | 'TXT'
+    | 'UNKNOWN';
   isScannedOrImage: boolean;
+  isEncryptedPdf?: boolean;
+  passwordApplied?: boolean;
+  extensionMismatchNote?: string;
 
   // Client & Tax Identity Mapping (Strictly independent per file)
   clientCode: string; // '' or 'UNMAPPED' when unlinked
@@ -333,10 +577,16 @@ export interface DocumentIntelligenceRecord {
   aisExtract?: DocumentAisExtract;
   tisExtract?: DocumentTisExtract;
   form26AsExtract?: DocumentForm26AsExtract;
+  form168Extract?: DocumentForm168Extract;
   itrExtract?: DocumentItrExtract;
   form16Extract?: DocumentForm16Extract;
+  form16AExtract?: DocumentForm16AExtract;
   bankExtract?: DocumentBankStatementExtract;
   panCardExtract?: DocumentPanExtract;
+  supportingExtract?: DocumentSupportingExtract;
+  interpretedTransactions?: DocumentInterpretedTransaction[];
+  extractedTables?: DocumentExtractedTable[];
+  qualityReport?: DocumentExtractionQualityReport;
 
   missingFields: string[];
   unmappedKeys: string[];
@@ -393,6 +643,7 @@ export interface DocumentProcessingErrorEntry {
     | 'PAN Mismatch'
     | 'AY Mismatch'
     | 'OCR / Scanned Document'
+    | 'Encrypted / Password Required'
     | 'Empty Extraction'
     | 'Duplicate Upload'
     | 'Security Blocked'

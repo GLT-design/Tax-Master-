@@ -3,6 +3,8 @@ import { createServer as createViteServer } from 'vite';
 import crypto from 'crypto';
 import path from 'path';
 import fs from 'fs';
+import os from 'os';
+import { execFileSync } from 'child_process';
 import { fileURLToPath, pathToFileURL } from 'url';
 import {
   analyzeAccountingStatementsWithAi,
@@ -175,7 +177,7 @@ export async function createTaxMasterApp(options: CreateTaxMasterAppOptions = {}
   }
 
   const app = express();
-  app.use(express.json({ limit: '35mb' }));
+  app.use(express.json({ limit: '65mb' }));
 
   // =========================================================================
   // ENTERPRISE SECURITY VAULT GATE (SERVER-SIDE SCRYPT + HMAC SESSION + RBAC)
@@ -1157,6 +1159,65 @@ export async function createTaxMasterApp(options: CreateTaxMasterAppOptions = {}
       tdsInvoiceDeductees: mergeScopedArray('tdsInvoiceDeductees', ['tds'], false),
       tdsInvoiceStatutoryMaster: base.tdsInvoiceStatutoryMaster,
       tdsInvoiceStatutoryUpdates: base.tdsInvoiceStatutoryUpdates,
+      ldcCertificates: (() => {
+        const canManageLdc =
+          user.suitePermissions?.tds?.manageLdcCertificates ??
+          getDefaultFeaturePermissionsForRole(user.role).manageLdcCertificates;
+        if (!canManageLdc) return base.ldcCertificates || [];
+        return mergeScopedArray('ldcCertificates', ['tds'], false);
+      })(),
+      unifiedChallans: (() => {
+        const prevArr: any[] = Array.isArray(base.unifiedChallans) ? base.unifiedChallans : [];
+        const incArr: any[] = Array.isArray(rawIncoming.unifiedChallans) ? rawIncoming.unifiedChallans : prevArr;
+        const canSuiteChallan = (ch: any) => {
+          const sid = ch?.challanType === 'Challan 280' ? 'incometax' : ch?.challanType === 'PMT-06' ? 'gst' : 'tds';
+          if (!hasSuite(sid)) return false;
+          const perms = user.suitePermissions?.[sid] || getDefaultFeaturePermissionsForRole(user.role);
+          return Boolean(perms.prepareChallan || perms.reviewChallan || perms.authorizePayment);
+        };
+        const belongsToUserScope = (item: any) => {
+          const c = String(item?.code || item?.clientCode || '').trim().toUpperCase();
+          if (!c) return false;
+          return effectiveAllowed === 'ALL' || effectiveAllowed.has(c);
+        };
+        const prevById = new Map(prevArr.map((x: any) => [x.id, x]));
+        const preservedOutsideScope = prevArr.filter((item) => !belongsToUserScope(item));
+        const acceptedIncoming = incArr
+          .filter((item) => belongsToUserScope(item) && canSuiteChallan(item))
+          .map((item) => {
+            const sid = item?.challanType === 'Challan 280' ? 'incometax' : item?.challanType === 'PMT-06' ? 'gst' : 'tds';
+            const perms = user.suitePermissions?.[sid] || getDefaultFeaturePermissionsForRole(user.role);
+            const prevItem = prevById.get(item.id);
+            // Server RBAC guard: non-authorized user cannot escalate challan to Paid - Verified / Payment Initiated
+            if (!perms.authorizePayment && (item.status === 'Paid – Verified' || item.status === 'Payment Initiated')) {
+              if (prevItem) return prevItem;
+              return { ...item, status: perms.reviewChallan ? 'Awaiting Payment' : 'Prepared', verifiedBy: undefined, verifiedAt: undefined, authorizedBy: undefined, authorizedAt: undefined };
+            }
+            return item;
+          });
+        return [...acceptedIncoming, ...preservedOutsideScope];
+      })(),
+      challanAuditLogs: mergeScopedArray('challanAuditLogs', ['tds', 'gst', 'incometax'], false),
+      statutoryFormSchemas: (() => {
+        const isAdminRole = user.role === 'Super Admin' || user.role === 'Admin';
+        const canSchema =
+          isAdminRole ||
+          Boolean(
+            user.suitePermissions?.tds?.manageStatutorySchemas ??
+              getDefaultFeaturePermissionsForRole(user.role).manageStatutorySchemas
+          );
+        if (!canSchema || !Array.isArray(rawIncoming.statutoryFormSchemas)) {
+          return base.statutoryFormSchemas || [];
+        }
+        return rawIncoming.statutoryFormSchemas;
+      })(),
+      form141Schedules: mergeScopedArray('form141Schedules', ['tds'], false),
+      form142VdaEntries: mergeScopedArray('form142VdaEntries', ['tds'], false),
+      tracesConsolidatedFiles: mergeScopedArray('tracesConsolidatedFiles', ['tds'], false),
+      justificationReports: mergeScopedArray('justificationReports', ['tds'], false),
+      masterTaxReconciliationRuns: mergeScopedArray('masterTaxReconciliationRuns', ['tds', 'incometax'], false),
+      masterReconTransfers: mergeScopedArray('masterReconTransfers', ['tds', 'incometax'], false),
+      officialPortalConfigs: base.officialPortalConfigs,
       gstReturns: mergeScopedArray('gstReturns', ['gst'], false),
       gstRegistrations: mergeScopedArray('gstRegistrations', ['gst'], false),
       gstBranches: mergeScopedArray('gstBranches', ['gst'], false),
@@ -2361,12 +2422,22 @@ export async function createTaxMasterApp(options: CreateTaxMasterAppOptions = {}
         });
         return;
       }
-      const result = await extractUniversalDocumentWithAi({
-        fileName,
-        mimeType,
-        base64Data,
-        textSnippet: textContent,
-        suiteHint: req.body?.suiteHint ? String(req.body.suiteHint) : undefined,
+      let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
+      const result = await Promise.race([
+        extractUniversalDocumentWithAi({
+          fileName,
+          mimeType,
+          base64Data,
+          textSnippet: textContent,
+          suiteHint: req.body?.suiteHint ? String(req.body.suiteHint) : undefined,
+        }),
+        new Promise<never>((_, reject) => {
+          timeoutHandle = setTimeout(() => {
+            reject(new Error('Document OCR/AI extraction timed out after 22 seconds. Marked for manual review.'));
+          }, 22000);
+        }),
+      ]).finally(() => {
+        if (timeoutHandle) clearTimeout(timeoutHandle);
       });
       aiWorkforceStore.appendAuditLog({
         userId: user.id,
@@ -2386,9 +2457,11 @@ export async function createTaxMasterApp(options: CreateTaxMasterAppOptions = {}
         records: result.rows,
       });
     } catch (err: any) {
-      res.status(err?.message?.includes('GEMINI_API_KEY') ? 503 : 500).json({
+      const msg = err?.message || 'Universal document AI/OCR extraction failed';
+      const status = msg.includes('timed out') ? 504 : msg.includes('GEMINI_API_KEY') ? 503 : 500;
+      res.status(status).json({
         success: false,
-        error: err?.message || 'Universal document AI/OCR extraction failed',
+        error: msg,
       });
     }
   });
@@ -5855,6 +5928,113 @@ export async function createTaxMasterApp(options: CreateTaxMasterAppOptions = {}
       fs.unlinkSync(blobPath);
     }
     res.json({ success: true, deletedId: fileId });
+  });
+
+  app.post('/api/tds/extract-protected-zip', (req, res) => {
+    const user = requireAuth(req, res);
+    if (!user) return;
+
+    const base64Zip = String(req.body?.base64Zip || '');
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    if (!base64Zip || !password) {
+      res.status(400).json({ success: false, error: 'Missing ZIP archive payload or password.' });
+      return;
+    }
+
+    let tmpDir = '';
+    try {
+      const cleanB64 = base64Zip.includes(',') ? base64Zip.split(',')[1] : base64Zip;
+      const zipBuffer = Buffer.from(cleanB64, 'base64');
+      if (zipBuffer.byteLength > MAX_VAULT_BYTES) {
+        res.status(413).json({ success: false, error: 'ZIP archive exceeds maximum 20 MB limit.' });
+        return;
+      }
+
+      tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tm-tds-zip-'));
+      const zipFilePath = path.join(tmpDir, 'archive.zip');
+      const outDir = path.join(tmpDir, 'out');
+      fs.mkdirSync(outDir, { recursive: true });
+      fs.writeFileSync(zipFilePath, zipBuffer);
+
+      let extractedOk = false;
+      try {
+        execFileSync('unzip', ['-q', '-o', '-P', password, zipFilePath, '-d', outDir], {
+          timeout: 15000,
+          stdio: 'pipe',
+        });
+        extractedOk = true;
+      } catch {
+        // Fallback to Python zipfile if unzip fails on specific format
+        try {
+          const pyScript = [
+            'import sys, zipfile',
+            'zp = sys.argv[1]; out = sys.argv[2]; pwd = sys.argv[3].encode("utf-8")',
+            'with zipfile.ZipFile(zp, "r") as zf: zf.extractall(out, pwd=pwd)',
+          ].join('\n');
+          execFileSync('python3', ['-c', pyScript, zipFilePath, outDir, password], {
+            timeout: 15000,
+            stdio: 'pipe',
+          });
+          extractedOk = true;
+        } catch {
+          extractedOk = false;
+        }
+      }
+
+      if (!extractedOk) {
+        res.status(422).json({
+          success: false,
+          wrongPassword: true,
+          error: 'Invalid ZIP password or unsupported archive encryption.',
+        });
+        return;
+      }
+
+      const entries: Array<{
+        fileName: string;
+        base64Data: string;
+        isTextLike: boolean;
+        sha256Hex: string;
+      }> = [];
+
+      const walkOutDir = (dir: string) => {
+        const items = fs.readdirSync(dir, { withFileTypes: true });
+        for (const item of items) {
+          const full = path.resolve(dir, item.name);
+          if (!full.startsWith(path.resolve(outDir))) continue;
+          if (item.isDirectory()) {
+            walkOutDir(full);
+          } else if (item.isFile()) {
+            const relName = path.relative(outDir, full).replace(/\\/g, '/');
+            const buf = fs.readFileSync(full);
+            const sha256Hex = crypto.createHash('sha256').update(buf).digest('hex');
+            const isTextLike = /\.(txt|fvu|csv|json|xml|conso|log|html)$/i.test(relName);
+            entries.push({
+              fileName: relName,
+              base64Data: buf.toString('base64'),
+              isTextLike,
+              sha256Hex,
+            });
+          }
+        }
+      };
+
+      walkOutDir(outDir);
+      res.json({ success: true, entries });
+    } catch (err: any) {
+      res.status(500).json({
+        success: false,
+        error: err?.message || 'Unable to unpack protected ZIP archive.',
+      });
+    } finally {
+      if (tmpDir && fs.existsSync(tmpDir)) {
+        try {
+          fs.rmSync(tmpDir, { recursive: true, force: true });
+        } catch {
+          // best effort cleanup
+        }
+      }
+    }
   });
 
   const isProduction = process.env.NODE_ENV === 'production';

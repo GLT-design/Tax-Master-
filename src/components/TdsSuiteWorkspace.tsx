@@ -1,5 +1,4 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import jsPDF from 'jspdf';
 import {
   AppState,
   AppUser,
@@ -16,7 +15,6 @@ import {
   QuarterKey,
   StatutoryChecklistTask,
   TdsCertificateRecord,
-  TdsCertificateType,
   TdsReconRecord,
 } from '../types';
 import {
@@ -31,7 +29,6 @@ import {
   isOpen,
   isOverdue,
   normalizeTdsFormName,
-  okPan,
   tdsDue,
   todayISO,
   uid,
@@ -61,6 +58,13 @@ import { TdsAiInsightsPanel } from './tds/TdsAiInsightsPanel';
 import { TdsControlCentrePanel } from './tds/TdsControlCentrePanel';
 import { TdsRateChartFy2627Panel } from './tds/TdsRateChartFy2627Panel';
 import { TdsInvoiceAnalyzerWorkspace } from './tds/TdsInvoiceAnalyzerWorkspace';
+import { LdcManagementPanel } from './tds/LdcManagementPanel';
+import { StatutoryReturnsCentre } from './tds/StatutoryReturnsCentre';
+import { CertificatesManagementCenter } from './tds/CertificatesManagementCenter';
+import { ConsolidatedFileWorkspace } from './tds/ConsolidatedFileWorkspace';
+import { JustificationReportWorkspace } from './tds/JustificationReportWorkspace';
+import { IntegratedChallanPaymentCenter } from './shared/IntegratedChallanPaymentCenter';
+import { MasterTaxReconciliationCenter } from './shared/MasterTaxReconciliationCenter';
 import { getAuraCardProps } from '../utils/aura3d';
 import {
   ResponsiveContainer,
@@ -74,42 +78,30 @@ import {
 } from 'recharts';
 import { useUiFeedback } from './UiFeedback';
 import {
+  Archive,
   Award,
   Bell,
   BookOpen,
   ClipboardCheck,
-  Download,
   FileCheck2,
   FileSpreadsheet,
   FolderKanban,
+  GitCompare,
+  Layers,
   LayoutDashboard,
-  Plus,
   Printer,
   RefreshCw,
   Scale,
   Search,
+  ShieldAlert,
   Sparkles,
   Terminal,
-  Trash2,
   Users,
-  X,
+  Wallet,
 } from 'lucide-react';
 import { SuiteSubTabStrip } from './SuiteSubTabStrip';
 import { SuiteSubAction } from '../config/suiteMenus';
 import { SuiteAiSpecialistBanner } from './ai/SuiteAiSpecialistBanner';
-
-const CERT_TYPES: TdsCertificateType[] = [
-  'Form 16',
-  'Form 16A',
-  'Form 16B',
-  'Form 16C',
-  'Form 16D',
-  'Form 16E',
-  'Form 15G',
-  'Form 15H',
-  'Form 27A',
-  'Form 27D',
-];
 
 interface TdsSuiteWorkspaceProps {
   state: AppState;
@@ -187,7 +179,6 @@ export const TdsSuiteWorkspace: React.FC<TdsSuiteWorkspaceProps> = (props) => {
   const defaultClient = ui.client || deductors[0]?.code || '';
   const today = todayISO();
 
-  const [certModal, setCertModal] = useState<TdsCertificateRecord | null>(null);
   const [selectedFvuId, setSelectedFvuId] = useState<string>(fvuRecords[0]?.id || '');
   const [fvuSection, setFvuSection] = useState<FvuModuleSection>('upload');
 
@@ -267,57 +258,6 @@ export const TdsSuiteWorkspace: React.FC<TdsSuiteWorkspaceProps> = (props) => {
         .includes(q);
     });
   }, [secViewAct2025, secFormFilter, secSearch, secOnlyLatest]);
-
-  const handleDownloadCertificatePdf = (c: TdsCertificateRecord) => {
-    const ded = deductors.find((d) => d.code === c.code);
-    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-    doc.setFillColor(9, 19, 38);
-    doc.rect(0, 0, 210, 26, 'F');
-    doc.setFillColor(212, 175, 55);
-    doc.rect(0, 26, 210, 1.5, 'F');
-    doc.setTextColor(255, 255, 255);
-    doc.setFontSize(14);
-    doc.setFont('helvetica', 'bold');
-    doc.text(`${c.certType} - Statutory TDS/TCS Certificate Summary`, 14, 13);
-    doc.setFontSize(9);
-    doc.setFont('helvetica', 'normal');
-    doc.text(`${state.firm.name || 'TAXMASTER PRO'} | FY ${c.fy} (AY ${ayOf(c.fy)})`, 14, 20);
-
-    doc.setTextColor(30, 30, 30);
-    doc.setFontSize(10);
-    const rows: Array<[string, string]> = [
-      ['Certificate No', c.certificateNo || c.id],
-      ['Certificate Form', c.certType],
-      ['Deductor Name & Code', `${ded?.name || c.code} (${c.code})`],
-      ['Deductor TAN / PAN', `${ded?.tan || '—'} / ${ded?.pan || '—'}`],
-      ['Deductee / Employee Name', c.deducteeName || '—'],
-      ['Deductee PAN', c.deducteePan || '—'],
-      ['Period / Quarter', `${c.q} · FY ${c.fy}`],
-      ['Section Code', c.sectionCode || '—'],
-      ['Amount Paid / Credited', `Rs. ${c.amountPaid.toLocaleString('en-IN')}`],
-      ['TDS Deducted & Deposited', `Rs. ${c.tdsAmount.toLocaleString('en-IN')}`],
-      ['Issue Date & Status', `${fmtD(c.issueDate)} (${c.status})`],
-      ['Remarks', c.remarks || '—'],
-    ];
-
-    let y = 38;
-    rows.forEach(([label, val], idx) => {
-      if (idx % 2 === 0) {
-        doc.setFillColor(249, 250, 251);
-        doc.rect(14, y - 5, 182, 9, 'F');
-      }
-      doc.setFont('helvetica', 'bold');
-      doc.text(label, 16, y);
-      doc.setFont('helvetica', 'normal');
-      doc.text(String(val).slice(0, 62), 82, y);
-      y += 9;
-    });
-
-    doc.setFontSize(8);
-    doc.setTextColor(120, 120, 120);
-    doc.text('Note: Working summary certificate generated in TAXMASTER PRO. Official TRACES Part A/B downloads carry digital barcode from tdscpc.gov.in.', 14, 162);
-    doc.save(`${c.certType.replace(/\s+/g, '_')}_${c.deducteePan || c.code}_${c.fy}.pdf`);
-  };
 
   const handleUploadFvuBatchAtomic = async (
     items: Array<{
@@ -795,13 +735,19 @@ export const TdsSuiteWorkspace: React.FC<TdsSuiteWorkspaceProps> = (props) => {
         }}
         items={[
           { id: 'welcome', label: 'TDS Welcome', icon: <LayoutDashboard className="w-3.5 h-3.5" />, active: activeView === 'welcome' },
+          { id: 'statutory_centre', label: 'Statutory Centre (2025/1961)', icon: <Layers className="w-3.5 h-3.5" />, active: activeView === 'statutory_centre' },
           { id: 'invoice_tds', label: `AI Invoice TDS (${(state.tdsInvoices || []).length})`, icon: <Sparkles className="w-3.5 h-3.5" />, active: activeView === 'invoice_tds' },
           { id: 'overview', label: 'Overview & KPIs', icon: <FileSpreadsheet className="w-3.5 h-3.5" />, active: activeView === 'overview' },
           { id: 'filing', label: `Filings (${fyRecords.length})`, icon: <FileCheck2 className="w-3.5 h-3.5" />, active: activeView === 'filing' },
           { id: 'deductors', label: `Deductors (${deductors.length})`, icon: <Users className="w-3.5 h-3.5" />, active: activeView === 'deductors' },
           { id: 'documents', label: 'Docs & 26AS Recon', icon: <FolderKanban className="w-3.5 h-3.5" />, active: activeView === 'documents' },
           { id: 'certificates', label: `Certificates (${certs.length})`, icon: <Award className="w-3.5 h-3.5" />, active: activeView === 'certificates' },
+          { id: 'ldc', label: `LDC 197 (${(state.ldcCertificates || []).length})`, icon: <Award className="w-3.5 h-3.5" />, active: activeView === 'ldc' },
+          { id: 'challans', label: `Challan 281 & Pay (${(state.unifiedChallans || []).filter((c) => c.module === 'TDS / TCS (Challan 281)').length})`, icon: <Wallet className="w-3.5 h-3.5" />, active: activeView === 'challans' },
           { id: 'fvu', label: 'FVU / TXT & AI Audit', icon: <Terminal className="w-3.5 h-3.5" />, active: isFvuActiveView && fvuSection === 'upload' },
+          { id: 'consolidated', label: `Conso Files (${(state.tracesConsolidatedFiles || []).length})`, icon: <Archive className="w-3.5 h-3.5" />, active: activeView === 'consolidated' },
+          { id: 'justification', label: `Justification (${(state.justificationReports || []).length})`, icon: <ShieldAlert className="w-3.5 h-3.5" />, active: activeView === 'justification' },
+          { id: 'master_recon', label: 'Master Recon', icon: <GitCompare className="w-3.5 h-3.5" />, active: activeView === 'master_recon' },
           { id: 'fvu_recon', label: 'Challan & Q-Recon', icon: <Scale className="w-3.5 h-3.5" />, active: isFvuActiveView && (fvuSection === 'recon' || fvuSection === 'challans') },
           { id: 'fvu_deductees', label: 'Deductee Breakup', icon: <Users className="w-3.5 h-3.5" />, active: isFvuActiveView && fvuSection === 'deductees' },
           { id: 'fvu_reports', label: 'TDS Reports (10)', icon: <Printer className="w-3.5 h-3.5" />, active: isFvuActiveView && fvuSection === 'reports' },
@@ -1062,102 +1008,60 @@ export const TdsSuiteWorkspace: React.FC<TdsSuiteWorkspaceProps> = (props) => {
         />
       )}
 
-      {/* 8. CERTIFICATES & STATEMENTS MANAGER */}
+      {/* 8. CERTIFICATES & STATEMENTS MANAGER (FORMS 130–133 & LEGACY 16–27D) */}
       {activeView === 'certificates' && (
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
-          <div className="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="text-sm font-bold text-[#0f2145] dark:text-[#f5d061]">
-                TDS/TCS Certificates &amp; Declarations (Form 16 / 16A / 16B / 16C / 16D / 16E / 15G / 15H / 27A)
-              </h3>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Track statutory certificates &amp; download formatted Certificate PDF summaries per deductee.
-              </p>
-            </div>
-            <button
-              onClick={() =>
-                setCertModal({
-                  id: uid(),
-                  code: defaultClient,
-                  fy: ui.fy,
-                  q: ui.qtab,
-                  certType: 'Form 16A',
-                  deducteePan: '',
-                  deducteeName: '',
-                  sectionCode: act2025 ? '394J' : '194J',
-                  amountPaid: 0,
-                  tdsAmount: 0,
-                  certificateNo: `CERT-${Math.floor(100000 + Math.random() * 899999)}`,
-                  issueDate: today,
-                  status: 'Generated',
-                  remarks: '',
-                })
-              }
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#0f2145] text-white text-xs font-bold cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" /> Add Certificate
-            </button>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs border-collapse">
-              <thead className="bg-[#0f2145] text-white text-[11px]">
-                <tr>
-                  <th className="py-2.5 px-3">Client / Quarter</th>
-                  <th className="py-2.5 px-3">Certificate Type &amp; No</th>
-                  <th className="py-2.5 px-3">Deductee &amp; PAN</th>
-                  <th className="py-2.5 px-3">Section</th>
-                  <th className="py-2.5 px-3 text-right">Amount / TDS</th>
-                  <th className="py-2.5 px-3 text-center">PDF</th>
-                  <th className="py-2.5 px-3 text-center">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                {certs
-                  .filter((c) => c.fy === ui.fy && (!ui.client || c.code === ui.client))
-                  .map((c) => (
-                    <tr key={c.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/60 dark:hover:bg-slate-800/50">
-                      <td className="py-2.5 px-3 font-bold">
-                        {c.code} · {c.q}
-                      </td>
-                      <td className="py-2.5 px-3">
-                        <div className="font-bold text-[#0f2145] dark:text-[#f5d061]">{c.certType}</div>
-                        <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">{c.certificateNo}</div>
-                      </td>
-                      <td className="py-2.5 px-3">
-                        <div className="font-semibold">{c.deducteeName}</div>
-                        <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">{c.deducteePan}</div>
-                      </td>
-                      <td className="py-2.5 px-3 font-mono font-bold">{c.sectionCode}</td>
-                      <td className="py-2.5 px-3 text-right font-mono">
-                        <div>₹ {c.amountPaid.toLocaleString('en-IN')}</div>
-                        <div className="text-emerald-700 dark:text-emerald-400 font-bold">TDS: ₹ {c.tdsAmount.toLocaleString('en-IN')}</div>
-                      </td>
-                      <td className="py-2.5 px-3 text-center">
-                        <button
-                          onClick={() => handleDownloadCertificatePdf(c)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-amber-100 hover:bg-[#d4af37] text-slate-900 font-bold cursor-pointer"
-                        >
-                          <Download className="w-3 h-3" /> PDF
-                        </button>
-                      </td>
-                      <td className="py-2.5 px-3 text-center">
-                        <button onClick={() => props.onDeleteCertificate(c.id)} className="text-slate-400 hover:text-rose-600 cursor-pointer">
-                          <Trash2 className="w-3.5 h-3.5 inline" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                {certs.filter((c) => c.fy === ui.fy && (!ui.client || c.code === ui.client)).length === 0 && (
-                  <tr>
-                    <td colSpan={7} className="py-10 text-center text-slate-500 dark:text-slate-400">
-                      No certificates recorded for FY {ui.fy}. Click "Add Certificate" to issue Form 16 / 16A / 15G / 27A summaries.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <CertificatesManagementCenter
+          state={state}
+          currentUser={props.currentUser}
+          onAddCertificate={props.onAddCertificate}
+          onDeleteCertificate={props.onDeleteCertificate}
+          onMutateState={(u) => props.onMutateState?.(u)}
+        />
+      )}
+
+      {/* 8B. STATUTORY RETURNS CENTRE (ACT 2025/2026 & ACT 1961/1962) */}
+      {activeView === 'statutory_centre' && (
+        <StatutoryReturnsCentre
+          state={state}
+          currentUser={props.currentUser}
+          onMutateState={(u) => props.onMutateState?.(u)}
+          onOpenFiling={() => onChangeView('filing')}
+          onOpenCertificates={() => onChangeView('certificates')}
+          onOpenFvu={() => {
+            setFvuSection('upload');
+            onChangeView('fvu');
+          }}
+          onOpenMasterRecon={() => onChangeView('master_recon')}
+        />
+      )}
+
+      {/* 8C. TRACES CONSOLIDATED FILE EXTRACTION & CORRECTION WORKSPACE */}
+      {activeView === 'consolidated' && (
+        <ConsolidatedFileWorkspace
+          state={state}
+          currentUser={props.currentUser}
+          onMutateState={(u) => props.onMutateState?.(u)}
+        />
+      )}
+
+      {/* 8D. TDS/TCS JUSTIFICATION REPORT & DEFAULT RECTIFICATION */}
+      {activeView === 'justification' && (
+        <JustificationReportWorkspace
+          state={state}
+          currentUser={props.currentUser}
+          onMutateState={(u) => props.onMutateState?.(u)}
+        />
+      )}
+
+      {/* 8E. MASTER AUTOMATED TAX RECONCILIATION CENTRE */}
+      {activeView === 'master_recon' && (
+        <MasterTaxReconciliationCenter
+          state={state}
+          currentUser={props.currentUser}
+          onMutateState={(u) => props.onMutateState?.(u)}
+          defaultClientCode={defaultClient}
+          defaultFy={ui.fy}
+        />
       )}
 
       {/* 9. FVU / NSDL TXT PROCESSOR, CHALLAN CIN MAPPING, Q-RECON, DEDUCTEE BREAKUP & 10 REPORTS */}
@@ -1181,6 +1085,7 @@ export const TdsSuiteWorkspace: React.FC<TdsSuiteWorkspaceProps> = (props) => {
           onDeleteFvuRecord={props.onDeleteFvuRecord}
           onSelectQuarter={props.onSelectQuarter}
           onNavigateToFiling={props.onNavigateToFiling}
+          onOpenLdcManager={() => onChangeView('ldc')}
           onOpenPrintPreviewReport={(reportType, filters) => {
             if (props.onOpenPrintPreviewReport) {
               props.onOpenPrintPreviewReport(reportType, filters);
@@ -1188,6 +1093,31 @@ export const TdsSuiteWorkspace: React.FC<TdsSuiteWorkspaceProps> = (props) => {
               props.onOpenPrintPreview('filing');
             }
           }}
+        />
+      )}
+
+      {/* 9A-2. DEDICATED LOWER / NIL DEDUCTION CERTIFICATE (LDC) MODULE */}
+      {activeView === 'ldc' && (
+        <LdcManagementPanel
+          state={state}
+          currentUser={props.currentUser}
+          onMutateState={props.onMutateState}
+          onJumpToFvu={() => {
+            setFvuSection('upload');
+            onChangeView('fvu');
+          }}
+        />
+      )}
+
+      {/* 9A-3. INTEGRATED CHALLAN 281 GENERATION & OFFICIAL PORTAL PAYMENT CENTRE */}
+      {activeView === 'challans' && (
+        <IntegratedChallanPaymentCenter
+          state={state}
+          currentUser={props.currentUser}
+          suiteContext="tds"
+          onMutateState={props.onMutateState}
+          activeClientCode={ui.client}
+          activeFy={ui.fy}
         />
       )}
 
@@ -1402,73 +1332,6 @@ export const TdsSuiteWorkspace: React.FC<TdsSuiteWorkspaceProps> = (props) => {
         </div>
       )}
 
-      {/* Certificate Modal */}
-      {certModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-3">
-          <div className="bg-white dark:bg-slate-900 rounded-xl max-w-lg w-full border-t-4 border-t-[#0f2145] overflow-hidden shadow-xl">
-            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex justify-between items-center bg-slate-50 dark:bg-slate-800/70">
-              <strong className="text-sm text-[#0f2145] dark:text-[#f5d061]">Issue TDS/TCS Certificate Record</strong>
-              <button onClick={() => setCertModal(null)} className="cursor-pointer text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"><X className="w-4 h-4" /></button>
-            </div>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (certModal.deducteePan && !okPan(certModal.deducteePan)) {
-                  notify('Invalid Deductee PAN', 'error', 'Please enter a valid 10-character Deductee PAN (e.g. ABCDE1234F).');
-                  return;
-                }
-                props.onAddCertificate(certModal);
-                setCertModal(null);
-              }}
-              className="p-4 grid grid-cols-2 gap-3 text-xs text-slate-800 dark:text-slate-200"
-            >
-              <label className="flex flex-col gap-1">
-                <span className="font-semibold">Deductor *</span>
-                <select required value={certModal.code} onChange={(e) => setCertModal({ ...certModal, code: e.target.value })} className="border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 rounded p-2">
-                  {deductors.map((d) => <option key={d.code} value={d.code}>{d.code} - {d.name}</option>)}
-                </select>
-              </label>
-              <label className="flex flex-col gap-1">
-                <span className="font-semibold">Certificate Form *</span>
-                <select value={certModal.certType} onChange={(e) => setCertModal({ ...certModal, certType: e.target.value as TdsCertificateType })} className="border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 rounded p-2 font-bold">
-                  {CERT_TYPES.map((ct) => <option key={ct}>{ct}</option>)}
-                </select>
-              </label>
-              <label className="flex flex-col gap-1">
-                <span className="font-semibold">Deductee Name *</span>
-                <input required value={certModal.deducteeName} onChange={(e) => setCertModal({ ...certModal, deducteeName: e.target.value })} className="border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 rounded p-2" />
-              </label>
-              <label className="flex flex-col gap-1">
-                <span className="font-semibold">Deductee PAN *</span>
-                <input required maxLength={10} value={certModal.deducteePan} onChange={(e) => setCertModal({ ...certModal, deducteePan: e.target.value.toUpperCase() })} className="border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 rounded p-2 font-mono uppercase" />
-              </label>
-              <label className="flex flex-col gap-1">
-                <span className="font-semibold">Section Code</span>
-                <input value={certModal.sectionCode} onChange={(e) => setCertModal({ ...certModal, sectionCode: e.target.value })} className="border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 rounded p-2 font-mono" />
-              </label>
-              <label className="flex flex-col gap-1">
-                <span className="font-semibold">Quarter</span>
-                <select value={certModal.q} onChange={(e) => setCertModal({ ...certModal, q: e.target.value as any })} className="border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 rounded p-2">
-                  {QK.map((q) => <option key={q}>{q}</option>)}
-                  <option value="Annual">Annual</option>
-                </select>
-              </label>
-              <label className="flex flex-col gap-1">
-                <span className="font-semibold">Amount Paid (₹)</span>
-                <input type="number" value={certModal.amountPaid} onChange={(e) => setCertModal({ ...certModal, amountPaid: Number(e.target.value) || 0 })} className="border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 rounded p-2 font-mono" />
-              </label>
-              <label className="flex flex-col gap-1">
-                <span className="font-semibold">TDS Deducted (₹)</span>
-                <input type="number" value={certModal.tdsAmount} onChange={(e) => setCertModal({ ...certModal, tdsAmount: Number(e.target.value) || 0 })} className="border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 rounded p-2 font-mono" />
-              </label>
-              <div className="col-span-2 flex justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
-                <button type="button" onClick={() => setCertModal(null)} className="px-4 py-1.5 border border-slate-300 dark:border-slate-700 rounded cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800">Cancel</button>
-                <button type="submit" className="px-4 py-1.5 bg-[#0f2145] text-white font-bold rounded cursor-pointer hover:bg-[#162d59]">Save Certificate</button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

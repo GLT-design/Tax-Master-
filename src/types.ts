@@ -761,22 +761,51 @@ export type TdsCertificateType =
   | 'Form 15G'
   | 'Form 15H'
   | 'Form 27A'
-  | 'Form 27D';
+  | 'Form 27D'
+  | 'Form 130'
+  | 'Form 131'
+  | 'Form 132'
+  | 'Form 133';
 
 export interface TdsCertificateRecord {
   id: string;
   code: string;
   fy: string;
+  taxYear?: string;
   q: QuarterKey | 'Annual';
   certType: TdsCertificateType;
+  governingAct?: 'ACT_1961' | 'ACT_2025';
+  deductorTan?: string;
+  deductorName?: string;
   deducteePan: string;
   deducteeName: string;
   sectionCode: string;
+  paymentCategory?: string;
   amountPaid: number;
+  tdsRate?: number;
   tdsAmount: number;
+  taxDeposited?: number;
   certificateNo: string;
+  tracesCertNo?: string;
   issueDate: string;
   status: 'Draft' | 'Generated' | 'Signed & Issued';
+  verificationStatus?: 'Pending Verification' | 'Verified' | 'Mismatch / Flagged' | 'Cancelled';
+  reconciliationStatus?: 'Unreconciled' | 'Matched' | 'Partial Match' | 'Discrepancy';
+  linkedReturnForm?: string;
+  linkedChallanCin?: string;
+  linkedForm141Ref?: string;
+  partAStatus?: 'Available' | 'Pending' | 'N/A';
+  partBStatus?: 'Available' | 'Pending' | 'N/A';
+  partASalaryBreakup?: {
+    grossSalary?: number;
+    exemptions?: number;
+    deductions?: number;
+    taxableSalary?: number;
+    taxPayable?: number;
+  };
+  sourceUploadType?: 'Manual Entry' | 'PDF Upload' | 'ZIP Upload' | 'Departmental File' | 'Generated';
+  fileName?: string;
+  vaultFileId?: string;
   remarks: string;
 }
 
@@ -816,6 +845,47 @@ export interface FvuParsedBatch {
   detectedAct?: 'ACT_1961' | 'ACT_2025';
 }
 
+export interface FvuSourceTrace {
+  rawLineText: string;
+  rawFields?: Record<string, string>;
+}
+
+export interface FvuRejectedRecord {
+  lineNo: number;
+  recordType: string;
+  rawLineText: string;
+  reason: string;
+  field?: string;
+}
+
+export interface FvuGenuineDiscrepancy {
+  id: string;
+  lineNo: number;
+  recordType: 'CD' | 'DD' | 'FILE';
+  field: string;
+  sourceValue: string;
+  interpretedValue: string;
+  reason: string;
+  severity: 'Error' | 'Warning';
+}
+
+export interface FvuReconciliationSummary {
+  totalSourceLines: number;
+  totalSourceChallans: number;
+  totalSourceDeductees: number;
+  importedChallans: number;
+  importedDeductees: number;
+  displayedDeductees: number;
+  attentionCount: number;
+  rejectedCount: number;
+  sourceTotalTdsRaw: number;
+  importedTotalTdsRaw: number;
+  sourceTotalChallanRaw: number;
+  importedTotalChallanRaw: number;
+  sourceMatchesImported: boolean;
+  sourcePreservedChecksum: string;
+}
+
 export interface FvuParsedChallan {
   lineNo: number;
   srNo: number;
@@ -833,10 +903,12 @@ export interface FvuParsedChallan {
   fee234e?: number;
   otherAmount?: number;
   totalAmount: number;
+  exactTotalAmount?: number;
   deducteeCount: number;
   bookEntryFlag?: string;
   allocatedTds?: number;
   unallocatedBalance?: number;
+  sourceTrace?: FvuSourceTrace;
 }
 
 export interface FvuParsedDeductee {
@@ -855,15 +927,20 @@ export interface FvuParsedDeductee {
   paymentDate: string;
   deductionDate?: string;
   amountPaid: number;
+  exactAmountPaid?: number;
   rate: number;
   tdsAmount: number;
+  exactTdsAmount?: number;
   surcharge?: number;
   cess?: number;
   totalTaxDeposited: number;
   reasonCode?: string;
   deductionFlag?: 'Normal' | 'Lower (197)' | 'Nil (197A/194C)' | 'Higher (206AA)' | 'Transporter (194C)';
   certNo?: string;
+  ldcStatus?: 'Available in Source' | 'Not available in source' | 'Linked Certificate' | 'Invalid / Expired Cert';
+  linkedLdcId?: string;
   bookEntryFlag?: string;
+  sourceTrace?: FvuSourceTrace;
 }
 
 export type FvuProcessingStatus =
@@ -896,6 +973,11 @@ export interface FvuProcessingRecord {
   parsedBatch?: FvuParsedBatch;
   parsedChallans?: FvuParsedChallan[];
   parsedDeductees?: FvuParsedDeductee[];
+  rejectedRecords?: FvuRejectedRecord[];
+  sourceDiscrepancies?: FvuGenuineDiscrepancy[];
+  reconciliationSummary?: FvuReconciliationSummary;
+  rawLineCount?: number;
+  rawChecksumSha256?: string;
   rawText: string;
   code?: string;
   processingStatus?: FvuProcessingStatus;
@@ -2089,7 +2171,19 @@ export type GovernanceFeaturePermissionKey =
   | 'generateReports'
   | 'viewHistory'
   | 'manageRecords'
-  | 'manageSettings';
+  | 'manageSettings'
+  | 'prepareChallan'
+  | 'reviewChallan'
+  | 'authorizePayment'
+  | 'viewPaymentReceipts'
+  | 'manageLdcCertificates'
+  | 'exportPaymentReports'
+  | 'manageConsolidatedFiles'
+  | 'manageJustificationDefaults'
+  | 'prepareCorrections'
+  | 'approveReconciliations'
+  | 'manageStatutorySchemas'
+  | 'accessPortalWorkflows';
 
 export type SuiteFeaturePermissionMap = Partial<
   Record<GovernanceFeaturePermissionKey, boolean>
@@ -3675,6 +3769,17 @@ export interface AppState {
   tdsInvoiceDeductees?: TdsDeducteeMasterProfile[];
   tdsInvoiceStatutoryMaster?: TdsInvoiceStatutoryRule[];
   tdsInvoiceStatutoryUpdates?: TdsStatutoryUpdateLog[];
+  ldcCertificates?: LdcCertificateRecord[];
+  unifiedChallans?: UnifiedChallanRecord[];
+  challanAuditLogs?: ChallanAuditEntry[];
+  officialPortalConfigs?: OfficialPortalUrlConfig[];
+  statutoryFormSchemas?: StatutoryFormSchemaVersion[];
+  form141Schedules?: Form141SpecialScheduleEntry[];
+  form142VdaEntries?: Form142VdaStatementEntry[];
+  tracesConsolidatedFiles?: TracesConsolidatedFileRecord[];
+  justificationReports?: JustificationReportRecord[];
+  masterTaxReconciliationRuns?: MasterTaxReconciliationRun[];
+  masterReconTransfers?: MasterReconTransferBatch[];
   ui: UIState;
 }
 
@@ -4893,6 +4998,612 @@ export interface TdsDeducteeMasterProfile {
   form10FAvailable?: boolean;
   updatedAt: string;
 }
+
+/* ============================================================================
+ * LOWER / NIL DEDUCTION CERTIFICATE (LDC) & INTEGRATED CHALLAN PAYMENT TYPES
+ * ========================================================================== */
+
+export type LdcVerificationStatus =
+  | 'Pending Verification'
+  | 'Verified'
+  | 'Expired'
+  | 'Exhausted'
+  | 'Mismatch / Flagged'
+  | 'Revoked';
+
+export interface LdcUtilisationEntry {
+  id: string;
+  date: string;
+  quarter: QuarterKey;
+  fvuBatchId?: string;
+  filingRecordId?: string;
+  sourceLineNo?: number;
+  section: string;
+  transactionAmount: number;
+  tdsDeducted: number;
+  effectiveRate: number;
+  validationPassed: boolean;
+  validationNote?: string;
+}
+
+export interface LdcCertificateRecord {
+  id: string;
+  code: string;
+  fy: string;
+  quarter?: QuarterKey | 'ALL';
+  deductorTan: string;
+  deductorName: string;
+  deducteeName: string;
+  deducteePan: string;
+  certificateNo: string;
+  certificateType: 'Sec 197 (Lower)' | 'Sec 195(3) / 197 (Nil)' | 'Sec 206C(9) (TCS Lower)' | 'Cl. 395 IT Act 2025';
+  issuingAuthority: string;
+  applicableSection: string;
+  applicableSection2025?: string;
+  issueDate: string;
+  validFrom: string;
+  validTo: string;
+  approvedRate: number;
+  isNilRate?: boolean;
+  hasLimit: boolean;
+  amountLimit: number;
+  amountUtilised: number;
+  remainingLimit: number;
+  verificationStatus: LdcVerificationStatus;
+  sourceType: 'Manual Entry' | 'Uploaded Certificate' | 'FVU Extracted';
+  documentId?: string;
+  vaultFileId?: string;
+  fileName?: string;
+  remarks?: string;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  utilisationHistory?: LdcUtilisationEntry[];
+}
+
+export type UnifiedChallanModule =
+  | 'Income Tax (Challan 280)'
+  | 'TDS / TCS (Challan 281)'
+  | 'GST (PMT-06)';
+
+export type ChallanPaymentStatus =
+  | 'Draft'
+  | 'Prepared'
+  | 'Awaiting Payment'
+  | 'Payment Initiated'
+  | 'Paid – Verified'
+  | 'Payment Pending Confirmation'
+  | 'Failed'
+  | 'Cancelled'
+  | 'Requires Manual Verification';
+
+export interface UnifiedChallanRecord {
+  id: string;
+  code: string;
+  clientName: string;
+  module: UnifiedChallanModule;
+  challanType: 'Challan 280' | 'Challan 281' | 'PMT-06';
+  fy: string;
+  ay: string;
+  quarter?: QuarterKey;
+  taxPeriod?: string;
+  // Identifiers
+  pan?: string;
+  tan?: string;
+  gstin?: string;
+  taxpayerCategory?: string;
+  // Heads & Payment Nature
+  majorHead: string;
+  minorHead: string;
+  paymentType: string;
+  section?: string;
+  natureOfPayment?: string;
+  gstReturnType?: string;
+  // Income Tax & TDS Breakup
+  taxAmount: number;
+  surcharge: number;
+  cess: number;
+  interest: number;
+  fee234eOrLateFee: number;
+  penalty: number;
+  otherAmount: number;
+  // GST Head Breakup
+  cgst: number;
+  sgst: number;
+  igst: number;
+  totalAmount: number;
+  // Workflow & Official Portal Payment Tracking
+  status: ChallanPaymentStatus;
+  paymentMode: 'e-Pay Tax Portal' | 'Net Banking' | 'NEFT/RTGS' | 'UPI' | 'Over the Counter';
+  portalId: string;
+  portalName: string;
+  portalUrl: string;
+  cin?: string;
+  crn?: string;
+  cpin?: string;
+  bsrCode?: string;
+  challanSerialNo?: string;
+  bankRefNo?: string;
+  bankName?: string;
+  paymentDate?: string;
+  sourcePortal?: string;
+  // Receipt & Repository Linkage
+  receiptDocId?: string;
+  receiptVaultFileId?: string;
+  receiptFileName?: string;
+  // Reconciliation & Linkage
+  linkedFilingId?: string;
+  linkedFvuBatchId?: string;
+  linkedReturnId?: string;
+  reconciledToSuite?: boolean;
+  reconciledRef?: string;
+  gstCashLedgerPosted?: boolean;
+  duplicateWarningAcknowledged?: boolean;
+  // Governance Metadata
+  preparedBy?: string;
+  preparedAt?: string;
+  reviewedBy?: string;
+  reviewedAt?: string;
+  authorizedBy?: string;
+  authorizedAt?: string;
+  initiatedBy?: string;
+  initiatedAt?: string;
+  verifiedBy?: string;
+  verifiedAt?: string;
+  remarks?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ChallanAuditEntry {
+  id: string;
+  challanId: string;
+  code: string;
+  module: UnifiedChallanModule;
+  action: string;
+  fromStatus?: string;
+  toStatus?: string;
+  actorId: string;
+  actorName: string;
+  actorRole: string;
+  timestamp: string;
+  details: string;
+  portalUrl?: string;
+}
+
+export interface OfficialPortalUrlConfig {
+  id: string;
+  key: 'it_epay_tax' | 'tds_traces' | 'tds_epay_tax' | 'gst_pmt06';
+  label: string;
+  suite: 'incometax' | 'tds' | 'gst';
+  url: string;
+  description: string;
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
+/* ---------- STATUTORY FORMS MASTER (ACT 1961 VS ACT 2025 / RULES 2026) ---------- */
+export type StatutoryTdsFormCode =
+  | '24Q'
+  | '26Q'
+  | '27Q'
+  | '27EQ'
+  | '138'
+  | '140'
+  | '144'
+  | '143'
+  | '141'
+  | '142';
+
+export interface StatutoryFormSchemaVersion {
+  id: string;
+  formCode: StatutoryTdsFormCode;
+  legacyEquivalent?: '24Q' | '26Q' | '27Q' | '27EQ';
+  formName: string;
+  category: 'Quarterly TDS' | 'Quarterly TCS' | 'Special Statement';
+  governingAct: 'ACT_1961' | 'ACT_2025';
+  applicableFromPeriod: string;
+  applicableToPeriod?: string;
+  schemaVersion: string;
+  tableSerials: string[];
+  dueDatesSummary: string;
+  fileFormats: string[];
+  correctionSupported: boolean;
+  officialDepartmentSpecAvailable: boolean;
+  officialSourceRef: string;
+  linkedCertificateForm: TdsCertificateType;
+  validationRules: string[];
+  updatedAt: string;
+  updatedBy: string;
+}
+
+export interface Form141SpecialScheduleEntry {
+  id: string;
+  code: string;
+  taxYear: string;
+  challanCumStatementRef: string;
+  scheduleCode: 'Schedule I (Immovable Property 194-IA/393)' | 'Schedule II (Rent 194-IB/393)' | 'Schedule III (Contract/Prof 194M/393)' | 'Schedule IV (VDA 194S/393)';
+  sectionCode: string;
+  deductorTanOrPan: string;
+  deducteePan: string;
+  deducteeName: string;
+  transactionNature: string;
+  propertyOrAssetRef?: string;
+  paymentDate: string;
+  grossAmount: number;
+  tdsAmount: number;
+  cin?: string;
+  linkedForm132CertNo?: string;
+  status: 'Draft' | 'Challan Paid' | 'Filed' | 'Certificate Issued (Form 132)';
+  remarks?: string;
+}
+
+export interface Form142VdaStatementEntry {
+  id: string;
+  code: string;
+  taxYear: string;
+  quarter: QuarterKey;
+  exchangeName: string;
+  exchangeTan: string;
+  sellerPan: string;
+  sellerName: string;
+  vdaAssetType: string;
+  transferDate: string;
+  considerationAmount: number;
+  tdsSection: string;
+  tdsAmount: number;
+  challanCin?: string;
+  filingStatus: 'Draft' | 'Ready for Form 142' | 'Filed';
+  remarks?: string;
+}
+
+/* ---------- TRACES CONSOLIDATED FILE EXTRACTION & CORRECTION ---------- */
+export interface TracesConsolidatedChallanRow {
+  id: string;
+  srNo: number;
+  bsrCode: string;
+  challanDate: string;
+  challanSerialNo: string;
+  cin: string;
+  sectionCode: string;
+  minorHead: string;
+  tdsDeposited: number;
+  surcharge: number;
+  cess: number;
+  interest: number;
+  fee234e: number;
+  totalAmount: number;
+  availableBalance: number;
+  consumedAmount: number;
+  oltasMatchStatus: 'Matched' | 'Unmatched' | 'Short Balance' | 'Overbooked';
+}
+
+export interface TracesConsolidatedDeducteeRow {
+  id: string;
+  srNo: number;
+  challanSrNo: number;
+  pan: string;
+  panStatus: 'Valid' | 'Invalid PAN' | 'Missing / PANNOTAVBL';
+  deducteeName: string;
+  sectionCode: string;
+  paymentDate: string;
+  deductionDate: string;
+  amountPaid: number;
+  tdsDeducted: number;
+  tdsDeposited: number;
+  rate: number;
+  reasonCode: string;
+  certNo: string;
+  remarkFlag?: string;
+}
+
+export interface TracesConsolidatedCorrectionHistoryRow {
+  id: string;
+  correctionType: string;
+  tokenNo: string;
+  filedDate: string;
+  status: string;
+  remarks: string;
+}
+
+export interface TracesConsolidatedCorrectionProposal {
+  id: string;
+  targetType: 'PAN' | 'Deductee Name' | 'Section' | 'Amount' | 'Date' | 'Challan Allocation' | 'Missing Challan' | 'Duplicate Entry' | 'TDS Amount';
+  recordRef: string;
+  fieldLabel: string;
+  originalValue: string;
+  proposedValue: string;
+  reason: string;
+  status: 'Suggested' | 'Prepared for Correction' | 'Verified';
+  preparedBy?: string;
+  preparedAt?: string;
+}
+
+export interface TracesConsolidatedFileRecord {
+  id: string;
+  code: string;
+  tan: string;
+  deductorName: string;
+  fy: string;
+  taxYear?: string;
+  formCode: StatutoryTdsFormCode | string;
+  governingAct: 'ACT_1961' | 'ACT_2025';
+  quarter: QuarterKey;
+  statementType: 'Original' | 'Correction';
+  originalTokenNo?: string;
+  latestTokenNo?: string;
+  fileName: string;
+  fileFormat: string;
+  fileSizeBytes: number;
+  sourceArchiveEncrypted: boolean;
+  extractionStatus: 'Extracted' | 'Extracted (ZIP Decrypted)' | 'Partial' | 'Awaiting Official Spec';
+  officialSpecAvailable: boolean;
+  officialSpecNotice?: string;
+  originalVaultFileId?: string;
+  originalSha256: string;
+  importedAt: string;
+  importedBy: string;
+  summary: {
+    challanCount: number;
+    deducteeCount: number;
+    totalChallanAmount: number;
+    totalTdsDeducted: number;
+    totalTdsDeposited: number;
+    totalInterestAndFee: number;
+    missingOrInvalidPanCount: number;
+    challanMismatchCount: number;
+    outstandingDefaultAmount: number;
+  };
+  challans: TracesConsolidatedChallanRow[];
+  deductees: TracesConsolidatedDeducteeRow[];
+  previousCorrections: TracesConsolidatedCorrectionHistoryRow[];
+  correctionProposals: TracesConsolidatedCorrectionProposal[];
+  defaultsDetected: Array<{
+    id: string;
+    code: string;
+    description: string;
+    amount: number;
+    reference: string;
+  }>;
+}
+
+/* ---------- JUSTIFICATION REPORT EXTRACTION & DEFAULT ANALYSIS ---------- */
+export type JustificationResolutionStage =
+  | 'Pending'
+  | 'Marked for Review'
+  | 'Assigned to Staff'
+  | 'Preparing Correction'
+  | 'Challan Verification'
+  | 'Interest Recalculated'
+  | 'Rectification Working Ready'
+  | 'Corrected Statement Uploaded'
+  | 'Resolved';
+
+export interface JustificationDefaultLineItem {
+  id: string;
+  defaultCode: string;
+  defaultCategory:
+    | 'Short Deduction'
+    | 'Short Payment'
+    | 'Interest u/s 201(1A)'
+    | 'Late Filing Fee u/s 234E'
+    | 'Penalty'
+    | 'Challan Mismatch'
+    | 'PAN Error'
+    | 'Section / Date Error'
+    | 'Duplicate Entry'
+    | 'Other Default';
+  defaultDescription: string;
+  transactionRef: string;
+  deducteePan?: string;
+  deducteeName?: string;
+  challanCinOrRef?: string;
+  sectionCode?: string;
+  originalReportedAmount: number | null;
+  departmentalCorrectAmount: number | null;
+  departmentalDifference: number | null;
+  taxInvolved: number;
+  departmentalInterest: number | null;
+  departmentalFee234e: number | null;
+  departmentalPenalty: number | null;
+  amountPayableDepartment: number;
+  // Separate independent TAXMASTER PRO recalculation
+  recalculatedShortDeduction: number | null;
+  recalculatedInterest: number | null;
+  recalculatedFee234e: number | null;
+  recalculationBasis: string;
+  periodOfCalculation?: string;
+  applicableRate?: number | null;
+  suggestedRectification: string;
+  resolutionStage: JustificationResolutionStage;
+  assignedStaff?: string;
+  resolutionNotes?: string;
+  evidenceRef?: string;
+  verificationNote?: string;
+  verifiedBy?: string;
+  verifiedAt?: string;
+}
+
+export interface JustificationReportRecord {
+  id: string;
+  code: string;
+  tan: string;
+  deductorName: string;
+  fy: string;
+  taxYear?: string;
+  quarter: QuarterKey;
+  formCode: StatutoryTdsFormCode | string;
+  governingAct: 'ACT_1961' | 'ACT_2025';
+  fileName: string;
+  fileFormat: string;
+  originalVaultFileId?: string;
+  importedAt: string;
+  importedBy: string;
+  totalDefaults: number;
+  totalShortDeduction: number;
+  totalShortPayment: number;
+  totalInterest: number;
+  totalLateFee: number;
+  totalPenalty: number;
+  challanDefaultsCount: number;
+  panDefaultsCount: number;
+  otherDefaultsCount: number;
+  totalOutstandingAmount: number;
+  rectificationStatus: 'Open' | 'In Progress' | 'Correction Filed' | 'Verified & Resolved';
+  defaults: JustificationDefaultLineItem[];
+  revisionHistory: Array<{
+    id: string;
+    timestamp: string;
+    actor: string;
+    action: string;
+    note: string;
+  }>;
+}
+
+/* ---------- MASTER AUTOMATED TAX RECONCILIATION CENTRE ---------- */
+export type MasterReconDocSourceType =
+  | 'Form 26AS'
+  | 'Form 168'
+  | 'AIS'
+  | 'TIS'
+  | 'Form 16'
+  | 'Form 16A'
+  | 'Form 130'
+  | 'Form 131'
+  | 'Form 132'
+  | 'Form 133'
+  | 'Form 138'
+  | 'Form 140'
+  | 'Form 141'
+  | 'Form 142'
+  | 'Form 143'
+  | 'Form 144'
+  | 'Consolidated File'
+  | 'Justification Report'
+  | 'FVU / TXT'
+  | 'Challan 280/281'
+  | 'Bank Statement'
+  | 'Salary / Books Ledger'
+  | 'Tax Computation'
+  | 'ITR Acknowledgement';
+
+export type MasterReconLineStatus =
+  | 'Matched'
+  | 'Partially Matched'
+  | 'Unmatched'
+  | 'Duplicate'
+  | 'Missing Source'
+  | 'Timing Difference'
+  | 'Amount Difference'
+  | 'PAN Difference'
+  | 'TAN Difference'
+  | 'Section Difference'
+  | 'Period Difference'
+  | 'Awaiting Verification'
+  | 'Resolved'
+  | 'Not Applicable';
+
+export interface MasterReconLineItem {
+  id: string;
+  comparisonDomain:
+    | 'Form 26AS Reconciliation'
+    | 'Form 168 Reconciliation'
+    | 'AIS Reconciliation'
+    | 'TIS vs AIS Non-Double-Count'
+    | 'Form 16 / 130 Salary Recon'
+    | 'Form 16A / 131 Non-Salary Recon'
+    | 'Form 132 / 141 Special Recon'
+    | 'Form 133 / 143 TCS Recon'
+    | 'Consolidated File Recon'
+    | 'Justification Default Recon'
+    | 'Challan / Bank / Books Recon';
+  particulars: string;
+  sourceDocType: MasterReconDocSourceType;
+  sourceRef: string;
+  sourceAmount: number;
+  comparedDocType: MasterReconDocSourceType | 'None';
+  comparedRef: string;
+  comparedAmount: number;
+  difference: number;
+  status: MasterReconLineStatus;
+  matchBasis: string;
+  nameSimilarityOnlyWarning?: boolean;
+  transitionRuleFlag?: string;
+  statutoryPeriod: string;
+  governingAct: 'ACT_1961' | 'ACT_2025';
+  panOrTan: string;
+  sectionCode?: string;
+  quarter?: string;
+  possibleReason: string;
+  supportingEvidence: string;
+  suggestedAction: string;
+  verifiedBy?: string;
+  verifiedAt?: string;
+}
+
+export interface MasterReconTransferBatch {
+  id: string;
+  runId: string;
+  code: string;
+  panOrTan: string;
+  fy: string;
+  quarter?: string;
+  sourceDocType: MasterReconDocSourceType;
+  destinationModule:
+    | 'TDS – Salary Returns (138 / 24Q)'
+    | 'TDS – Non-Salary Returns (140 / 26Q)'
+    | 'TDS – NRI Returns (144 / 27Q)'
+    | 'TCS Returns (143 / 27EQ)'
+    | 'Salary TDS Certificates (Form 130 / 16)'
+    | 'Other TDS Certificates (Form 131 / 16A)'
+    | 'Special TDS Certificates (Form 132 / 141)'
+    | 'TCS Certificates (Form 133 / 27D)'
+    | 'TDS Correction & Statement History'
+    | 'TDS Defaults & Rectification'
+    | 'Income Tax – Tax Credit Reconciliation (26AS)'
+    | 'Income Tax – Form 168 / AIS / TIS';
+  recordCount: number;
+  previewSummary: string;
+  status: 'Preview Pending Approval' | 'Approved & Posted' | 'Rejected';
+  createdBy: string;
+  createdAt: string;
+  approvedBy?: string;
+  approvedAt?: string;
+}
+
+export interface MasterTaxReconciliationRun {
+  id: string;
+  code: string;
+  clientName: string;
+  pan: string;
+  tan: string;
+  fy: string;
+  taxYear: string;
+  ay: string;
+  governingAct: 'ACT_1961' | 'ACT_2025';
+  generatedAt: string;
+  generatedBy: string;
+  sourcesIncluded: MasterReconDocSourceType[];
+  tisAisAntiDoubleCountApplied: boolean;
+  marchAprilTransitionFlagsCount: number;
+  metrics: {
+    totalDocumentsUploaded: number;
+    totalDocumentsAnalysed: number;
+    totalRecordsExtracted: number;
+    totalTransactionsIdentified: number;
+    matchedCount: number;
+    unmatchedCount: number;
+    partiallyMatchedCount: number;
+    duplicateCount: number;
+    reviewRequiredCount: number;
+    totalSourceAmount: number;
+    totalReconciledAmount: number;
+    totalDifferencesAmount: number;
+  };
+  lines: MasterReconLineItem[];
+}
+
+
 
 
 

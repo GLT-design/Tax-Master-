@@ -36,6 +36,7 @@ import { fmtD, okGstin, todayISO, uid } from '../utils/tds';
 import { validateGstin } from '../utils/validationEngine';
 import { useUiFeedback } from './UiFeedback';
 import { SmartSuiteDropzone } from './shared/SmartSuiteDropzone';
+import { IntegratedChallanPaymentCenter } from './shared/IntegratedChallanPaymentCenter';
 import {
   archiveSuiteFileToVault,
   decodeTextBufferSmart,
@@ -959,6 +960,16 @@ export const GstSuiteWorkspace: React.FC<GstSuiteWorkspaceProps> = ({
               </div>
             </div>
           </div>
+
+          <IntegratedChallanPaymentCenter
+            state={state}
+            currentUser={currentUser}
+            suiteContext="gst"
+            onMutateState={onMutateState}
+            activeClientCode={ui.client}
+            activeFy={ui.fy}
+          />
+
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
           <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
             <div>

@@ -100,6 +100,7 @@ interface TdsFvuReconciliationModuleProps {
   onSelectQuarter: (q: QuarterKey) => void;
   onNavigateToFiling: (q: QuarterKey, clientId?: string, form?: string, recordId?: string, fy?: string) => void;
   onOpenPrintPreviewReport: (reportType: TdsReportType, filters?: TdsReconFilters) => void;
+  onOpenLdcManager?: (pan?: string, section?: string) => void;
 }
 
 export const TdsFvuReconciliationModule: React.FC<TdsFvuReconciliationModuleProps> = ({
@@ -115,6 +116,7 @@ export const TdsFvuReconciliationModule: React.FC<TdsFvuReconciliationModuleProp
   onSelectQuarter,
   onNavigateToFiling,
   onOpenPrintPreviewReport,
+  onOpenLdcManager,
 }) => {
   const { notify } = useUiFeedback();
   const { ui, deductors } = state;
@@ -148,8 +150,17 @@ export const TdsFvuReconciliationModule: React.FC<TdsFvuReconciliationModuleProp
     detail: string;
   } | null>(null);
   const [pendingReplaceFiles, setPendingReplaceFiles] = useState<File[] | null>(null);
-  const [fvuPreviewSubTab, setFvuPreviewSubTab] = useState<'deductees' | 'challans' | 'issues' | 'raw' | 'history'>('deductees');
+  const [fvuPreviewSubTab, setFvuPreviewSubTab] = useState<'deductees' | 'challans' | 'issues' | 'discrepancies' | 'rejected' | 'raw' | 'history'>('deductees');
   const [batchSearch, setBatchSearch] = useState('');
+  const [batchPage, setBatchPage] = useState(1);
+  const [batchPageSize, setBatchPageSize] = useState(50);
+  const [rawPage, setRawPage] = useState(1);
+  const [rawPageSize, setRawPageSize] = useState(100);
+  const [challanTabPage, setChallanTabPage] = useState(1);
+  const [discTabPage, setDiscTabPage] = useState(1);
+  const [dedTabPage, setDedTabPage] = useState(1);
+  const [dedTabPageSize, setDedTabPageSize] = useState(50);
+  const [reportTabPage, setReportTabPage] = useState(1);
 
   // Batch-to-Filing target controls
   const [syncDeductor, setSyncDeductor] = useState<string>(ui.client || deductors[0]?.code || '');
@@ -535,19 +546,153 @@ export const TdsFvuReconciliationModule: React.FC<TdsFvuReconciliationModuleProp
     [state.auditLogs]
   );
 
-  // Batch preview rows inside Upload tab
+  // Batch preview rows inside Upload tab (memoized + O(1) challan map + client pagination across 10,000+ rows)
   const batchChallans = resolvedFvu?.parsedChallans || [];
   const batchDeductees = resolvedFvu?.parsedDeductees || [];
   const batchIssues = resolvedFvu?.issues || [];
-  const batchRawLines = (resolvedFvu?.rawText || '').split(/\r?\n/).filter((l) => l.trim());
+  const batchRejected = resolvedFvu?.rejectedRecords || [];
+  const batchDiscrepancies = resolvedFvu?.sourceDiscrepancies || [];
+  const batchReconSummary = resolvedFvu?.reconciliationSummary;
+  const batchRawLines = useMemo(
+    () => (resolvedFvu?.rawText || '').split(/\r?\n/).filter((l) => l.trim().length > 0),
+    [resolvedFvu?.rawText]
+  );
+  const batchChallanBySrNo = useMemo(() => {
+    const m = new Map<number, (typeof batchChallans)[number]>();
+    for (const c of batchChallans) m.set(c.srNo, c);
+    return m;
+  }, [batchChallans]);
   const normalizedBatchForm = resolvedFvu?.parsedBatch?.normalizedForm || normalizeTdsFormName(resolvedFvu?.form);
   const bq = batchSearch.trim().toLowerCase();
-  const filteredBatchDeductees = batchDeductees.filter((d) =>
-    !bq ? true : [d.pan, d.name, d.section, d.challanNoRef || '', d.deductionFlag || ''].join(' ').toLowerCase().includes(bq)
+  const filteredBatchDeductees = useMemo(
+    () =>
+      !bq
+        ? batchDeductees
+        : batchDeductees.filter((d) =>
+            [d.pan, d.name, d.section, d.challanNoRef || '', d.deductionFlag || '', d.certNo || '', d.paymentDate || '']
+              .join(' ')
+              .toLowerCase()
+              .includes(bq)
+          ),
+    [batchDeductees, bq]
   );
-  const filteredBatchChallans = batchChallans.filter((c) =>
-    !bq ? true : [c.challanNo, c.bsrCode, c.section, c.depositDate].join(' ').toLowerCase().includes(bq)
+  const filteredBatchChallans = useMemo(
+    () =>
+      !bq
+        ? batchChallans
+        : batchChallans.filter((c) =>
+            [c.challanNo, c.bsrCode, c.section, c.depositDate].join(' ').toLowerCase().includes(bq)
+          ),
+    [batchChallans, bq]
   );
+
+  useEffect(() => {
+    setBatchPage(1);
+    setRawPage(1);
+  }, [resolvedFvu?.id, bq, fvuPreviewSubTab]);
+
+  useEffect(() => {
+    setChallanTabPage(1);
+    setDiscTabPage(1);
+    setDedTabPage(1);
+  }, [scopeFy, scopeQuarter, scopeForm, scopeClient, cinSearch, discCategoryFilter, dedSearch, dedFlagFilter]);
+
+  useEffect(() => {
+    setReportTabPage(1);
+  }, [activeReportType, reportCinFilter, reportDedFilter, scopeFy, scopeQuarter, scopeForm, scopeClient]);
+
+  const batchDedTotalPages = Math.max(1, Math.ceil(filteredBatchDeductees.length / batchPageSize));
+  const safeBatchDedPage = Math.min(batchPage, batchDedTotalPages);
+  const pagedBatchDeductees = useMemo(() => {
+    const start = (safeBatchDedPage - 1) * batchPageSize;
+    return filteredBatchDeductees.slice(start, start + batchPageSize);
+  }, [filteredBatchDeductees, safeBatchDedPage, batchPageSize]);
+
+  const batchRawTotalPages = Math.max(1, Math.ceil(batchRawLines.length / rawPageSize));
+  const safeRawPage = Math.min(rawPage, batchRawTotalPages);
+  const pagedBatchRawLines = useMemo(() => {
+    const start = (safeRawPage - 1) * rawPageSize;
+    return batchRawLines.slice(start, start + rawPageSize);
+  }, [batchRawLines, safeRawPage, rawPageSize]);
+
+  const pagedVisibleChallans = useMemo(() => {
+    const start = (challanTabPage - 1) * 50;
+    return visibleChallans.slice(start, start + 50);
+  }, [visibleChallans, challanTabPage]);
+
+  const pagedVisibleDiscrepancies = useMemo(() => {
+    const start = (discTabPage - 1) * 50;
+    return visibleDiscrepancies.slice(start, start + 50);
+  }, [visibleDiscrepancies, discTabPage]);
+
+  const dedTabTotalPages = Math.max(1, Math.ceil(visibleDeductees.length / dedTabPageSize));
+  const safeDedTabPage = Math.min(dedTabPage, dedTabTotalPages);
+  const pagedGroupedDeductees = useMemo(() => {
+    const start = (safeDedTabPage - 1) * dedTabPageSize;
+    const pageRows = visibleDeductees.slice(start, start + dedTabPageSize);
+    if (dedGroupBy === 'none') return [{ groupLabel: '', rows: pageRows }];
+    const map = new Map<string, DeducteeBreakupRow[]>();
+    pageRows.forEach((r) => {
+      const k =
+        dedGroupBy === 'quarter'
+          ? `${r.quarter} (FY ${r.fy})`
+          : dedGroupBy === 'section'
+          ? `Section ${r.section}`
+          : dedGroupBy === 'challan'
+          ? `CIN ${r.cin}`
+          : `${r.pan} — ${r.name}`;
+      const arr = map.get(k) || [];
+      arr.push(r);
+      map.set(k, arr);
+    });
+    return Array.from(map.entries()).map(([groupLabel, rows]) => ({ groupLabel, rows }));
+  }, [visibleDeductees, safeDedTabPage, dedTabPageSize, dedGroupBy]);
+
+  const pagedReportRows = useMemo(() => {
+    const start = (reportTabPage - 1) * 100;
+    return reportPayload.rows.slice(start, start + 100);
+  }, [reportPayload.rows, reportTabPage]);
+
+  const renderPaginationControls = (
+    page: number,
+    totalItems: number,
+    pageSize: number,
+    onPageChange: (next: number) => void,
+    onPageSizeChange?: (nextSize: number) => void,
+    itemLabel = 'records'
+  ) => {
+    const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+    const safePage = Math.min(Math.max(1, page), totalPages);
+    const fromIdx = totalItems === 0 ? 0 : (safePage - 1) * pageSize + 1;
+    const toIdx = Math.min(safePage * pageSize, totalItems);
+    return (
+      <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-800/40 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span className="font-mono text-[11px] text-slate-600 dark:text-slate-300">
+          Showing <strong>{fromIdx.toLocaleString('en-IN')}–{toIdx.toLocaleString('en-IN')}</strong> of{' '}
+          <strong>{totalItems.toLocaleString('en-IN')}</strong> {itemLabel}
+        </span>
+        <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
+          {onPageSizeChange && (
+            <select
+              value={pageSize}
+              onChange={(e) => onPageSizeChange(Number(e.target.value))}
+              className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+            >
+              <option value={25}>25 / page</option>
+              <option value={50}>50 / page</option>
+              <option value={100}>100 / page</option>
+              <option value={250}>250 / page</option>
+            </select>
+          )}
+          <button type="button" disabled={safePage <= 1} onClick={() => onPageChange(1)} className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 disabled:opacity-40 cursor-pointer">First</button>
+          <button type="button" disabled={safePage <= 1} onClick={() => onPageChange(safePage - 1)} className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 disabled:opacity-40 cursor-pointer">Prev</button>
+          <span className="px-2 font-bold">Page {safePage} / {totalPages}</span>
+          <button type="button" disabled={safePage >= totalPages} onClick={() => onPageChange(safePage + 1)} className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 disabled:opacity-40 cursor-pointer">Next</button>
+          <button type="button" disabled={safePage >= totalPages} onClick={() => onPageChange(totalPages)} className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 disabled:opacity-40 cursor-pointer">Last</button>
+        </div>
+      </div>
+    );
+  };
 
   const performSyncToFiling = (confirmedReplace = false) => {
     if (!resolvedFvu) return;
@@ -1085,6 +1230,39 @@ export const TdsFvuReconciliationModule: React.FC<TdsFvuReconciliationModuleProp
                   </div>
                 </div>
 
+                {/* 5-Metric Post-Upload Record-Count & Source Preservation Verification */}
+                <div className="bg-slate-900 text-slate-100 rounded-lg px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3 text-[11px]">
+                  <div className="flex flex-wrap items-center gap-4 font-mono tabular-nums">
+                    <div>
+                      <span className="text-slate-400 uppercase text-[9.5px] block">1. In Source File</span>
+                      <strong className="text-white">{(batchReconSummary?.totalSourceDeductees ?? batchDeductees.length).toLocaleString('en-IN')}</strong>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 uppercase text-[9.5px] block">2. Imported</span>
+                      <strong className="text-emerald-400">{(batchReconSummary?.importedDeductees ?? batchDeductees.length).toLocaleString('en-IN')}</strong>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 uppercase text-[9.5px] block">3. Displayed (Filter)</span>
+                      <strong className="text-sky-300">{filteredBatchDeductees.length.toLocaleString('en-IN')}</strong>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 uppercase text-[9.5px] block">4. Needs Attention</span>
+                      <strong className="text-amber-300">{(batchReconSummary?.attentionCount ?? (batchIssues.length + batchDiscrepancies.length)).toLocaleString('en-IN')}</strong>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 uppercase text-[9.5px] block">5. Rejected</span>
+                      <strong className={batchRejected.length > 0 ? 'text-rose-400' : 'text-slate-300'}>{(batchReconSummary?.rejectedCount ?? batchRejected.length).toLocaleString('en-IN')}</strong>
+                    </div>
+                  </div>
+                  <div className="font-mono text-[10.5px] text-emerald-300 flex items-center gap-2">
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      Original Source Preserved Verbatim · Lines: {(resolvedFvu.rawLineCount || batchRawLines.length).toLocaleString('en-IN')}
+                      {resolvedFvu.rawChecksumSha256 ? ` · SHA/Sig: ${resolvedFvu.rawChecksumSha256.slice(0, 12)}` : ''}
+                    </span>
+                  </div>
+                </div>
+
                 {/* Quarter Sync Bar */}
                 <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-700 p-3 flex flex-wrap items-end justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-2.5 flex-1">
@@ -1171,10 +1349,12 @@ export const TdsFvuReconciliationModule: React.FC<TdsFvuReconciliationModuleProp
               <div className="px-5 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-1.5">
                   {[
-                    { id: 'deductees', label: `Deductees (DD) (${batchDeductees.length})` },
-                    { id: 'challans', label: `Challans (CD) (${batchChallans.length})` },
-                    { id: 'issues', label: `Validation Checks (${batchIssues.length})` },
-                    { id: 'raw', label: `Raw Caret Lines (${batchRawLines.length})` },
+                    { id: 'deductees', label: `Deductees (DD) (${batchDeductees.length.toLocaleString('en-IN')})` },
+                    { id: 'challans', label: `Challans (CD) (${batchChallans.length.toLocaleString('en-IN')})` },
+                    { id: 'issues', label: `System Checks (${batchIssues.length})` },
+                    { id: 'discrepancies', label: `Source Discrepancies (${batchDiscrepancies.length})` },
+                    { id: 'rejected', label: `Rejected (${batchRejected.length})` },
+                    { id: 'raw', label: `Original Source Lines (${batchRawLines.length.toLocaleString('en-IN')})` },
                   ].map((tab) => (
                     <button
                       key={tab.id}
@@ -1195,13 +1375,14 @@ export const TdsFvuReconciliationModule: React.FC<TdsFvuReconciliationModuleProp
                     type="text"
                     value={batchSearch}
                     onChange={(e) => setBatchSearch(e.target.value)}
-                    placeholder="Filter batch PAN, Name, Section, BSR..."
-                    className="px-3 py-1.5 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 text-xs w-60"
+                    placeholder="Search PAN, Name, Section, Challan, Date..."
+                    className="px-3 py-1.5 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 text-xs w-64"
                   />
                 )}
               </div>
 
               {fvuPreviewSubTab === 'deductees' && (
+                <div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse">
                     <thead className="bg-[#0f2145] text-white text-[11px] sticky top-0">
@@ -1215,16 +1396,19 @@ export const TdsFvuReconciliationModule: React.FC<TdsFvuReconciliationModuleProp
                         <th className="py-2 px-3 text-right">Amount Paid</th>
                         <th className="py-2 px-3 text-right">Rate %</th>
                         <th className="py-2 px-3 text-right">TDS Deducted</th>
-                        <th className="py-2 px-3">Flag</th>
+                        <th className="py-2 px-3">Flag &amp; LDC</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                      {filteredBatchDeductees.map((d, idx) => {
-                        const chMatch = batchChallans.find((c) => c.srNo === d.challanSrNo);
+                      {pagedBatchDeductees.map((d, idx) => {
+                        const chMatch = batchChallanBySrNo.get(d.challanSrNo);
                         const chNoLabel = d.challanNoRef || chMatch?.challanNo || `CH-${d.challanSrNo}`;
                         const dual = getDualActSectionCodes(d.section && d.section !== '—' ? d.section : chMatch?.section);
+                        const isLowerMissingCert =
+                          (d.deductionFlag === 'Lower (197)' || d.deductionFlag === 'Nil (197A/194C)' || d.ldcStatus === 'Not available in source') &&
+                          !d.certNo;
                         return (
-                          <tr key={idx} className="hover:bg-slate-50 dark:hover:bg-slate-800/60 dark:hover:bg-slate-800/50">
+                          <tr key={`${d.lineNo}-${d.srNo}-${idx}`} className="hover:bg-slate-50 dark:hover:bg-slate-800/60">
                             <td className="py-2 px-3 font-mono text-slate-500 whitespace-nowrap">L{d.lineNo} · CH#{d.challanSrNo}</td>
                             <td className="py-2 px-3 font-mono font-bold text-[#0f2145] dark:text-[#f5d061] whitespace-nowrap">{chNoLabel}</td>
                             <td className={`py-2 px-3 font-mono font-bold ${d.panValid === false ? 'text-rose-600' : 'text-[#0f2145] dark:text-[#f5d061]'}`}>
@@ -1236,12 +1420,30 @@ export const TdsFvuReconciliationModule: React.FC<TdsFvuReconciliationModuleProp
                               <div className="text-[10px] text-emerald-700 dark:text-emerald-400 font-semibold">2025: {dual.sec2025}</div>
                             </td>
                             <td className="py-2 px-3 text-center font-mono">{d.paymentDate || '—'}</td>
-                            <td className="py-2 px-3 text-right font-mono tabular-nums">₹ {d.amountPaid.toLocaleString('en-IN')}</td>
+                            <td className="py-2 px-3 text-right font-mono tabular-nums">₹ {(d.exactAmountPaid ?? d.amountPaid).toLocaleString('en-IN')}</td>
                             <td className="py-2 px-3 text-right font-mono tabular-nums">{d.rate ? `${d.rate}%` : '—'}</td>
                             <td className="py-2 px-3 text-right font-mono font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
-                              ₹ {d.tdsAmount.toLocaleString('en-IN')}
+                              ₹ {(d.exactTdsAmount ?? d.tdsAmount).toLocaleString('en-IN')}
                             </td>
-                            <td className="py-2 px-3 text-[10.5px] font-semibold">{d.deductionFlag || 'Normal'}</td>
+                            <td className="py-2 px-3 text-[10.5px] font-semibold">
+                              <div>{d.deductionFlag || 'Normal'}</div>
+                              {d.certNo ? (
+                                <div className="font-mono text-sky-700 dark:text-sky-300">LDC: {d.certNo}</div>
+                              ) : isLowerMissingCert ? (
+                                <div className="flex items-center gap-1.5 mt-0.5">
+                                  <span className="text-amber-700 dark:text-amber-300">Not available in source</span>
+                                  {onOpenLdcManager && (
+                                    <button
+                                      type="button"
+                                      onClick={() => onOpenLdcManager(d.pan, d.section)}
+                                      className="underline text-[#0f2145] dark:text-amber-200 font-bold cursor-pointer"
+                                    >
+                                      Link LDC
+                                    </button>
+                                  )}
+                                </div>
+                              ) : null}
+                            </td>
                           </tr>
                         );
                       })}
@@ -1250,6 +1452,18 @@ export const TdsFvuReconciliationModule: React.FC<TdsFvuReconciliationModuleProp
                       )}
                     </tbody>
                   </table>
+                </div>
+                {renderPaginationControls(
+                  safeBatchDedPage,
+                  filteredBatchDeductees.length,
+                  batchPageSize,
+                  setBatchPage,
+                  (sz) => {
+                    setBatchPageSize(sz);
+                    setBatchPage(1);
+                  },
+                  'deductee records'
+                )}
                 </div>
               )}
 
@@ -1323,15 +1537,78 @@ export const TdsFvuReconciliationModule: React.FC<TdsFvuReconciliationModuleProp
                 </div>
               )}
 
-              {fvuPreviewSubTab === 'raw' && (
-                <div className="p-4 bg-slate-50 text-slate-800 border-t border-slate-200 font-mono text-[11px] space-y-1">
-                  {batchRawLines.map((ln, idx) => (
-                    <div key={idx} className="whitespace-pre">
-                      <span className="text-slate-500 select-none mr-3">{String(idx + 1).padStart(3, '0')}:</span>
-                      <span>{ln}</span>
+              {fvuPreviewSubTab === 'discrepancies' && (
+                <div className="p-4 space-y-2">
+                  {batchDiscrepancies.length === 0 ? (
+                    <div className="p-4 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 flex items-center gap-2">
+                      <CheckCircle2 className="w-4 h-4 shrink-0" />
+                      <span>Zero genuine source file discrepancies detected (Original Source Totals match Parsed Totals).</span>
                     </div>
-                  ))}
+                  ) : (
+                    <div className="divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-lg">
+                      {batchDiscrepancies.slice(0, 200).map((sd, idx) => (
+                        <div key={sd.id || idx} className="p-2.5 space-y-0.5">
+                          <div className="flex justify-between">
+                            <span className="font-bold text-amber-800 dark:text-amber-300">
+                              [{sd.severity}] {sd.recordType} · {sd.field} {sd.lineNo ? `· Line ${sd.lineNo}` : ''}
+                            </span>
+                            <span className="font-mono text-[10.5px]">Source: {sd.sourceValue} vs Computed: {sd.interpretedValue}</span>
+                          </div>
+                          <div>{sd.reason}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {fvuPreviewSubTab === 'rejected' && (
+                <div className="p-4 space-y-2">
+                  {batchRejected.length === 0 ? (
+                    <div className="p-4 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 flex items-center gap-2">
+                      <CheckCircle2 className="w-4 h-4 shrink-0" />
+                      <span>0 rejected records in this uploaded source file.</span>
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-lg">
+                      {batchRejected.slice(0, 200).map((rj, idx) => (
+                        <div key={idx} className="p-2.5 space-y-1">
+                          <div className="font-bold text-rose-700 dark:text-rose-400">
+                            Line {rj.lineNo} [{rj.recordType}] — {rj.reason}
+                          </div>
+                          <div className="font-mono text-[10.5px] text-slate-600 dark:text-slate-300 break-all">{rj.rawLineText}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {fvuPreviewSubTab === 'raw' && (
+                <div>
+                <div className="p-4 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-200 border-t border-slate-200 dark:border-slate-800 font-mono text-[11px] space-y-1 overflow-x-auto">
+                  {pagedBatchRawLines.map((ln, idx) => {
+                    const absLine = (safeRawPage - 1) * rawPageSize + idx + 1;
+                    return (
+                      <div key={absLine} className="whitespace-pre">
+                        <span className="text-slate-500 select-none mr-3">{String(absLine).padStart(5, '0')}:</span>
+                        <span>{ln}</span>
+                      </div>
+                    );
+                  })}
                   {batchRawLines.length === 0 && <div className="text-slate-400">Raw text unavailable.</div>}
+                </div>
+                {renderPaginationControls(
+                  safeRawPage,
+                  batchRawLines.length,
+                  rawPageSize,
+                  setRawPage,
+                  (sz) => {
+                    setRawPageSize(sz);
+                    setRawPage(1);
+                  },
+                  'original source lines'
+                )}
                 </div>
               )}
             </div>
@@ -1417,7 +1694,7 @@ export const TdsFvuReconciliationModule: React.FC<TdsFvuReconciliationModuleProp
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {visibleChallans.map((c) => (
+                  {pagedVisibleChallans.map((c) => (
                     <tr key={c.uid} className="hover:bg-slate-50 dark:hover:bg-slate-800/60 dark:hover:bg-slate-800/50">
                       <td className="py-2 px-3 whitespace-nowrap">
                         <span className="font-mono font-bold text-[#0f2145] dark:text-[#f5d061]">{c.quarter}</span>
@@ -1479,6 +1756,7 @@ export const TdsFvuReconciliationModule: React.FC<TdsFvuReconciliationModuleProp
                 </tbody>
               </table>
             </div>
+            {visibleChallans.length > 50 && renderPaginationControls(challanTabPage, visibleChallans.length, 50, setChallanTabPage, undefined, 'challans')}
           </div>
         </div>
       )}
@@ -1611,7 +1889,7 @@ export const TdsFvuReconciliationModule: React.FC<TdsFvuReconciliationModuleProp
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {visibleDiscrepancies.map((d) => (
+                  {pagedVisibleDiscrepancies.map((d) => (
                     <tr key={d.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/60 dark:hover:bg-slate-800/40">
                       <td className="py-2 px-3 whitespace-nowrap">
                         <span className={`px-1.5 py-0.5 rounded font-bold text-[10px] mr-1.5 ${
@@ -1648,6 +1926,7 @@ export const TdsFvuReconciliationModule: React.FC<TdsFvuReconciliationModuleProp
                 </tbody>
               </table>
             </div>
+            {visibleDiscrepancies.length > 50 && renderPaginationControls(discTabPage, visibleDiscrepancies.length, 50, setDiscTabPage, undefined, 'discrepancies')}
           </div>
 
           {/* Audit Trail Table */}
@@ -1767,11 +2046,11 @@ export const TdsFvuReconciliationModule: React.FC<TdsFvuReconciliationModuleProp
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {groupedDeductees.map((grp) => (
+                {pagedGroupedDeductees.map((grp) => (
                   <React.Fragment key={grp.groupLabel || 'all'}>
                     {grp.groupLabel && (
                       <tr className="bg-amber-50/80 dark:bg-amber-950/30 font-black text-slate-900 dark:text-amber-300">
-                        <td colSpan={5} className="py-1.5 px-3">{grp.groupLabel} ({grp.rows.length} rows)</td>
+                        <td colSpan={5} className="py-1.5 px-3">{grp.groupLabel} ({grp.rows.length} rows on page)</td>
                         <td className="py-1.5 px-3 text-right font-mono tabular-nums">
                           ₹ {grp.rows.reduce((s, r) => s + r.amountPaid, 0).toLocaleString('en-IN')}
                         </td>
@@ -1796,6 +2075,16 @@ export const TdsFvuReconciliationModule: React.FC<TdsFvuReconciliationModuleProp
                                   {fl}
                                 </span>
                               ))}
+                            </div>
+                          )}
+                          {(d.deductionType === 'Lower Rate' || d.deductionType === 'Nil Rate') && !d.certNo && (
+                            <div className="text-[10px] text-amber-700 dark:text-amber-300 mt-0.5">
+                              LDC: Not available in source{' '}
+                              {onOpenLdcManager && (
+                                <button type="button" onClick={() => onOpenLdcManager(d.pan, d.section)} className="underline font-bold cursor-pointer">
+                                  Link Certificate
+                                </button>
+                              )}
                             </div>
                           )}
                         </td>
@@ -1839,6 +2128,17 @@ export const TdsFvuReconciliationModule: React.FC<TdsFvuReconciliationModuleProp
               </tbody>
             </table>
           </div>
+          {renderPaginationControls(
+            safeDedTabPage,
+            visibleDeductees.length,
+            dedTabPageSize,
+            setDedTabPage,
+            (sz) => {
+              setDedTabPageSize(sz);
+              setDedTabPage(1);
+            },
+            'deductee transactions'
+          )}
         </div>
       )}
 
@@ -1996,7 +2296,7 @@ export const TdsFvuReconciliationModule: React.FC<TdsFvuReconciliationModuleProp
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                      {reportPayload.rows.map((r, rIdx) => (
+                      {pagedReportRows.map((r, rIdx) => (
                         <tr key={rIdx} className="hover:bg-slate-50 dark:hover:bg-slate-800/60 dark:hover:bg-slate-800/40">
                           {r.map((cell, cIdx) => {
                             const right = reportPayload.rightAlignCols.includes(cIdx);
@@ -2037,6 +2337,7 @@ export const TdsFvuReconciliationModule: React.FC<TdsFvuReconciliationModuleProp
                     )}
                   </table>
                 </div>
+                {reportPayload.rows.length > 100 && renderPaginationControls(reportTabPage, reportPayload.rows.length, 100, setReportTabPage, undefined, 'report rows')}
 
                 {reportPayload.notes.length > 0 && (
                   <div className="px-4 py-2 bg-slate-50 dark:bg-slate-800/40 border-t border-slate-200 dark:border-slate-800 text-[10.5px] text-slate-500 dark:text-slate-400">

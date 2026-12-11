@@ -170,6 +170,7 @@ import { GovPortalAccessModal } from './components/GovPortalAccessModal';
 import { CA_LOGO_PRIMARY_PATH } from './config/suiteThemes';
 import { CaMonogramBadge, SuitePedestalEmblem } from './components/SuitePedestalEmblem';
 import {
+  Archive,
   ArrowLeftRight,
   Award,
   BarChart3,
@@ -188,6 +189,7 @@ import {
   FileSpreadsheet,
   FolderKanban,
   Gavel,
+  GitCompare,
   Globe,
   History,
   KeyRound,
@@ -207,6 +209,7 @@ import {
   Server,
   Settings,
   Shield,
+  ShieldAlert,
   ShieldCheck,
   Sliders,
   Sparkles,
@@ -2545,11 +2548,15 @@ function InternalApp() {
   const tdsMenu: SuiteMenuItem[] = [
     { id: 'welcome', label: 'TDS / TCS Welcome', icon: <LayoutDashboard className="w-3.5 h-3.5" /> },
     { id: 'overview', label: 'Executive Overview', icon: <FileSpreadsheet className="w-3.5 h-3.5" /> },
+    { id: 'statutory_centre', label: 'Statutory Centre (2025/1961)', icon: <Layers className="w-3.5 h-3.5" /> },
     { id: 'filing', label: 'Quarterly Returns', badge: currentFyRecords.length, icon: <FileCheck2 className="w-3.5 h-3.5" /> },
     { id: 'deductors', label: 'Deductors', badge: state.deductors.length, icon: <Users className="w-3.5 h-3.5" /> },
     { id: 'documents', label: 'Docs, 26AS & Notices', icon: <FolderKanban className="w-3.5 h-3.5" /> },
-    { id: 'certificates', label: 'Form 16 / 16A / 27D', badge: (state.tdsCertificates || []).length, icon: <Award className="w-3.5 h-3.5" /> },
+    { id: 'certificates', label: 'Certificates (130–133 / 16)', badge: (state.tdsCertificates || []).length, icon: <Award className="w-3.5 h-3.5" /> },
     { id: 'fvu', label: 'FVU / TXT & AI Audit', icon: <Terminal className="w-3.5 h-3.5" /> },
+    { id: 'consolidated', label: 'TRACES Conso Files', badge: (state.tracesConsolidatedFiles || []).length, icon: <Archive className="w-3.5 h-3.5" /> },
+    { id: 'justification', label: 'Justification Defaults', badge: (state.justificationReports || []).reduce((s, r) => s + r.defaults.length, 0), icon: <ShieldAlert className="w-3.5 h-3.5" /> },
+    { id: 'master_recon', label: 'Master Tax Recon', badge: (state.masterReconTransfers || []).filter((t) => t.status === 'Preview Pending Approval').length, icon: <GitCompare className="w-3.5 h-3.5" /> },
     { id: 'fvu_recon', label: 'Challan & Q-Recon', icon: <Scale className="w-3.5 h-3.5" /> },
     { id: 'fvu_deductees', label: 'Deductee Breakup', icon: <Users className="w-3.5 h-3.5" /> },
     { id: 'fvu_reports', label: 'TDS Reports (10)', icon: <Printer className="w-3.5 h-3.5" /> },

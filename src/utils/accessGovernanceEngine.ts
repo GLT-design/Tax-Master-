@@ -56,6 +56,18 @@ export const GOVERNANCE_FEATURE_PERMISSIONS: Array<{
   { key: 'viewHistory', label: 'View History', group: 'Approvals & Admin', description: 'Inspect version history & audit trail logs' },
   { key: 'manageRecords', label: 'Manage Records', group: 'Approvals & Admin', description: 'Bulk organize, tag, lock & archive suite records' },
   { key: 'manageSettings', label: 'Manage Settings', group: 'Approvals & Admin', description: 'Configure suite-level policies & rules' },
+  { key: 'prepareChallan', label: 'Prepare Challan', group: 'Computation & Recon', description: 'Prepare Income Tax 280, TDS 281 & GST PMT-06 challans' },
+  { key: 'reviewChallan', label: 'Review Challan', group: 'Approvals & Admin', description: 'Review & stage prepared tax challans for portal payment' },
+  { key: 'authorizePayment', label: 'Authorize Portal Payment', group: 'Approvals & Admin', description: 'Initiate official portal payment handoff & verify CIN/CPIN' },
+  { key: 'viewPaymentReceipts', label: 'View Payment Receipts', group: 'Documents & Exchange', description: 'Inspect & download verified tax challan payment receipts' },
+  { key: 'manageLdcCertificates', label: 'Manage LDC Certificates', group: 'Computation & Recon', description: 'Create, validate, link & export Sec 197/195 Lower Deduction Certificates' },
+  { key: 'exportPaymentReports', label: 'Export Payment Reports', group: 'Documents & Exchange', description: 'Export Challan Payment & LDC utilisation Excel/PDF registers' },
+  { key: 'manageConsolidatedFiles', label: 'Manage Consolidated Files', group: 'Computation & Recon', description: 'Upload, decrypt & inspect TRACES Consolidated Files' },
+  { key: 'manageJustificationDefaults', label: 'Manage Justification Defaults', group: 'Computation & Recon', description: 'Analyse Justification Reports, update 9-stage resolution & verify closure' },
+  { key: 'prepareCorrections', label: 'Prepare C-Corrections', group: 'Computation & Recon', description: 'Prepare non-mutating TDS correction proposals in Conso & Rectification workspace' },
+  { key: 'approveReconciliations', label: 'Approve & Post Reconciliations', group: 'Approvals & Admin', description: 'Approve preview batches in Master Tax Reconciliation transfer queue' },
+  { key: 'manageStatutorySchemas', label: 'Manage Statutory Schemas', group: 'Approvals & Admin', description: 'Configure Act 1961 / Act 2025 official return schema versions & spec availability' },
+  { key: 'accessPortalWorkflows', label: 'Access Portal Workflows', group: 'Approvals & Admin', description: 'Launch TRACES, Protean & Income Tax portal compliance handoffs' },
 ];
 
 export const DEFAULT_SECTION_ORDER: DashboardSectionId[] = [
@@ -386,6 +398,18 @@ export function getDefaultFeaturePermissionsForRole(role?: AppUserRole | string)
       viewHistory: true,
       manageRecords: true,
       manageSettings: false,
+      prepareChallan: true,
+      reviewChallan: true,
+      authorizePayment: false,
+      viewPaymentReceipts: true,
+      manageLdcCertificates: true,
+      exportPaymentReports: true,
+      manageConsolidatedFiles: true,
+      manageJustificationDefaults: true,
+      prepareCorrections: true,
+      approveReconciliations: true,
+      manageStatutorySchemas: false,
+      accessPortalWorkflows: true,
     };
   }
   if (r === 'Team Leader') {
@@ -408,6 +432,18 @@ export function getDefaultFeaturePermissionsForRole(role?: AppUserRole | string)
       viewHistory: true,
       manageRecords: false,
       manageSettings: false,
+      prepareChallan: true,
+      reviewChallan: true,
+      authorizePayment: false,
+      viewPaymentReceipts: true,
+      manageLdcCertificates: false,
+      exportPaymentReports: true,
+      manageConsolidatedFiles: true,
+      manageJustificationDefaults: true,
+      prepareCorrections: true,
+      approveReconciliations: false,
+      manageStatutorySchemas: false,
+      accessPortalWorkflows: true,
     };
   }
   return {
@@ -429,6 +465,18 @@ export function getDefaultFeaturePermissionsForRole(role?: AppUserRole | string)
     viewHistory: false,
     manageRecords: false,
     manageSettings: false,
+    prepareChallan: false,
+    reviewChallan: false,
+    authorizePayment: false,
+    viewPaymentReceipts: false,
+    manageLdcCertificates: false,
+    exportPaymentReports: false,
+    manageConsolidatedFiles: r === 'Staff',
+    manageJustificationDefaults: r === 'Staff',
+    prepareCorrections: r === 'Staff',
+    approveReconciliations: false,
+    manageStatutorySchemas: false,
+    accessPortalWorkflows: false,
   };
 }
 
@@ -658,6 +706,15 @@ export function filterAppStateForUser(state: AppState, user: AppUser | null | un
       accountingVouchers: clientScoped(state.accountingVouchers),
       tdsInvoices: clientScoped(state.tdsInvoices),
       tdsInvoiceDeductees: clientScoped(state.tdsInvoiceDeductees),
+      ldcCertificates: clientScoped(state.ldcCertificates),
+      unifiedChallans: clientScoped(state.unifiedChallans),
+      challanAuditLogs: clientScoped(state.challanAuditLogs),
+      form141Schedules: clientScoped(state.form141Schedules),
+      form142VdaEntries: clientScoped(state.form142VdaEntries),
+      tracesConsolidatedFiles: clientScoped(state.tracesConsolidatedFiles),
+      justificationReports: clientScoped(state.justificationReports),
+      masterTaxReconciliationRuns: clientScoped(state.masterTaxReconciliationRuns),
+      masterReconTransfers: clientScoped(state.masterReconTransfers),
       appUsers: maskedUsers,
     };
   }
@@ -742,6 +799,33 @@ export function filterAppStateForUser(state: AppState, user: AppUser | null | un
     fvuRecords: hasSuite('tds') ? clientScoped(state.fvuRecords) : [],
     tdsInvoices: hasSuite('tds') ? clientScoped(state.tdsInvoices) : [],
     tdsInvoiceDeductees: hasSuite('tds') ? clientScoped(state.tdsInvoiceDeductees) : [],
+    ldcCertificates: hasSuite('tds') ? clientScoped(state.ldcCertificates) : [],
+    form141Schedules: hasSuite('tds') ? clientScoped(state.form141Schedules) : [],
+    form142VdaEntries: hasSuite('tds') ? clientScoped(state.form142VdaEntries) : [],
+    tracesConsolidatedFiles: hasSuite('tds') ? clientScoped(state.tracesConsolidatedFiles) : [],
+    justificationReports: hasSuite('tds') ? clientScoped(state.justificationReports) : [],
+    masterTaxReconciliationRuns:
+      hasSuite('tds') || hasSuite('incometax')
+        ? clientScoped(state.masterTaxReconciliationRuns)
+        : [],
+    masterReconTransfers:
+      hasSuite('tds') || hasSuite('incometax')
+        ? clientScoped(state.masterReconTransfers)
+        : [],
+    unifiedChallans:
+      hasSuite('tds') || hasSuite('gst') || hasSuite('incometax')
+        ? clientScoped(state.unifiedChallans).filter((ch) => {
+            if (!ch) return false;
+            if (ch.challanType === 'Challan 280') return hasSuite('incometax');
+            if (ch.challanType === 'Challan 281') return hasSuite('tds');
+            if (ch.challanType === 'PMT-06') return hasSuite('gst');
+            return false;
+          })
+        : [],
+    challanAuditLogs:
+      hasSuite('tds') || hasSuite('gst') || hasSuite('incometax')
+        ? clientScoped(state.challanAuditLogs)
+        : [],
     accountGroups: hasSuite('accounting') ? clientScoped(state.accountGroups) : [],
     ledgerAccounts: hasSuite('accounting') ? clientScoped(state.ledgerAccounts) : [],
     costCentres: hasSuite('accounting') ? clientScoped(state.costCentres) : [],

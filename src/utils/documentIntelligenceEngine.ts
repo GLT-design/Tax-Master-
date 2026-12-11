@@ -11,17 +11,23 @@ import {
   DocumentBankStatementExtract,
   DocumentBatchRecord,
   DocumentExtractedFinancialSummary,
+  DocumentExtractedTable,
+  DocumentExtractionQualityReport,
+  DocumentForm16AExtract,
   DocumentForm16Extract,
+  DocumentForm168Extract,
   DocumentForm26AsExtract,
   DocumentForm26AsPartARow,
   DocumentForm26AsPartCRow,
   DocumentIntelligenceCategory,
   DocumentIntelligenceRecord,
+  DocumentInterpretedTransaction,
   DocumentItrExtract,
   DocumentManualCorrection,
   DocumentPanExtract,
   DocumentProcessingErrorEntry,
   DocumentReconciliationItem,
+  DocumentSupportingExtract,
   DocumentTisExtract,
   ItImportedRecord,
   ItrFilingRecord,
@@ -39,8 +45,29 @@ import {
 } from './itrPrefillPipeline';
 import { computeOldVsNewTax } from './practiceSuites';
 import { decodeUploadedTextBuffer } from './xmlFinancialEngine';
+import {
+  detectTrueFormatSignature,
+  extractHtmlTablesAndText,
+  extractPdfViaPdfjs,
+  extractWordDocumentContent,
+  mapSpreadsheetHeadersToSemanticFields,
+} from './documentSemanticMapper';
+import {
+  buildInterpretedTransactionsFromExtracts,
+  buildQualityReportForDocument,
+  classifyDocumentCategoryAdaptive,
+  extractStructuredXmlContent,
+  parseAisAdaptive,
+  parseDelimitedGrid,
+  parseForm16AAdaptive,
+  parseForm16Adaptive,
+  parseForm168Adaptive,
+  parseForm26AsAdaptive,
+  parseSupportingDocumentAdaptive,
+  parseTisAdaptive,
+} from './documentProfileParsers';
 
-export const DOC_INTEL_PARSER_VERSION = 'DI-2026.12.1';
+export const DOC_INTEL_PARSER_VERSION = 'DI-2026.12.2';
 
 const PAN_REGEX = /\b([A-Z]{5}[0-9]{4}[A-Z])\b/g;
 const TAN_REGEX = /\b([A-Z]{4}[0-9]{5}[A-Z])\b/g;
@@ -53,6 +80,7 @@ export interface UploadedRawFileInput {
   sizeBytes?: number;
   buffer: ArrayBuffer;
   previewDataUrl?: string;
+  password?: string;
 }
 
 export interface BatchProcessOptions {
@@ -63,12 +91,20 @@ export interface BatchProcessOptions {
   uploaderName: string;
   clients?: ClientMaster[];
   existingRecords?: DocumentIntelligenceRecord[];
+  passwordsByFile?: Record<string, string>;
   ocrFallback?: (params: {
     fileName: string;
     mimeType: string;
     buffer: ArrayBuffer;
     textHint?: string;
-  }) => Promise<{ text?: string; rows?: Array<Record<string, unknown>>; summary?: string } | null>;
+  }) => Promise<{
+    text?: string;
+    rows?: Array<Record<string, unknown>>;
+    summary?: string;
+    detectedPan?: string;
+    detectedTan?: string;
+    detectedPeriod?: string;
+  } | null>;
 }
 
 export interface BatchProcessOutput {
@@ -1176,14 +1212,18 @@ function parseBankStatementSpreadsheetOrText(params: {
   }
 
   if (params.rows && params.rows.length > 0) {
-    // Locate header row
+    // Locate header row using semantic vocabulary (supports varied bank & third-party spreadsheet headings)
     let headerIdx = -1;
     let headers: string[] = [];
-    for (let i = 0; i < Math.min(params.rows.length, 25); i++) {
+    for (let i = 0; i < Math.min(params.rows.length, 30); i++) {
       const cells = params.rows[i].map((c) => String(c || '').trim().toLowerCase());
+      const mappedCheck = mapSpreadsheetHeadersToSemanticFields(params.rows[i]);
       if (
-        cells.some((c) => /date|txn/.test(c)) &&
-        cells.some((c) => /debit|withdrawal|dr\b|credit|deposit|cr\b|amount/.test(c))
+        (cells.some((c) => /date|txn/.test(c)) || mappedCheck.date >= 0) &&
+        (cells.some((c) => /debit|withdrawal|dr\b|credit|deposit|cr\b|amount|amt/.test(c)) ||
+          mappedCheck.debit >= 0 ||
+          mappedCheck.credit >= 0 ||
+          mappedCheck.grossAmount >= 0)
       ) {
         headerIdx = i;
         headers = cells;
@@ -1192,12 +1232,14 @@ function parseBankStatementSpreadsheetOrText(params: {
     }
 
     if (headerIdx >= 0) {
-      const idxDate = headers.findIndex((h) => /date/.test(h));
-      const idxNarr = headers.findIndex((h) => /narr|desc|partic|remark|detail/.test(h));
-      const idxDr = headers.findIndex((h) => /debit|withdrawal|dr\b/.test(h));
-      const idxCr = headers.findIndex((h) => /credit|deposit|cr\b/.test(h));
-      const idxBal = headers.findIndex((h) => /bal/.test(h));
-      const idxAmt = headers.findIndex((h) => /^amount/.test(h));
+      const semMap = mapSpreadsheetHeadersToSemanticFields(params.rows[headerIdx]);
+      const idxDate = semMap.date >= 0 ? semMap.date : headers.findIndex((h) => /date|txn/.test(h));
+      const idxNarr =
+        semMap.description >= 0 ? semMap.description : headers.findIndex((h) => /narr|desc|partic|remark|detail/.test(h));
+      const idxDr = semMap.debit >= 0 ? semMap.debit : headers.findIndex((h) => /debit|withdrawal|\bdr\b|dr\s*amt/.test(h));
+      const idxCr = semMap.credit >= 0 ? semMap.credit : headers.findIndex((h) => /credit|deposit|\bcr\b|cr\s*amt/.test(h));
+      const idxBal = semMap.balance >= 0 ? semMap.balance : headers.findIndex((h) => /bal/.test(h));
+      const idxAmt = semMap.grossAmount >= 0 ? semMap.grossAmount : headers.findIndex((h) => /^amount/.test(h));
       const idxType = headers.findIndex((h) => /type|dr\/cr/.test(h));
 
       for (const row of params.rows.slice(headerIdx + 1)) {
@@ -1254,18 +1296,30 @@ function parseBankStatementSpreadsheetOrText(params: {
         }
       }
     }
+    if (params.text) {
+      if (openingBalance === null) {
+        openingBalance = firstPresentNumber(
+          params.text.match(/Opening\s*Balance\s*[:\-|]?\s*(?:Rs\.?|INR|₹)?\s*([0-9,]+(?:\.[0-9]+)?)/i)?.[1]
+        );
+      }
+      if (closingBalance === null) {
+        closingBalance = firstPresentNumber(
+          params.text.match(/Closing\s*Balance\s*[:\-|]?\s*(?:Rs\.?|INR|₹)?\s*([0-9,]+(?:\.[0-9]+)?)/i)?.[1]
+        );
+      }
+    }
   } else if (params.text) {
     openingBalance = firstPresentNumber(
-      params.text.match(/Opening\s*Balance\s*[:\-]?\s*(?:Rs\.?|INR|₹)?\s*([0-9,]+(?:\.[0-9]+)?)/i)?.[1]
+      params.text.match(/Opening\s*Balance\s*[:\-|]?\s*(?:Rs\.?|INR|₹)?\s*([0-9,]+(?:\.[0-9]+)?)/i)?.[1]
     );
     closingBalance = firstPresentNumber(
-      params.text.match(/Closing\s*Balance\s*[:\-]?\s*(?:Rs\.?|INR|₹)?\s*([0-9,]+(?:\.[0-9]+)?)/i)?.[1]
+      params.text.match(/Closing\s*Balance\s*[:\-|]?\s*(?:Rs\.?|INR|₹)?\s*([0-9,]+(?:\.[0-9]+)?)/i)?.[1]
     );
     const crSum = firstPresentNumber(
-      params.text.match(/Total\s*Credits?\s*[:\-]?\s*(?:Rs\.?|INR|₹)?\s*([0-9,]+(?:\.[0-9]+)?)/i)?.[1]
+      params.text.match(/Total\s*Credits?\s*[:\-|]?\s*(?:Rs\.?|INR|₹)?\s*([0-9,]+(?:\.[0-9]+)?)/i)?.[1]
     );
     const drSum = firstPresentNumber(
-      params.text.match(/Total\s*Debits?\s*[:\-]?\s*(?:Rs\.?|INR|₹)?\s*([0-9,]+(?:\.[0-9]+)?)/i)?.[1]
+      params.text.match(/Total\s*Debits?\s*[:\-|]?\s*(?:Rs\.?|INR|₹)?\s*([0-9,]+(?:\.[0-9]+)?)/i)?.[1]
     );
     if (crSum !== null) {
       totalCredits = crSum;
@@ -1431,16 +1485,28 @@ async function processSingleFileItem(params: {
       ? 'application/json'
       : ext === 'pdf'
       ? 'application/pdf'
-      : ext === 'xlsx' || ext === 'xls'
+      : ext === 'xlsx' || ext === 'xls' || ext === 'xlsm'
       ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
       : ext === 'csv'
       ? 'text/csv'
+      : ext === 'tsv'
+      ? 'text/tab-separated-values'
+      : ext === 'html' || ext === 'htm'
+      ? 'text/html'
+      : ext === 'docx'
+      ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+      : ext === 'doc'
+      ? 'application/msword'
       : ext === 'xml'
       ? 'application/xml'
       : ext === 'png'
       ? 'image/png'
       : ext === 'jpg' || ext === 'jpeg'
       ? 'image/jpeg'
+      : ext === 'tif' || ext === 'tiff'
+      ? 'image/tiff'
+      : ext === 'bmp'
+      ? 'image/bmp'
       : 'application/octet-stream');
 
   // Security block check for dangerous executables / empty files
@@ -1530,22 +1596,41 @@ async function processSingleFileItem(params: {
   );
   const versionNumber = priorNameVersions.length > 0 ? Math.max(...priorNameVersions.map((r) => r.versionNumber)) + 1 : 1;
 
-  // Format-specific extraction
-  let detectedFormat: DocumentIntelligenceRecord['detectedFormat'] = 'UNKNOWN';
+  // True binary/content format detection (even when extension was renamed or mislabeled)
+  const formatSig =
+    fileSizeBytes > 0
+      ? await detectTrueFormatSignature({
+          fileName: input.fileName,
+          mimeType,
+          buffer: input.buffer,
+        })
+      : { detectedFormat: 'UNKNOWN' as const, signatureLabel: 'Empty File (0 Bytes)' };
+
+  let detectedFormat: DocumentIntelligenceRecord['detectedFormat'] = formatSig.detectedFormat;
   let isScannedOrImage = false;
+  let isEncryptedPdf = false;
+  let passwordApplied = false;
   let textContent = '';
   let jsonObj: Record<string, any> | null = null;
   let rawJsonString: string | undefined;
   let sheetRows: any[][] | undefined;
+  const extractedTables: DocumentExtractedTable[] = [];
+  let pagesOrSheetsProcessed = 1;
+  let sheetOrSectionNames: string[] = [];
+  let extractionMethod = formatSig.signatureLabel;
+  let parserProfileUsed = 'Adaptive-Parser-v2';
 
   let financials = emptyFinancialSummary();
   let aisExtract: DocumentAisExtract | undefined;
   let tisExtract: DocumentTisExtract | undefined;
   let form26AsExtract: DocumentForm26AsExtract | undefined;
+  let form168Extract: DocumentForm168Extract | undefined;
   let itrExtract: DocumentItrExtract | undefined;
   let form16Extract: DocumentForm16Extract | undefined;
+  let form16AExtract: DocumentForm16AExtract | undefined;
   let bankExtract: DocumentBankStatementExtract | undefined;
   let panCardExtract: DocumentPanExtract | undefined;
+  let supportingExtract: DocumentSupportingExtract | undefined;
 
   let extractedPan: string | null = null;
   let extractedTan: string | null = null;
@@ -1556,19 +1641,221 @@ async function processSingleFileItem(params: {
   const unmappedKeys: string[] = [];
   const validationWarnings: string[] = [];
   const validationErrors: string[] = [];
+  const doubtfulFields: string[] = [];
   let errorCategory: DocumentProcessingErrorEntry['errorCategory'] | null = null;
   let extractionStatus: DocumentIntelligenceRecord['extractionStatus'] = 'Extracted';
   let confidenceLevel: ConfidenceLevel = 'High';
   let category: DocumentIntelligenceCategory = 'Other';
   let categoryConfidence: ConfidenceLevel = 'Low';
 
+  if (formatSig.extensionMismatchNote) {
+    validationWarnings.push(formatSig.extensionMismatchNote);
+  }
+
+  const filePassword =
+    input.password ||
+    options.passwordsByFile?.[input.fileName] ||
+    options.passwordsByFile?.[input.fileName.split(/[\\/]/).pop() || ''];
+
+  const applyStructuredTextOrTableProfile = async (
+    targetCat: DocumentIntelligenceCategory,
+    txt: string,
+    tables: DocumentExtractedTable[],
+    rowsFallback?: any[][]
+  ) => {
+    extractedPan = extractPanFromText(txt) || extractedPan;
+    extractedTan = extractTanFromText(txt) || extractedTan;
+    extractedGstin = extractGstinFromText(txt) || extractedGstin;
+    const yp = extractRegexYearMetadata(txt);
+    extractedAy = yp.ay || extractedAy;
+    extractedFy = yp.fy || extractedFy;
+
+    if (targetCat === 'AIS') {
+      parserProfileUsed = 'AIS-SFT-Feedback-Profile-v2';
+      const aisParsed = parseAisAdaptive({ text: txt, tables });
+      aisExtract = aisParsed.aisExtract;
+      financials = aisParsed.financials;
+      extractedPan = aisExtract.pan || extractedPan;
+      extractedName = aisExtract.taxpayerName || extractedName;
+      extractedAy = aisExtract.ay || extractedAy;
+      extractedFy = aisExtract.fy || extractedFy;
+      if (aisExtract.lines.length === 0 && financials.grossTotalIncome === null) {
+        extractionStatus = 'Partial';
+        confidenceLevel = 'Low';
+        doubtfulFields.push('AIS Information Lines');
+      }
+    } else if (targetCat === 'TIS') {
+      parserProfileUsed = 'TIS-Processed-Derived-Profile-v2';
+      const tisParsed = parseTisAdaptive({ text: txt, tables });
+      tisExtract = tisParsed.tisExtract;
+      financials = tisParsed.financials;
+      extractedPan = tisExtract.pan || extractedPan;
+      extractedName = tisExtract.taxpayerName || extractedName;
+      extractedAy = tisExtract.ay || extractedAy;
+      extractedFy = tisExtract.fy || extractedFy;
+      if (tisExtract.categories.length === 0 && financials.grossTotalIncome === null) {
+        extractionStatus = 'Partial';
+        confidenceLevel = 'Low';
+        doubtfulFields.push('TIS Categories');
+      }
+    } else if (targetCat === 'Form26AS') {
+      parserProfileUsed = 'Form26AS-PartABCDE-Profile-v2';
+      const f26 = parseForm26AsAdaptive({ text: txt, tables });
+      form26AsExtract = f26.form26AsExtract;
+      financials = f26.financials;
+      extractedPan = form26AsExtract.pan || extractedPan;
+      extractedName = form26AsExtract.assesseeName || extractedName;
+      extractedAy = form26AsExtract.ay || extractedAy;
+      extractedFy = form26AsExtract.fy || extractedFy;
+      if (form26AsExtract.partARows.length === 0 && form26AsExtract.partCChallanRows.length === 0 && financials.tdsAmount === null) {
+        extractionStatus = 'Partial';
+        confidenceLevel = 'Low';
+        doubtfulFields.push('Form 26AS Part A / Part C Rows');
+        validationWarnings.push('Form 26AS had no structured TDS/Challan rows extracted; inspect original preview.');
+      }
+    } else if (targetCat === 'Form168') {
+      parserProfileUsed = 'Form168-Act2025-AnnualTaxStmt-v1';
+      const f168 = parseForm168Adaptive({ text: txt, tables });
+      form168Extract = f168.form168Extract;
+      financials = f168.financials;
+      extractedPan = form168Extract.pan || extractedPan;
+      extractedName = form168Extract.assesseeName || extractedName;
+      extractedAy = form168Extract.ay || extractedAy;
+      extractedFy = form168Extract.fy || extractedFy;
+      if (form168Extract.tdsRows.length === 0 && form168Extract.taxesPaidRows.length === 0 && financials.tdsAmount === null) {
+        extractionStatus = 'Partial';
+        confidenceLevel = 'Low';
+        doubtfulFields.push('Form 168 TDS / Taxes Paid Schedules');
+      }
+    } else if (targetCat === 'Form16A' || targetCat === 'Form131' || targetCat === 'Form132' || targetCat === 'Form133') {
+      parserProfileUsed = `${targetCat}-Cert-Profile-v2`;
+      const f16a = parseForm16AAdaptive({ text: txt, tables });
+      form16AExtract = f16a.form16AExtract;
+      financials = f16a.financials;
+      if (targetCat === 'Form133' && financials.tdsAmount !== null && financials.tcsAmount === null) {
+        financials.tcsAmount = financials.tdsAmount;
+      }
+      extractedPan = form16AExtract.deducteePan || extractedPan;
+      extractedName = form16AExtract.deducteeName || extractedName;
+      extractedTan = form16AExtract.deductorTan || extractedTan;
+      extractedAy = form16AExtract.ay || extractedAy;
+      extractedFy = form16AExtract.fy || extractedFy;
+    } else if (targetCat === 'Form16' || targetCat === 'Form130') {
+      parserProfileUsed = `${targetCat}-SalaryPartAB-Validator-v2`;
+      const f16 = parseForm16Adaptive(txt);
+      form16Extract = f16.form16Extract;
+      financials = f16.financials;
+      validationWarnings.push(...f16.validationWarnings);
+      extractedPan = form16Extract.employeePan || extractedPan;
+      extractedName = form16Extract.employeeName || extractedName;
+      extractedTan = form16Extract.employerTan || extractedTan;
+      extractedAy = form16Extract.ay || extractedAy;
+      extractedFy = form16Extract.fy || extractedFy;
+      if (form16Extract.partABValidatedMatch === false) {
+        doubtfulFields.push('Form 16 / 130 Part A vs Part B Identity');
+      }
+    } else if (targetCat === 'PANCard') {
+      parserProfileUsed = 'PAN-Identity-Profile-v2';
+      const panParsed = parsePanCardFromText(txt);
+      panCardExtract = panParsed.panExtract;
+      extractedPan = panCardExtract.pan || extractedPan;
+      extractedName = panCardExtract.name || extractedName;
+    } else if (targetCat === 'BankStatement') {
+      parserProfileUsed = 'Bank-Ledger-Adaptive-v2';
+      const txnTable = tables.find((t) => {
+        const m = mapSpreadsheetHeadersToSemanticFields(t.headers);
+        return m.debit >= 0 || m.credit >= 0 || m.grossAmount >= 0;
+      });
+      const rowsForBank = txnTable
+        ? [txnTable.headers, ...txnTable.rows]
+        : rowsFallback || (tables.length > 0 ? [tables[0].headers, ...tables[0].rows] : undefined);
+      const b = parseBankStatementSpreadsheetOrText({ rows: rowsForBank, text: txt });
+      bankExtract = b.bankExtract;
+      financials = b.financials;
+      extractedPan = b.pan || extractedPan;
+      extractedName = b.bankExtract.accountHolderName || extractedName;
+      extractedAy = b.ay || extractedAy;
+      extractedFy = b.fy || extractedFy;
+    } else if (
+      targetCat === 'InterestCertificate' ||
+      targetCat === 'CapitalGainsStatement' ||
+      targetCat === 'TaxChallan' ||
+      targetCat === 'InvestmentProof' ||
+      targetCat === 'SalarySlip' ||
+      targetCat === 'ForeignIncomeFTC'
+    ) {
+      parserProfileUsed = `Supporting-${targetCat}-Profile-v2`;
+      const sup = parseSupportingDocumentAdaptive({ category: targetCat, text: txt, tables });
+      supportingExtract = sup.supportingExtract;
+      financials = sup.financials;
+      extractedPan = sup.pan || extractedPan;
+      extractedTan = sup.tan || extractedTan;
+      extractedName = sup.extractedName || extractedName;
+      extractedAy = sup.ay || extractedAy;
+      extractedFy = sup.fy || extractedFy;
+    } else {
+      parserProfileUsed = 'Generic-ITR-TaxText-Profile-v2';
+      extractedName =
+        txt.match(/(?:Assessee\s*Name|Taxpayer\s*Name|Name)\s*[:\-]\s*([A-Za-z0-9 .,&()'-]{3,70})/i)?.[1]?.trim() ||
+        extractedName;
+      financials.grossTotalIncome = firstPresentNumber(
+        txt.match(/Gross\s+Total\s+Income\s*[:\-]?\s*(?:Rs\.?|INR|₹)?\s*([0-9,]+(?:\.[0-9]+)?)/i)?.[1]
+      );
+      financials.chapterViaDeductions = firstPresentNumber(
+        txt.match(/(?:Chapter\s+VI-?A\s+Deductions|Total\s+Deductions)\s*[:\-]?\s*(?:Rs\.?|INR|₹)?\s*([0-9,]+(?:\.[0-9]+)?)/i)?.[1]
+      );
+      financials.taxableIncome = firstPresentNumber(
+        txt.match(/Total\s+Income\s*[:\-]?\s*(?:Rs\.?|INR|₹)?\s*([0-9,]+(?:\.[0-9]+)?)/i)?.[1]
+      );
+      financials.tdsAmount = firstPresentNumber(
+        txt.match(/(?:Total\s+(?:TDS|Tax\s+Paid)|TDS\s+Credit)\s*[:\-]?\s*(?:Rs\.?|INR|₹)?\s*([0-9,]+(?:\.[0-9]+)?)/i)?.[1]
+      );
+      financials.totalTaxPaidOrCredit = financials.tdsAmount;
+      financials.totalTaxLiability = firstPresentNumber(
+        txt.match(/(?:Total\s+Tax\s+Payable|Net\s+Tax\s+Liability|Tax\s+Payable)\s*[:\-]?\s*(?:Rs\.?|INR|₹)?\s*([0-9,]+(?:\.[0-9]+)?)/i)?.[1]
+      );
+      if (targetCat === 'FiledITR' || targetCat === 'PrefilledITR') {
+        const ackM = txt.match(/(?:Acknowledgement\s*(?:No\.?|Number)|Ack\.?\s*No\.?)\s*[:\-]?\s*([0-9]{10,20})/i);
+        const formM = txt.match(/\b(ITR[-\s]?[1-7U])\b/i);
+        const filingDateM = txt.match(/(?:Date\s+of\s+Filing|Filed\s+on)\s*[:\-]?\s*(\d{2}[-/]\d{2}[-/]\d{4}|\d{4}-\d{2}-\d{2})/i);
+        itrExtract = {
+          formType: formM ? formM[1].toUpperCase().replace(/\s+/, '-') : null,
+          schemaVersion: null,
+          filingStatus: ackM ? 'Filed' : null,
+          regime: /new\s+regime|115BAC/i.test(txt) ? 'New Regime (115BAC)' : /old\s+regime/i.test(txt) ? 'Old Regime' : null,
+          taxpayerName: extractedName,
+          pan: extractedPan,
+          ay: extractedAy,
+          fy: extractedFy,
+          ackNo: ackM?.[1] || null,
+          filingDate: filingDateM?.[1] || null,
+          salaryIncome: financials.salaryIncome,
+          housePropertyIncome: financials.housePropertyIncome,
+          businessIncome: financials.businessIncome,
+          capitalGains: financials.capitalGainsIncome,
+          otherSourcesIncome: financials.otherSourcesIncome,
+          grossTotalIncome: financials.grossTotalIncome,
+          deductionsVia: financials.chapterViaDeductions,
+          totalIncome: financials.taxableIncome,
+          totalTaxPayable: financials.totalTaxLiability,
+          tdsCredit: financials.tdsAmount,
+          advanceSelfAssessmentTax: financials.advanceSelfTax,
+          netPayableOrRefund: null,
+          unmappedKeysCount: 0,
+          unmappedKeys: [],
+        };
+      }
+      confidenceLevel = financials.grossTotalIncome !== null || extractedPan ? 'Medium' : 'Low';
+    }
+  };
+
   try {
     if (fileSizeBytes === 0) {
       throw new Error('Uploaded file is 0 bytes (empty file).');
     }
 
-    if (ext === 'json' || mimeType.includes('json')) {
-      detectedFormat = 'JSON';
+    if (detectedFormat === 'JSON') {
+      extractionMethod = 'Structured JSON Schema Parser';
       const decoded = decodeUploadedTextBuffer(input.buffer);
       rawJsonString = decoded;
       try {
@@ -1581,8 +1868,8 @@ async function processSingleFileItem(params: {
         errorCategory = 'Corrupt File';
         throw new Error(`Malformed JSON syntax: ${jsonErr?.message || 'Unable to parse JSON'}`);
       }
-      textContent = decoded.slice(0, 4000);
-      const cls = classifyDocumentCategoryFromHints({
+      textContent = decoded.slice(0, 6000);
+      const cls = classifyDocumentCategoryAdaptive({
         fileName: input.fileName,
         text: textContent,
         jsonObj,
@@ -1593,7 +1880,8 @@ async function processSingleFileItem(params: {
 
       const currentJson = jsonObj as Record<string, any>;
       if (category === 'AIS') {
-        const aisParsed = parseAisJsonObject(currentJson);
+        parserProfileUsed = 'AIS-JSON-SFT-Feedback-v2';
+        const aisParsed = parseAisAdaptive({ jsonObj: currentJson });
         aisExtract = aisParsed.aisExtract;
         financials = aisParsed.financials;
         extractedPan = aisExtract.pan || extractPanFromText(decoded);
@@ -1601,15 +1889,26 @@ async function processSingleFileItem(params: {
         extractedAy = aisExtract.ay;
         extractedFy = aisExtract.fy;
       } else if (category === 'TIS') {
-        const tisParsed = parseTisJsonObject(currentJson);
+        parserProfileUsed = 'TIS-JSON-Processed-Derived-v2';
+        const tisParsed = parseTisAdaptive({ jsonObj: currentJson });
         tisExtract = tisParsed.tisExtract;
         financials = tisParsed.financials;
         extractedPan = tisExtract.pan || extractPanFromText(decoded);
         extractedName = tisExtract.taxpayerName;
         extractedAy = tisExtract.ay;
         extractedFy = tisExtract.fy;
+      } else if (category === 'Form168') {
+        parserProfileUsed = 'Form168-JSON-Act2025-v1';
+        const f168 = parseForm168Adaptive({ jsonObj: currentJson });
+        form168Extract = f168.form168Extract;
+        financials = f168.financials;
+        extractedPan = form168Extract.pan || extractPanFromText(decoded);
+        extractedName = form168Extract.assesseeName;
+        extractedAy = form168Extract.ay;
+        extractedFy = form168Extract.fy;
       } else if (category === 'Form26AS') {
-        const f26 = parseForm26AsFromTextOrJson({ jsonObj: currentJson });
+        parserProfileUsed = 'Form26AS-JSON-Profile-v2';
+        const f26 = parseForm26AsAdaptive({ jsonObj: currentJson });
         form26AsExtract = f26.form26AsExtract;
         financials = f26.financials;
         extractedPan = form26AsExtract.pan || extractPanFromText(decoded);
@@ -1617,6 +1916,7 @@ async function processSingleFileItem(params: {
         extractedAy = form26AsExtract.ay;
         extractedFy = form26AsExtract.fy;
       } else if (category === 'PrefilledITR' || category === 'FiledITR') {
+        parserProfileUsed = 'ITR-Schema-1to7U-Pipeline-v2';
         const insp = await inspectItrFileStructure(input.fileName, input.buffer);
         const docHint = 'PrefilledITR' as const;
         try {
@@ -1794,7 +2094,6 @@ async function processSingleFileItem(params: {
         extractedAy = b.ay;
         extractedFy = b.fy;
       } else {
-        // Generic JSON: still extract PAN/AY if present without crashing
         extractedPan = extractPanFromText(decoded);
         extractedName = currentJson.name || currentJson.taxpayerName || currentJson.clientName || null;
         const yp = normalizeYearPair(currentJson.ay || null, currentJson.fy || null);
@@ -1804,151 +2103,101 @@ async function processSingleFileItem(params: {
         financials.tdsAmount = firstPresentNumber(currentJson.tds, currentJson.tdsAmount);
         confidenceLevel = 'Low';
         extractionStatus = 'Partial';
+        doubtfulFields.push('JSON Schema Structure');
         validationWarnings.push('Unrecognized JSON schema — extracted top-level metadata only.');
       }
-    } else if (ext === 'pdf' || mimeType.includes('pdf')) {
-      detectedFormat = 'PDF';
-      const pdfRes = await extractPdfTextBestEffort(input.buffer);
-      if (!pdfRes.isValidPdfHeader) {
-        errorCategory = 'Corrupt File';
-        throw new Error(`Invalid PDF file header in "${input.fileName}". File may be corrupted or renamed.`);
-      }
-      textContent = pdfRes.text;
-      isScannedOrImage = pdfRes.isScannedOrImage;
+    } else if (detectedFormat === 'PDF') {
+      extractionMethod = 'PDF.js Coordinate Layout + Stream Fallback';
+      const pdfjsRes = await extractPdfViaPdfjs(input.buffer, filePassword);
 
-      // Optional online OCR fallback for scanned PDFs
-      if (isScannedOrImage && options.ocrFallback) {
-        try {
-          const ocrRes = await options.ocrFallback({
-            fileName: input.fileName,
-            mimeType,
-            buffer: input.buffer,
-            textHint: textContent,
-          });
-          if (ocrRes?.text && ocrRes.text.trim().length > 20) {
-            textContent = ocrRes.text.trim();
-            isScannedOrImage = false;
-            validationWarnings.push('Processed via Server AI OCR extraction; review extracted values before approval.');
-          }
-        } catch {
-          // Non-fatal: report OCR requirement cleanly below
-        }
-      }
-
-      const cls = classifyDocumentCategoryFromHints({
-        fileName: input.fileName,
-        text: textContent,
-        categoryOverride: options.categoryOverride,
-      });
-      category = cls.category;
-      categoryConfidence = cls.confidence;
-
-      if (isScannedOrImage || textContent.trim().length < 15) {
-        extractionStatus = 'OCR / Review Required';
+      if (pdfjsRes.passwordRequired) {
+        isEncryptedPdf = true;
+        extractionStatus = 'Password Required';
         confidenceLevel = 'Low';
+        errorCategory = 'Encrypted / Password Required';
         validationWarnings.push(
-          'Scanned / image-based PDF detected with minimal selectable text. OCR extraction or manual verification required before applying to tax return.'
+          pdfjsRes.errorMessage || 'PDF is password-protected. Provide authorised password to decrypt and extract.'
         );
+        const clsPwd = classifyDocumentCategoryAdaptive({
+          fileName: input.fileName,
+          text: '',
+          categoryOverride: options.categoryOverride,
+        });
+        category = clsPwd.category;
+        categoryConfidence = 'Low';
+        doubtfulFields.push('PDF Password Required');
       } else {
-        extractedPan = extractPanFromText(textContent);
-        extractedTan = extractTanFromText(textContent);
-        extractedGstin = extractGstinFromText(textContent);
-        const yp = extractRegexYearMetadata(textContent);
-        extractedAy = yp.ay;
-        extractedFy = yp.fy;
+        if (filePassword) passwordApplied = true;
+        const bestEffort = await extractPdfTextBestEffort(input.buffer);
+        if (!bestEffort.isValidPdfHeader && pdfjsRes.text.trim().length === 0) {
+          errorCategory = 'Corrupt File';
+          throw new Error(`Invalid PDF file header in "${input.fileName}". File may be corrupted or renamed.`);
+        }
+        pagesOrSheetsProcessed = Math.max(pdfjsRes.pageCount || 1, bestEffort.pageCountEstimate || 1);
+        sheetOrSectionNames = Array.from({ length: pagesOrSheetsProcessed }, (_, i) => `Page ${i + 1}`);
+        textContent =
+          pdfjsRes.text.trim().length >= bestEffort.text.trim().length
+            ? pdfjsRes.text.trim()
+            : bestEffort.text.trim();
+        if (pdfjsRes.text.trim().length > 0 && bestEffort.text.trim().length > pdfjsRes.text.trim().length * 1.4) {
+          textContent = bestEffort.text.trim();
+        }
+        isScannedOrImage = textContent.trim().length < 20;
 
-        if (category === 'Form26AS') {
-          const f26 = parseForm26AsFromTextOrJson({ text: textContent });
-          form26AsExtract = f26.form26AsExtract;
-          financials = f26.financials;
-          extractedPan = form26AsExtract.pan || extractedPan;
-          extractedName = form26AsExtract.assesseeName;
-          extractedAy = form26AsExtract.ay || extractedAy;
-          extractedFy = form26AsExtract.fy || extractedFy;
-          if (form26AsExtract.partARows.length === 0 && financials.tdsAmount === null) {
-            extractionStatus = 'Partial';
-            confidenceLevel = 'Low';
-            validationWarnings.push('Form 26AS PDF had no structured TDS rows extracted; inspect original preview.');
+        // AI OCR fallback for scanned / image-based PDFs
+        if (isScannedOrImage && options.ocrFallback) {
+          try {
+            const ocrRes = await options.ocrFallback({
+              fileName: input.fileName,
+              mimeType,
+              buffer: input.buffer,
+              textHint: textContent,
+            });
+            const ocrCombined = [
+              ocrRes?.text || '',
+              ocrRes?.summary || '',
+              Array.isArray(ocrRes?.rows) && ocrRes.rows.length > 0
+                ? ocrRes.rows.map((r) => Object.values(r).join(' | ')).join('\n')
+                : '',
+            ]
+              .filter(Boolean)
+              .join('\n')
+              .trim();
+            if (ocrCombined.length > 20) {
+              textContent = ocrCombined;
+              if (ocrRes?.detectedPan && !extractedPan) extractedPan = ocrRes.detectedPan;
+              if (ocrRes?.detectedTan && !extractedTan) extractedTan = ocrRes.detectedTan;
+              isScannedOrImage = false;
+              extractionMethod = 'AI Vision OCR Extraction Fallback';
+              confidenceLevel = 'Medium';
+              validationWarnings.push('Processed via Server AI OCR extraction; verify extracted values before ITR approval.');
+            }
+          } catch {
+            // Non-fatal: continue with OCR / Review Required flag
           }
-        } else if (category === 'Form16' || category === 'Form16A') {
-          const f16 = parseForm16FromText(textContent);
-          form16Extract = f16.form16Extract;
-          financials = f16.financials;
-          extractedPan = form16Extract.employeePan || extractedPan;
-          extractedName = form16Extract.employeeName;
-          extractedTan = form16Extract.employerTan || extractedTan;
-          extractedAy = form16Extract.ay || extractedAy;
-          extractedFy = form16Extract.fy || extractedFy;
-        } else if (category === 'PANCard') {
-          const panParsed = parsePanCardFromText(textContent);
-          panCardExtract = panParsed.panExtract;
-          extractedPan = panCardExtract.pan || extractedPan;
-          extractedName = panCardExtract.name;
-        } else if (category === 'BankStatement') {
-          const b = parseBankStatementSpreadsheetOrText({ text: textContent });
-          bankExtract = b.bankExtract;
-          financials = b.financials;
-          extractedPan = b.pan || extractedPan;
-          extractedName = b.bankExtract.accountHolderName;
-          extractedAy = b.ay || extractedAy;
-          extractedFy = b.fy || extractedFy;
+        }
+
+        const cls = classifyDocumentCategoryAdaptive({
+          fileName: input.fileName,
+          text: textContent,
+          categoryOverride: options.categoryOverride,
+        });
+        category = cls.category;
+        categoryConfidence = cls.confidence;
+
+        if (isScannedOrImage || textContent.trim().length < 15) {
+          extractionStatus = 'OCR / Review Required';
+          confidenceLevel = 'Low';
+          doubtfulFields.push('Scanned PDF Text Layer');
+          validationWarnings.push(
+            'Scanned / image-based PDF detected with minimal selectable text. OCR extraction or manual verification required before applying to tax return.'
+          );
         } else {
-          // Generic ITR-V / AIS / Return PDF text extraction
-          extractedName =
-            textContent.match(/(?:Assessee\s*Name|Taxpayer\s*Name|Name)\s*[:\-]\s*([A-Za-z0-9 .,&()'-]{3,70})/i)?.[1]?.trim() ||
-            null;
-          financials.grossTotalIncome = firstPresentNumber(
-            textContent.match(/Gross\s+Total\s+Income\s*[:\-]?\s*(?:Rs\.?|INR|₹)?\s*([0-9,]+(?:\.[0-9]+)?)/i)?.[1]
-          );
-          financials.chapterViaDeductions = firstPresentNumber(
-            textContent.match(/(?:Chapter\s+VI-?A\s+Deductions|Total\s+Deductions)\s*[:\-]?\s*(?:Rs\.?|INR|₹)?\s*([0-9,]+(?:\.[0-9]+)?)/i)?.[1]
-          );
-          financials.taxableIncome = firstPresentNumber(
-            textContent.match(/Total\s+Income\s*[:\-]?\s*(?:Rs\.?|INR|₹)?\s*([0-9,]+(?:\.[0-9]+)?)/i)?.[1]
-          );
-          financials.tdsAmount = firstPresentNumber(
-            textContent.match(/(?:Total\s+(?:TDS|Tax\s+Paid)|TDS\s+Credit)\s*[:\-]?\s*(?:Rs\.?|INR|₹)?\s*([0-9,]+(?:\.[0-9]+)?)/i)?.[1]
-          );
-          financials.totalTaxPaidOrCredit = financials.tdsAmount;
-          financials.totalTaxLiability = firstPresentNumber(
-            textContent.match(/(?:Total\s+Tax\s+Payable|Net\s+Tax\s+Liability|Tax\s+Payable)\s*[:\-]?\s*(?:Rs\.?|INR|₹)?\s*([0-9,]+(?:\.[0-9]+)?)/i)?.[1]
-          );
-          if (category === 'FiledITR' || category === 'PrefilledITR') {
-            const ackM = textContent.match(/(?:Acknowledgement\s*(?:No\.?|Number)|Ack\.?\s*No\.?)\s*[:\-]?\s*([0-9]{10,20})/i);
-            const formM = textContent.match(/\b(ITR[-\s]?[1-7U])\b/i);
-            const filingDateM = textContent.match(/(?:Date\s+of\s+Filing|Filed\s+on)\s*[:\-]?\s*(\d{2}[-/]\d{2}[-/]\d{4}|\d{4}-\d{2}-\d{2})/i);
-            itrExtract = {
-              formType: formM ? formM[1].toUpperCase().replace(/\s+/, '-') : null,
-              schemaVersion: null,
-              filingStatus: ackM ? 'Filed' : null,
-              regime: /new\s+regime|115BAC/i.test(textContent) ? 'New Regime (115BAC)' : /old\s+regime/i.test(textContent) ? 'Old Regime' : null,
-              taxpayerName: extractedName,
-              pan: extractedPan,
-              ay: extractedAy,
-              fy: extractedFy,
-              ackNo: ackM?.[1] || null,
-              filingDate: filingDateM?.[1] || null,
-              salaryIncome: financials.salaryIncome,
-              housePropertyIncome: financials.housePropertyIncome,
-              businessIncome: financials.businessIncome,
-              capitalGains: financials.capitalGainsIncome,
-              otherSourcesIncome: financials.otherSourcesIncome,
-              grossTotalIncome: financials.grossTotalIncome,
-              deductionsVia: financials.chapterViaDeductions,
-              totalIncome: financials.taxableIncome,
-              totalTaxPayable: financials.totalTaxLiability,
-              tdsCredit: financials.tdsAmount,
-              advanceSelfAssessmentTax: financials.advanceSelfTax,
-              netPayableOrRefund: null,
-              unmappedKeysCount: 0,
-              unmappedKeys: [],
-            };
-          }
-          confidenceLevel = financials.grossTotalIncome !== null || extractedPan ? 'Medium' : 'Low';
+          await applyStructuredTextOrTableProfile(category, textContent, extractedTables);
         }
       }
-    } else if (ext === 'xlsx' || ext === 'xls' || ext === 'csv') {
-      detectedFormat = ext === 'csv' ? 'CSV' : 'XLSX';
+    } else if (detectedFormat === 'XLSX' || detectedFormat === 'XLSM') {
+      extractionMethod = 'Multi-Sheet OOXML Workbook Parser';
       let wb: XLSX.WorkBook;
       try {
         wb = XLSX.read(new Uint8Array(input.buffer), { type: 'array' });
@@ -1956,101 +2205,185 @@ async function processSingleFileItem(params: {
         errorCategory = 'Corrupt File';
         throw new Error(`Unable to read ${ext.toUpperCase()} workbook: ${xlErr?.message || 'Corrupt file'}`);
       }
-      const firstSheet = wb.SheetNames[0];
-      if (!firstSheet) {
+      if (!wb.SheetNames || wb.SheetNames.length === 0) {
         errorCategory = 'Empty Extraction';
         throw new Error('Spreadsheet contains zero worksheets.');
       }
-      sheetRows = XLSX.utils.sheet_to_json(wb.Sheets[firstSheet], { header: 1, defval: '' }) as any[][];
-      textContent = sheetRows
-        .slice(0, 60)
-        .map((r) => r.join(' | '))
-        .join('\n');
 
-      const cls = classifyDocumentCategoryFromHints({
+      pagesOrSheetsProcessed = wb.SheetNames.length;
+      sheetOrSectionNames = [...wb.SheetNames];
+      const allSheetTexts: string[] = [];
+
+      for (const sName of wb.SheetNames) {
+        const rawGrid = XLSX.utils.sheet_to_json(wb.Sheets[sName], { header: 1, defval: '' }) as any[][];
+        const nonEmptyRows = rawGrid.filter((r) => Array.isArray(r) && r.some((c) => String(c ?? '').trim() !== ''));
+        if (nonEmptyRows.length === 0) continue;
+        if (!sheetRows) sheetRows = nonEmptyRows;
+
+        // Locate probable header row inside first 15 rows for structured table display
+        let hdrIdx = 0;
+        for (let i = 0; i < Math.min(12, nonEmptyRows.length); i++) {
+          const filledCells = nonEmptyRows[i].filter((c) => String(c ?? '').trim() !== '').length;
+          if (filledCells >= 3) {
+            hdrIdx = i;
+            break;
+          }
+        }
+        const headers = nonEmptyRows[hdrIdx].map((c, idx) => String(c ?? '').trim() || `Col_${idx + 1}`);
+        const dataRows = nonEmptyRows.slice(hdrIdx + 1, hdrIdx + 201).map((r) =>
+          headers.map((_, cIdx) => String(r[cIdx] ?? '').trim())
+        );
+        extractedTables.push({
+          id: `tbl-xl-${uid()}`,
+          sheetOrSectionName: sName,
+          headers,
+          rows: dataRows,
+          totalRowCount: Math.max(0, nonEmptyRows.length - hdrIdx - 1),
+        });
+
+        allSheetTexts.push(
+          `--- Sheet: ${sName} ---\n` +
+            nonEmptyRows
+              .slice(0, 120)
+              .map((r) => r.map((c) => String(c ?? '').trim()).filter(Boolean).join(' | '))
+              .join('\n')
+        );
+      }
+
+      textContent = allSheetTexts.join('\n\n');
+      const cls = classifyDocumentCategoryAdaptive({
         fileName: input.fileName,
         text: textContent,
+        tables: extractedTables,
         categoryOverride: options.categoryOverride,
       });
       category = cls.category === 'Other' ? 'BankStatement' : cls.category;
       categoryConfidence = cls.confidence;
-
-      if (category === 'Form26AS') {
-        const f26 = parseForm26AsFromTextOrJson({ text: textContent });
-        form26AsExtract = f26.form26AsExtract;
-        financials = f26.financials;
-        extractedPan = form26AsExtract.pan || extractPanFromText(textContent);
-        extractedName = form26AsExtract.assesseeName;
-        extractedAy = form26AsExtract.ay;
-        extractedFy = form26AsExtract.fy;
-      } else {
-        const b = parseBankStatementSpreadsheetOrText({ rows: sheetRows, text: textContent });
-        bankExtract = b.bankExtract;
-        financials = b.financials;
-        extractedPan = b.pan || extractPanFromText(textContent);
-        extractedName = b.bankExtract.accountHolderName;
-        extractedAy = b.ay;
-        extractedFy = b.fy;
+      await applyStructuredTextOrTableProfile(category, textContent, extractedTables, sheetRows);
+    } else if (detectedFormat === 'CSV' || detectedFormat === 'TSV') {
+      extractionMethod = `${detectedFormat} Delimiter-Aware Grid Parser`;
+      const decoded = decodeUploadedTextBuffer(input.buffer);
+      const delim = detectedFormat === 'TSV' ? '\t' : ',';
+      const parsedGrid = parseDelimitedGrid(decoded, delim);
+      if (parsedGrid.length === 0) {
+        errorCategory = 'Empty Extraction';
+        throw new Error(`${detectedFormat} file contains no tabular rows.`);
       }
-    } else if (ext === 'xml') {
-      detectedFormat = 'XML';
+      sheetRows = parsedGrid;
+      let hdrIdx = 0;
+      for (let i = 0; i < Math.min(10, parsedGrid.length); i++) {
+        if (parsedGrid[i].filter(Boolean).length >= 3) {
+          hdrIdx = i;
+          break;
+        }
+      }
+      const headers = parsedGrid[hdrIdx].map((h, i) => h || `Col_${i + 1}`);
+      extractedTables.push({
+        id: `tbl-delim-${uid()}`,
+        sheetOrSectionName: `${detectedFormat} Data`,
+        headers,
+        rows: parsedGrid.slice(hdrIdx + 1, hdrIdx + 250),
+        totalRowCount: Math.max(0, parsedGrid.length - hdrIdx - 1),
+      });
+      sheetOrSectionNames = [`${detectedFormat} Table`];
+      textContent = parsedGrid.slice(0, 120).map((r) => r.join(' | ')).join('\n');
+
+      const cls = classifyDocumentCategoryAdaptive({
+        fileName: input.fileName,
+        text: textContent,
+        tables: extractedTables,
+        categoryOverride: options.categoryOverride,
+      });
+      category = cls.category === 'Other' ? 'BankStatement' : cls.category;
+      categoryConfidence = cls.confidence;
+      await applyStructuredTextOrTableProfile(category, textContent, extractedTables, sheetRows);
+    } else if (detectedFormat === 'HTML') {
+      extractionMethod = 'HTML DOM-Free Table & Text Extractor';
+      const htmlRaw = decodeUploadedTextBuffer(input.buffer);
+      const htmlParsed = extractHtmlTablesAndText(htmlRaw);
+      textContent = htmlParsed.text;
+      extractedTables.push(...htmlParsed.tables);
+      sheetOrSectionNames = htmlParsed.tables.map((t) => t.sheetOrSectionName);
+      pagesOrSheetsProcessed = Math.max(1, htmlParsed.tables.length);
+      if (htmlParsed.tables.length > 0) {
+        sheetRows = [htmlParsed.tables[0].headers, ...htmlParsed.tables[0].rows];
+      }
+
+      const cls = classifyDocumentCategoryAdaptive({
+        fileName: input.fileName,
+        text: textContent,
+        tables: extractedTables,
+        categoryOverride: options.categoryOverride,
+      });
+      category = cls.category;
+      categoryConfidence = cls.confidence;
+      await applyStructuredTextOrTableProfile(category, textContent, extractedTables, sheetRows);
+    } else if (detectedFormat === 'DOCX' || detectedFormat === 'DOC') {
+      extractionMethod = detectedFormat === 'DOCX' ? 'DOCX Mammoth + OOXML Table Parser' : 'Legacy Word Text Extractor';
+      const wordRes = await extractWordDocumentContent(input.buffer, detectedFormat);
+      textContent = wordRes.text;
+      extractedTables.push(...wordRes.tables);
+      sheetOrSectionNames = wordRes.tables.map((t) => t.sheetOrSectionName);
+      if (wordRes.tables.length > 0) {
+        sheetRows = [wordRes.tables[0].headers, ...wordRes.tables[0].rows];
+      }
+
+      const cls = classifyDocumentCategoryAdaptive({
+        fileName: input.fileName,
+        text: textContent,
+        tables: extractedTables,
+        categoryOverride: options.categoryOverride,
+      });
+      category = cls.category;
+      categoryConfidence = cls.confidence;
+      if (textContent.trim().length < 15 && extractedTables.length === 0) {
+        extractionStatus = 'Partial';
+        confidenceLevel = 'Low';
+        doubtfulFields.push('Word Document Content');
+        validationWarnings.push('Word document contained minimal readable text or embedded image scans only.');
+      } else {
+        await applyStructuredTextOrTableProfile(category, textContent, extractedTables, sheetRows);
+      }
+    } else if (detectedFormat === 'XML') {
+      extractionMethod = 'XXE-Safe XML Tag & Record Extractor';
       const xmlText = decodeUploadedTextBuffer(input.buffer);
       if (/<!DOCTYPE/i.test(xmlText) || /<!ENTITY/i.test(xmlText)) {
         errorCategory = 'Security Blocked';
         throw new Error('Blocked potentially unsafe XML DOCTYPE / ENTITY (XXE protection).');
       }
-      textContent = xmlText.slice(0, 4000);
-      extractedPan = extractPanFromText(xmlText);
-      extractedTan = extractTanFromText(xmlText);
-      const yp = extractRegexYearMetadata(xmlText);
-      extractedAy = yp.ay;
-      extractedFy = yp.fy;
-      const cls = classifyDocumentCategoryFromHints({
+      const xmlParsed = extractStructuredXmlContent(xmlText);
+      textContent = xmlParsed.text || xmlText.slice(0, 6000);
+      extractedTables.push(...xmlParsed.tables);
+      sheetOrSectionNames = xmlParsed.tables.map((t) => t.sheetOrSectionName);
+      if (xmlParsed.tables.length > 0) {
+        sheetRows = [xmlParsed.tables[0].headers, ...xmlParsed.tables[0].rows];
+      }
+
+      const cls = classifyDocumentCategoryAdaptive({
         fileName: input.fileName,
-        text: textContent,
+        text: `${xmlText.slice(0, 3000)}\n${textContent}`,
+        tables: extractedTables,
         categoryOverride: options.categoryOverride,
       });
       category = cls.category;
       categoryConfidence = cls.confidence;
-      confidenceLevel = extractedPan ? 'Medium' : 'Low';
-    } else if (ext === 'txt') {
-      detectedFormat = 'TXT';
+      await applyStructuredTextOrTableProfile(category, textContent, extractedTables, sheetRows);
+      if ((confidenceLevel as ConfidenceLevel) === 'Low' && extractedPan) confidenceLevel = 'Medium';
+    } else if (detectedFormat === 'TXT') {
+      extractionMethod = 'Adaptive Text / Caret / Delimited Parser';
       textContent = decodeUploadedTextBuffer(input.buffer);
-      const cls = classifyDocumentCategoryFromHints({
+      const cls = classifyDocumentCategoryAdaptive({
         fileName: input.fileName,
         text: textContent,
         categoryOverride: options.categoryOverride,
       });
       category = cls.category === 'Other' && textContent.includes('^') ? 'Form26AS' : cls.category;
       categoryConfidence = cls.confidence;
-      extractedPan = extractPanFromText(textContent);
-      extractedTan = extractTanFromText(textContent);
-      if (category === 'Form26AS') {
-        const f26 = parseForm26AsFromTextOrJson({ text: textContent });
-        form26AsExtract = f26.form26AsExtract;
-        financials = f26.financials;
-        extractedPan = form26AsExtract.pan || extractedPan;
-        extractedName = form26AsExtract.assesseeName;
-        extractedAy = form26AsExtract.ay;
-        extractedFy = form26AsExtract.fy;
-      } else if (category === 'Form16') {
-        const f16 = parseForm16FromText(textContent);
-        form16Extract = f16.form16Extract;
-        financials = f16.financials;
-        extractedPan = form16Extract.employeePan || extractedPan;
-        extractedName = form16Extract.employeeName;
-        extractedAy = form16Extract.ay;
-        extractedFy = form16Extract.fy;
-      } else if (category === 'PANCard') {
-        const p = parsePanCardFromText(textContent);
-        panCardExtract = p.panExtract;
-        extractedPan = panCardExtract.pan || extractedPan;
-        extractedName = panCardExtract.name;
-      }
-    } else if (ext === 'png' || ext === 'jpg' || ext === 'jpeg' || mimeType.startsWith('image/')) {
-      detectedFormat = 'IMAGE';
+      await applyStructuredTextOrTableProfile(category, textContent, extractedTables);
+    } else if (detectedFormat === 'IMAGE') {
+      extractionMethod = 'Raster Image Visual / AI OCR';
       isScannedOrImage = true;
-      const cls = classifyDocumentCategoryFromHints({
+      const cls = classifyDocumentCategoryAdaptive({
         fileName: input.fileName,
         text: '',
         categoryOverride: options.categoryOverride,
@@ -2065,32 +2398,49 @@ async function processSingleFileItem(params: {
             mimeType,
             buffer: input.buffer,
           });
-          if (ocrRes?.text && ocrRes.text.trim().length > 10) {
-            textContent = ocrRes.text.trim();
-            extractedPan = extractPanFromText(textContent);
-            const yp = extractRegexYearMetadata(textContent);
-            extractedAy = yp.ay;
-            extractedFy = yp.fy;
-            if (category === 'PANCard') {
-              const p = parsePanCardFromText(textContent);
-              panCardExtract = p.panExtract;
-              extractedPan = panCardExtract.pan || extractedPan;
-              extractedName = panCardExtract.name;
+          const ocrCombined = [
+            ocrRes?.text || '',
+            ocrRes?.summary || '',
+            Array.isArray(ocrRes?.rows) && ocrRes.rows.length > 0
+              ? ocrRes.rows.map((r) => Object.values(r).join(' | ')).join('\n')
+              : '',
+          ]
+            .filter(Boolean)
+            .join('\n')
+            .trim();
+          if (ocrCombined.length > 10) {
+            textContent = ocrCombined;
+            isScannedOrImage = false;
+            extractionMethod = 'Image AI OCR + Structured Mapper';
+            const postCls = classifyDocumentCategoryAdaptive({
+              fileName: input.fileName,
+              text: textContent,
+              categoryOverride: options.categoryOverride,
+            });
+            if (postCls.category !== 'Other') {
+              category = postCls.category;
+              categoryConfidence = postCls.confidence;
             }
+            await applyStructuredTextOrTableProfile(category, textContent, extractedTables);
+            if (!extractedPan && ocrRes?.detectedPan) extractedPan = ocrRes.detectedPan;
+            if (!extractedTan && ocrRes?.detectedTan) extractedTan = ocrRes.detectedTan;
             extractionStatus = 'Extracted';
             confidenceLevel = 'Medium';
-            isScannedOrImage = false;
+            validationWarnings.push('Extracted via Image OCR fallback — verify numbers & PAN before final ITR posting.');
           } else {
             extractionStatus = 'OCR / Review Required';
             confidenceLevel = 'Low';
+            doubtfulFields.push('Image OCR Text');
           }
         } catch {
           extractionStatus = 'OCR / Review Required';
           confidenceLevel = 'Low';
+          doubtfulFields.push('Image OCR Text');
         }
       } else {
         extractionStatus = 'OCR / Review Required';
         confidenceLevel = 'Low';
+        doubtfulFields.push('Image OCR Text');
         validationWarnings.push('Image upload requires OCR or manual entry before posting.');
       }
     } else {
@@ -2117,6 +2467,7 @@ async function processSingleFileItem(params: {
       categoryConfidence: 'Low',
       detectedFormat,
       isScannedOrImage,
+      extensionMismatchNote: formatSig.extensionMismatchNote,
       clientCode: options.selectedClientCode || 'UNMAPPED',
       clientName: 'Extraction Failed',
       pan: extractedPan,
@@ -2210,7 +2561,8 @@ async function processSingleFileItem(params: {
   if (!extractedPan) missingFields.push('PAN');
   if (!resolvedAy && category !== 'PANCard' && category !== 'BankStatement') missingFields.push('Assessment Year');
   if (category === 'Form16' && financials.tdsAmount === null) missingFields.push('Total Tax Deducted');
-  if (category === 'Form26AS' && financials.tdsAmount === null) missingFields.push('TDS Deposited');
+  if (category === 'Form16A' && financials.tdsAmount === null) missingFields.push('TDS Deducted');
+  if (category === 'Form26AS' && financials.tdsAmount === null && financials.advanceSelfTax === null) missingFields.push('TDS Deposited');
   if (category === 'BankStatement' && financials.bankCreditsTotal === null && financials.bankDebitsTotal === null) {
     missingFields.push('Transaction Credits/Debits');
   }
@@ -2218,7 +2570,11 @@ async function processSingleFileItem(params: {
   const validationStatus: DocumentIntelligenceRecord['validationStatus'] =
     validationErrors.length > 0 || clientRes.panMismatch
       ? 'Failed'
-      : validationWarnings.length > 0 || missingFields.length > 0 || extractionStatus === 'OCR / Review Required'
+      : validationWarnings.length > 0 ||
+        missingFields.length > 0 ||
+        extractionStatus === 'OCR / Review Required' ||
+        extractionStatus === 'Password Required' ||
+        extractionStatus === 'Partial'
       ? 'Warning'
       : 'Passed';
 
@@ -2229,6 +2585,42 @@ async function processSingleFileItem(params: {
   if (missingFields.length > 1 && confidenceLevel === 'High') {
     confidenceLevel = 'Medium';
   }
+
+  const interpretedTransactions = buildInterpretedTransactionsFromExtracts({
+    docId,
+    originalFileName: input.fileName,
+    category,
+    isLowConfidence: confidenceLevel === 'Low',
+    aisExtract,
+    tisExtract,
+    form26AsExtract,
+    form16Extract,
+    form16AExtract,
+    bankExtract,
+    supportingExtract,
+    itrExtract,
+  });
+
+  const qualityReport = buildQualityReportForDocument({
+    category,
+    signatureLabel: formatSig.signatureLabel,
+    extractionMethod,
+    parserProfileUsed,
+    pagesOrSheetsProcessed,
+    sheetOrSectionNames,
+    interpretedTransactions,
+    financials,
+    missingFields,
+    doubtfulFields,
+    panMismatch: clientRes.panMismatch,
+    clientCode: clientRes.clientCode,
+    pan: extractedPan,
+    extractionStatus,
+    confidenceLevel,
+    form26AsExtract,
+    bankExtract,
+    form16Extract,
+  });
 
   const record: DocumentIntelligenceRecord = {
     docId,
@@ -2246,6 +2638,9 @@ async function processSingleFileItem(params: {
     categoryConfidence,
     detectedFormat,
     isScannedOrImage,
+    isEncryptedPdf,
+    passwordApplied,
+    extensionMismatchNote: formatSig.extensionMismatchNote,
     clientCode: clientRes.clientCode,
     clientName: clientRes.clientName,
     pan: extractedPan,
@@ -2269,15 +2664,21 @@ async function processSingleFileItem(params: {
     aisExtract,
     tisExtract,
     form26AsExtract,
+    form168Extract,
     itrExtract,
     form16Extract,
+    form16AExtract,
     bankExtract,
     panCardExtract,
+    supportingExtract,
+    interpretedTransactions,
+    extractedTables: extractedTables.length > 0 ? extractedTables : undefined,
+    qualityReport,
     missingFields,
     unmappedKeys,
     validationWarnings,
     validationErrors,
-    rawTextSnippet: textContent.slice(0, 4000) || undefined,
+    rawTextSnippet: textContent.slice(0, 8000) || undefined,
     rawJsonString,
     previewDataUrl: input.previewDataUrl,
     parentArchiveDocId: params.parentArchiveDocId,
@@ -2289,7 +2690,7 @@ async function processSingleFileItem(params: {
         timestamp: now,
         stage: 'Extract',
         actor: options.uploaderName,
-        summary: `Extracted "${input.fileName}" (${detectedFormat} -> ${category}) · PAN: ${extractedPan || 'Not Available'} · AY: ${resolvedAy || 'Not Available'}`,
+        summary: `Extracted "${input.fileName}" (${detectedFormat} -> ${category}) · PAN: ${extractedPan || 'Not Available'} · AY: ${resolvedAy || 'Not Available'} · Txns: ${interpretedTransactions.length}`,
       },
     ],
     reviewerComments: '',
@@ -2339,6 +2740,21 @@ async function processSingleFileItem(params: {
       retryCount: 0,
       parserVersion: DOC_INTEL_PARSER_VERSION,
       userAction: 'Duplicate flagged cleanly; review or dismiss',
+      finalStatus: 'Open',
+    };
+  } else if (extractionStatus === 'Password Required') {
+    errorEntry = {
+      id: `derr-${uid()}`,
+      docId,
+      batchId,
+      originalFileName: input.fileName,
+      stage: 'Extract',
+      errorCategory: 'Encrypted / Password Required',
+      errorDescription: `Password-protected PDF "${input.fileName}" requires authorised PDF password to decrypt and extract.`,
+      timestamp: now,
+      retryCount: 0,
+      parserVersion: DOC_INTEL_PARSER_VERSION,
+      userAction: 'Provide PDF password and click Retry with Password',
       finalStatus: 'Open',
     };
   } else if (extractionStatus === 'OCR / Review Required') {
@@ -2568,10 +2984,18 @@ export function buildDocumentReconciliations(
 
     const aisDoc = docs.find((d) => d.documentCategory === 'AIS');
     const tisDoc = docs.find((d) => d.documentCategory === 'TIS');
-    const f26Doc = docs.find((d) => d.documentCategory === 'Form26AS');
+    const f26Doc = docs.find((d) => d.documentCategory === 'Form26AS' || d.documentCategory === 'Form168');
     const itrDoc = docs.find((d) => d.documentCategory === 'PrefilledITR' || d.documentCategory === 'FiledITR');
-    const f16Doc = docs.find((d) => d.documentCategory === 'Form16' || d.documentCategory === 'Form16A');
-    const bankDoc = docs.find((d) => d.documentCategory === 'BankStatement');
+    const f16Doc = docs.find((d) =>
+      d.documentCategory === 'Form16' ||
+      d.documentCategory === 'Form16A' ||
+      d.documentCategory === 'Form130' ||
+      d.documentCategory === 'Form131' ||
+      d.documentCategory === 'Form132' ||
+      d.documentCategory === 'Form133' ||
+      d.documentCategory === 'SalarySlip'
+    );
+    const bankDoc = docs.find((d) => d.documentCategory === 'BankStatement' || d.documentCategory === 'InterestCertificate');
 
     const comp = taxComputations.find(
       (c) => (c.code === clientCode || (pan && c.pan === pan)) && (!fy || c.fy === fy)
@@ -3017,11 +3441,12 @@ export async function retryFailedDocumentRecord(params: {
   actorName: string;
   clients: ClientMaster[];
   overrideBuffer?: ArrayBuffer;
+  password?: string;
 }): Promise<{
   updatedRecord: DocumentIntelligenceRecord;
   newErrorEntry?: DocumentProcessingErrorEntry;
 }> {
-  const { record, actorName, clients, overrideBuffer } = params;
+  const { record, actorName, clients, overrideBuffer, password } = params;
   const now = new Date().toISOString();
   let buf = overrideBuffer;
 
@@ -3053,12 +3478,14 @@ export async function retryFailedDocumentRecord(params: {
       sizeBytes: buf.byteLength,
       buffer: buf,
       previewDataUrl: record.previewDataUrl,
+      password,
     },
     batchId: record.batchId,
     options: {
       selectedClientCode: record.selectedClientCodeAtUpload,
       uploaderName: actorName,
       clients,
+      passwordsByFile: password ? { [record.originalFileName]: password } : undefined,
     },
     seenHashesInBatch: new Map(),
     existingRecords: [],
@@ -3198,10 +3625,15 @@ function mapDocIntelCatToComplianceDocCategory(cat: DocumentIntelligenceCategory
   switch (cat) {
     case 'Form16':
     case 'Form16A':
+    case 'Form130':
+    case 'Form131':
+    case 'Form132':
+    case 'Form133':
       return 'Form 16 / 16A Batch';
     case 'AIS':
     case 'TIS':
     case 'Form26AS':
+    case 'Form168':
       return 'Form 26AS / AIS Extract';
     case 'PrefilledITR':
     case 'FiledITR':
@@ -3298,7 +3730,12 @@ export function syncDocumentIntelligenceRecordToPracticeState(params: {
     target.documentCategory === 'TIS' ||
     target.documentCategory === 'Form16' ||
     target.documentCategory === 'Form16A' ||
-    target.documentCategory === 'Form26AS';
+    target.documentCategory === 'Form26AS' ||
+    target.documentCategory === 'InterestCertificate' ||
+    target.documentCategory === 'CapitalGainsStatement' ||
+    target.documentCategory === 'TaxChallan' ||
+    target.documentCategory === 'SalarySlip' ||
+    target.documentCategory === 'ForeignIncomeFTC';
 
   const hasFinancialData =
     fin.salaryIncome !== null ||
@@ -3778,7 +4215,10 @@ export function syncCleanBatchRecordsToState(params: {
     const rec = (cur.documentIntelligenceRecords || []).find((r) => r.docId === docId);
     if (!rec) continue;
     if (rec.panMismatch) continue;
-    if (rec.extractionStatus !== 'Extracted' && rec.extractionStatus !== 'Partial') continue;
+    // Strict anti-contamination guard: never auto-commit Partial, OCR, Password Required, Failed, or Low-confidence files
+    if (rec.extractionStatus !== 'Extracted') continue;
+    if (rec.validationStatus === 'Failed') continue;
+    if (rec.confidenceLevel === 'Low') continue;
     if (!rec.clientCode || rec.clientCode === 'UNMAPPED' || rec.clientCode === 'PAN_MISMATCH_REVIEW') continue;
     const res = syncDocumentIntelligenceRecordToPracticeState({
       state: cur,

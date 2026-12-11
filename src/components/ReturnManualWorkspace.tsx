@@ -180,6 +180,9 @@ export const ReturnManualWorkspace: React.FC<ReturnManualWorkspaceProps> = ({
   const [challanDepositDate, setChallanDepositDate] = useState<string>(() => {
     return existingRecord?.x?.depDate || existingRecord?.filed || '';
   });
+  const [deducteeSearch, setDeducteeSearch] = useState<string>('');
+  const [deducteePage, setDeducteePage] = useState<number>(1);
+  const [deducteePageSize, setDeducteePageSize] = useState<number>(50);
 
   // Helper factories for standardized default rows
   const createDefaultChallan = (sec: string = defaultSectionCode): ChallanRow => ({
@@ -441,14 +444,51 @@ export const ReturnManualWorkspace: React.FC<ReturnManualWorkspaceProps> = ({
   const challanErrorsCount = challanValidations.reduce((sum, v) => sum + v.errors.length, 0);
   const challanWarningsCount = challanValidations.reduce((sum, v) => sum + v.warnings.length, 0);
 
-  // Real-time Independent Deductee Validation
+  // Precompute challan allocated & available balances in O(N + M) instead of O(N*M^2) inside row renders
+  const challanAvailableMap = useMemo(() => {
+    const allocatedByChKey = new Map<string, number>();
+    for (const d of deductees) {
+      const key = d.challanMapping || '';
+      if (!key) continue;
+      allocatedByChKey.set(key, (allocatedByChKey.get(key) || 0) + parseNum(d.tdsDeducted));
+    }
+    const out = new Map<string, number>();
+    for (const c of challans) {
+      const alloc = (allocatedByChKey.get(c.id) || 0) + (c.challanNo && c.challanNo !== c.id ? (allocatedByChKey.get(c.challanNo) || 0) : 0);
+      out.set(c.id, parseNum(c.total) - alloc);
+    }
+    return out;
+  }, [challans, deductees]);
+
+  // Real-time Independent Deductee Validation (keep indexed against full deductees array; fast per-row check)
   const deducteeValidations = useMemo(() => {
-    return deductees.map((d) => validateSingleDeductee(d, is2025, challans, deductees));
+    // Only pass full deductees list when <= 500 to avoid O(N^2) inside validateSingleDeductee on 10,000+ records
+    const dedForVal = deductees.length <= 500 ? deductees : [];
+    return deductees.map((d) => validateSingleDeductee(d, is2025, challans, dedForVal));
   }, [deductees, is2025, challans]);
 
   const allDeducteesCompliant = deducteeValidations.every((v) => v.isCompliant);
   const deducteeErrorsCount = deducteeValidations.reduce((sum, v) => sum + v.errors.length, 0);
   const deducteeWarningsCount = deducteeValidations.reduce((sum, v) => sum + v.warnings.length, 0);
+
+  const filteredDeducteeEntries = useMemo(() => {
+    const q = deducteeSearch.trim().toLowerCase();
+    const entries: Array<{ d: DeducteeRow; idx: number }> = [];
+    for (let i = 0; i < deductees.length; i++) {
+      const d = deductees[i];
+      if (!q || `${d.name} ${d.pan} ${d.section} ${d.paymentDate} ${d.challanMapping || ''}`.toLowerCase().includes(q)) {
+        entries.push({ d, idx: i });
+      }
+    }
+    return entries;
+  }, [deductees, deducteeSearch]);
+
+  const totalDeducteePages = Math.max(1, Math.ceil(filteredDeducteeEntries.length / deducteePageSize));
+  const safeDeducteePage = Math.min(deducteePage, totalDeducteePages);
+  const pagedDeducteeEntries = useMemo(() => {
+    const start = (safeDeducteePage - 1) * deducteePageSize;
+    return filteredDeducteeEntries.slice(start, start + deducteePageSize);
+  }, [filteredDeducteeEntries, safeDeducteePage, deducteePageSize]);
 
   // Handlers for Challans
   const handleUpdateChallan = (id: string, field: keyof ChallanRow, val: string) => {
@@ -1839,6 +1879,44 @@ export const ReturnManualWorkspace: React.FC<ReturnManualWorkspaceProps> = ({
           </div>
         )}
 
+        {/* Search & Pagination Bar when Deductees > 0 */}
+        <div className="px-4 py-2 bg-slate-50 dark:bg-slate-900/50 border-b border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              value={deducteeSearch}
+              onChange={(e) => {
+                setDeducteeSearch(e.target.value);
+                setDeducteePage(1);
+              }}
+              placeholder={`Search ${deductees.length.toLocaleString('en-IN')} deductee rows (Name, PAN, Section)...`}
+              className="px-2.5 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs w-64"
+            />
+            <span className="font-mono text-[11px] text-slate-600 dark:text-slate-300">
+              Showing {filteredDeducteeEntries.length === 0 ? 0 : (safeDeducteePage - 1) * deducteePageSize + 1}–{Math.min(safeDeducteePage * deducteePageSize, filteredDeducteeEntries.length)} of {filteredDeducteeEntries.length.toLocaleString('en-IN')}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5 font-mono text-[11px]">
+            <select
+              value={deducteePageSize}
+              onChange={(e) => {
+                setDeducteePageSize(Number(e.target.value));
+                setDeducteePage(1);
+              }}
+              className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+            >
+              <option value={50}>50 / page</option>
+              <option value={100}>100 / page</option>
+              <option value={250}>250 / page</option>
+            </select>
+            <button type="button" disabled={safeDeducteePage <= 1} onClick={() => setDeducteePage(1)} className="px-2 py-1 rounded border border-slate-300 disabled:opacity-40 cursor-pointer">First</button>
+            <button type="button" disabled={safeDeducteePage <= 1} onClick={() => setDeducteePage((p) => Math.max(1, p - 1))} className="px-2 py-1 rounded border border-slate-300 disabled:opacity-40 cursor-pointer">Prev</button>
+            <span className="px-2 font-bold">Page {safeDeducteePage} / {totalDeducteePages}</span>
+            <button type="button" disabled={safeDeducteePage >= totalDeducteePages} onClick={() => setDeducteePage((p) => Math.min(totalDeducteePages, p + 1))} className="px-2 py-1 rounded border border-slate-300 disabled:opacity-40 cursor-pointer">Next</button>
+            <button type="button" disabled={safeDeducteePage >= totalDeducteePages} onClick={() => setDeducteePage(totalDeducteePages)} className="px-2 py-1 rounded border border-slate-300 disabled:opacity-40 cursor-pointer">Last</button>
+          </div>
+        </div>
+
         {/* Deductee Records Table with Standardised Searchable Dropdowns */}
         <div className="max-w-full overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse">
@@ -1864,7 +1942,7 @@ export const ReturnManualWorkspace: React.FC<ReturnManualWorkspaceProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 bg-white">
-              {deductees.map((d, idx) => {
+              {pagedDeducteeEntries.map(({ d, idx }) => {
                 const dVal = deducteeValidations[idx] || {
                   isCompliant: true,
                   errors: [],
@@ -2109,7 +2187,7 @@ export const ReturnManualWorkspace: React.FC<ReturnManualWorkspaceProps> = ({
                         >
                           <option value="">— Link Challan —</option>
                           {challans.map((c, i) => {
-                            const bal = parseNum(c.total) - calcSingleChallanAllocated(c.id, c.challanNo, deductees);
+                            const bal = challanAvailableMap.get(c.id) ?? parseNum(c.total);
                             const label = `Chn #${c.challanNo || String(i + 1)} · BSR ${c.bsr || 'N/A'} (Avail: ₹${bal.toLocaleString('en-IN')})`;
                             return (
                               <option key={c.id} value={c.id}>

@@ -1,0 +1,1109 @@
+# MASTER IMPLEMENTATION COMMAND
+## TAXMASTER PRO PRACTICE HUB – COMPLETE TDS/TCS NEW FORMS, TDS CERTIFICATES, CONSOLIDATION FILE, JUSTIFICATION REPORT & AUTOMATED TAX DOCUMENT RECONCILIATION
+
+### IMPLEMENTATION OBJECTIVE
+
+Upgrade the EXISTING TAXMASTER PRO PRACTICE HUB by adding a complete professional TDS/TCS document management, extraction, reconciliation and reporting system.
+
+This implementation must be integrated with the existing:
+
+- TDS/TCS Suite.
+- Income Tax Suite.
+- Multi-File Pre-filled Data.
+- Form 26AS, AIS, TIS and Form 168 Document Intelligence.
+- Central Client Master.
+- Document Repository.
+- Existing FVU/TXT uploader.
+- Existing RPU/FVU processing.
+- Existing LDC Management.
+- Challan and Payment Management.
+- Existing dashboards and database.
+
+**DO NOT CREATE A SEPARATE APPLICATION OR REPLACE ANY EXISTING WORKING FUNCTIONALITY.**
+
+First inspect the existing implementation, database, file-processing pipeline, form structures and reconciliation functions. Retain everything that is already working and implement the following additions without disturbing existing records or workflows.
+
+---
+
+# PART 1 – COMPLETE NEW TDS/TCS FORM DASHBOARD
+
+Create a dedicated, professionally designed dashboard named:
+
+**TDS & TCS – STATUTORY RETURNS, CERTIFICATES AND RECONCILIATION CENTRE**
+
+The dashboard must be organised into the following separate categories.
+
+## A. TDS Quarterly Returns
+
+<badge>Income-tax Act, 2025</badge>
+
+1. **Form 138 – Salary TDS Returns**
+   - Earlier Form 24Q.
+   - Quarterly salary TDS statement.
+   - Employee-wise details.
+   - Salary computation and tax deduction particulars.
+   - Employer and employee information.
+   - Tax deducted and deposited.
+   - Applicable salary annexures and supporting records.
+
+2. **Form 140 – Non-Salary TDS Returns**
+   - Earlier Form 26Q.
+   - Resident deductee payments.
+   - Contractor payments.
+   - Professional and technical fees.
+   - Commission and brokerage.
+   - Rent and other applicable payments.
+   - Deductee-wise and section-wise reporting.
+   - Challan and deduction reconciliation.
+
+3. **Form 144 – NRI / Non-Resident TDS Returns**
+   - Earlier Form 27Q.
+   - Non-resident deductees.
+   - Foreign company and non-resident payments.
+   - Applicable withholding provisions.
+   - DTAA information.
+   - Tax residency and country details.
+   - Treaty benefits and supporting certificates.
+   - Applicable gross-up and withholding calculations.
+   - Remittance-related references, where relevant.
+
+## B. TCS Quarterly Returns
+
+4. **Form 143 – TCS Returns**
+   - Earlier Form 27EQ.
+   - Collector details.
+   - Collectee particulars.
+   - PAN.
+   - Transaction details.
+   - Applicable section and collection rate.
+   - Amount received.
+   - TCS collected.
+   - TCS deposited.
+   - Challan details.
+   - Corrections and reconciliation.
+
+Form 143 must have its own TCS workflow. Do not mix TCS collection records with ordinary TDS deduction records.
+
+## C. Special TDS/TCS Statements
+
+Where applicable, also provide:
+
+- Form 141 – Challan-cum-statement for specified TDS transactions.
+- Form 142 – Applicable VDA exchange transaction statement.
+- Applicable correction and supplementary statement workflows.
+
+Form 141 must support its applicable schedules and transaction categories. Do not treat it as an ordinary quarterly TDS return.
+
+### Dashboard presentation
+
+Each form must have its own dashboard section showing:
+
+- Financial Year / Tax Year.
+- Assessment Year, where applicable.
+- Quarter.
+- Original return.
+- Correction return.
+- Imported FVU/TXT.
+- Processing status.
+- Filing status.
+- Acknowledgement number.
+- Challan status.
+- Deductee/collectee count.
+- Tax amount.
+- Interest and fee.
+- Outstanding defaults.
+- Certificates generated.
+- Reconciliation status.
+
+Allow filters by client, TAN, PAN, form, quarter, financial year, tax year and status.
+
+Maintain the existing four primary TDS/TCS categories where they are already configured. Add these features within those categories rather than unnecessarily creating duplicate menu structures.
+
+---
+
+# PART 2 – NEW TDS/TCS CERTIFICATE MANAGEMENT
+
+Create a separate dashboard named:
+
+**TDS/TCS CERTIFICATES – GENERATION, UPLOAD, VERIFICATION & RECONCILIATION**
+
+Implement the applicable certificate forms under the Income-tax Act, 2025.
+
+### 1. Form 130 – Salary TDS Certificate
+
+Support:
+- Employer particulars.
+- Employee name.
+- PAN.
+- Tax Year.
+- Salary particulars.
+- Salary paid or payable.
+- Exemptions and deductions, as applicable.
+- Tax computation.
+- TDS deducted.
+- TDS deposited.
+- Challan details.
+- Relevant certificate parts and annexures.
+
+Provide employee-wise certificate management and annual reconciliation.
+
+### 2. Form 131 – Other TDS Certificate
+
+Support applicable non-salary TDS certificates.
+
+Extract and display:
+- Deductor name.
+- TAN.
+- Deductee name.
+- PAN.
+- Section and applicable payment category.
+- Payment amount.
+- TDS rate.
+- Tax deducted.
+- Tax deposited.
+- Challan Identification Number.
+- Period and Tax Year.
+- Certificate number and issue date.
+
+### 3. Form 132 – Special TDS Certificate
+
+Include Form 132 for applicable specified challan-cum-statement transactions under the notified rules.
+
+Support the applicable connection with Form 141.
+
+Do not confuse this certificate with Form 131 or the regular quarterly return certificate workflow.
+
+### 4. Form 133 – TCS Certificate
+
+Support:
+- Collector particulars.
+- Collectee particulars.
+- PAN.
+- Applicable collection section.
+- Transaction value.
+- TCS rate.
+- TCS collected.
+- TCS deposited.
+- Challan particulars.
+- Certificate number.
+- Issue date.
+- Tax Year.
+
+### 5. Legacy certificates
+
+Continue supporting legacy certificates where applicable:
+
+- Form 16.
+- Form 16A.
+- Form 27D.
+- Form 16B.
+- Form 16C.
+- Form 16D.
+- Form 16E.
+- Other applicable legacy certificates and statements.
+
+Maintain statutory-period recognition so that old and new certificate formats are not mixed.
+
+### 6. Certificate dashboard
+
+Display:
+
+- Certificate type.
+- Client/deductee.
+- PAN.
+- Deductor TAN.
+- Financial Year / Tax Year.
+- Quarter.
+- Certificate number.
+- Issue date.
+- Downloaded/uploaded status.
+- Tax amount.
+- Verification status.
+- Reconciliation status.
+
+Allow PDF, ZIP and supported departmental file uploads.
+
+Provide certificate-wise and deductee-wise reports.
+
+---
+
+# PART 3 – CONSOLIDATED FILE / CONSOLIDATION FILE EXTRACTION
+
+Introduce a dedicated feature:
+
+**TRACES CONSOLIDATED FILE – EXTRACTION & CORRECTION MANAGEMENT**
+
+The Consolidated File downloaded from TRACES is an important source for understanding the latest processed TDS/TCS statement and preparing corrections.
+
+### 1. File upload
+
+Allow upload of:
+
+- Consolidated files downloaded from TRACES.
+- Supported ZIP archives.
+- Extracted files.
+- Applicable FVU/RPU-related supporting files.
+- Supported legacy and new statutory-period statement formats when officially available.
+
+The software must identify the file type and the relevant statement.
+
+### 2. Secure ZIP handling
+
+Where a password is required:
+
+- Ask the authorised user to enter the password securely.
+- Process the file locally or through the approved secure processing backend.
+- Do not save the password in the database.
+- Do not expose the password in logs.
+- Preserve the original encrypted file.
+- Display an accurate extraction status.
+
+Do not assume all Consolidated Files use the same password structure. Follow the actual official file specification applicable to the download.
+
+### 3. Extract all available information
+
+Identify:
+
+- TAN.
+- Deductor name.
+- Financial Year / Tax Year.
+- Form type.
+- Quarter.
+- Original statement particulars.
+- Previous correction statements.
+- Deductee records.
+- PAN.
+- Section codes.
+- Payment and deduction particulars.
+- Challan records.
+- CIN.
+- BSR code.
+- Challan date.
+- Challan serial number.
+- Challan amount.
+- TDS/TCS amount.
+- Interest and fees.
+- Deductee-wise transaction history.
+- Available correction history.
+- Statement acknowledgement details.
+
+### 4. Consolidated File dashboard
+
+Provide separate tabs:
+
+1. Statement Summary.
+2. Deductor Details.
+3. Challan Details.
+4. Deductee Details.
+5. Section-wise Summary.
+6. Transaction Details.
+7. Previous Correction History.
+8. Missing PAN / Invalid PAN.
+9. Challan Mismatch.
+10. Outstanding Defaults.
+11. Correction Preparation.
+12. Reconciliation Report.
+
+### 5. Correction preparation
+
+Use the Consolidated File as the source for preparing supported correction workflows.
+
+Identify:
+- Incorrect PAN.
+- Incorrect deductee name.
+- Incorrect section.
+- Incorrect amount.
+- Incorrect date.
+- Incorrect challan allocation.
+- Missing challan.
+- Duplicate deductee entry.
+- Incorrect TDS amount.
+- Other correctable statement errors.
+
+Show original value, proposed corrected value and reason.
+
+Never overwrite the original Consolidated File.
+
+Do not generate a correction file unless the relevant official file format and utility requirements are supported and validated.
+
+### 6. New Act transition
+
+Support the official file specifications for the new Form 138, 140, 144 and 143 statement formats as they become available.
+
+Do not assume that a legacy TRACES Consolidated File is interchangeable with a new statutory-period consolidated statement.
+
+Where the department has not made an equivalent file or download facility available, clearly display that the functionality is not yet supported by the official source.
+
+---
+
+# PART 4 – JUSTIFICATION REPORT EXTRACTION AND COMPLETE DEFAULT ANALYSIS
+
+Create a separate dashboard:
+
+**TDS/TCS JUSTIFICATION REPORT – DEFAULT ANALYSIS & RECTIFICATION CENTRE**
+
+The existing Justification Report must be extracted and analysed completely.
+
+### 1. Supported uploads
+
+Accept:
+
+- Justification Report ZIP.
+- Extracted TXT files.
+- Supported PDF reports.
+- Excel reports.
+- Other officially supported report formats.
+
+Identify the statement type, TAN, year and quarter automatically wherever available.
+
+### 2. Detailed default extraction
+
+Identify all available defaults and errors, including:
+
+- Short deduction.
+- Short payment.
+- Interest on short deduction.
+- Interest on late deduction.
+- Interest on late payment.
+- Late filing fee.
+- Applicable penalty.
+- Challan mismatch.
+- Challan shortfall.
+- Challan overbooking.
+- PAN errors.
+- Invalid PAN.
+- Missing deductee details.
+- Incorrect section.
+- Incorrect deduction rate.
+- Incorrect payment date.
+- Incorrect deduction date.
+- Incorrect deposit date.
+- Duplicate entries.
+- Other departmental defaults.
+
+Extract the exact default code, description, transaction reference, deductee, challan and amount wherever available.
+
+### 3. Default-wise calculation
+
+For each default display:
+
+- Default code.
+- Default description.
+- Original reported amount.
+- Correct amount, where stated.
+- Difference.
+- Tax involved.
+- Interest.
+- Fee.
+- Penalty.
+- Period of calculation.
+- Applicable rate.
+- Departmental calculation.
+- Amount payable.
+- Suggested rectification.
+
+Do not invent missing default amounts or statutory calculations.
+
+Clearly distinguish the department's reported amount from any independent recalculation by TAXMASTER PRO.
+
+### 4. Justification Report dashboard
+
+Provide:
+
+- Total defaults.
+- Total short deduction.
+- Total short payment.
+- Total interest.
+- Total late filing fee.
+- Total penalty.
+- Challan-related defaults.
+- PAN-related defaults.
+- Other defaults.
+- Total outstanding amount.
+- Rectification status.
+
+### 5. Default resolution workflow
+
+Provide:
+
+- Mark for Review.
+- Assign to Staff.
+- Prepare Correction.
+- Challan Verification.
+- Interest Recalculation.
+- Rectification Working Paper.
+- Resolution Notes.
+- Upload Corrected Statement.
+- Final Verification.
+
+Maintain the original departmental report and all subsequent correction versions.
+
+A default must not be marked resolved merely because a correction has been prepared. Require appropriate verification or departmental processing evidence.
+
+---
+
+# PART 5 – COMPLETE AUTOMATED RECONCILIATION CENTRE FOR ALL TAX DOCUMENTS
+
+This is the most important addition.
+
+Whenever one or multiple documents are uploaded in Document Intelli or any relevant TDS/Income Tax uploader, provide a dedicated:
+
+**MASTER TAX RECONCILIATION STATEMENT**
+
+The reconciliation must be performed using all relevant uploaded source documents and the correct client, PAN, TAN, statutory period and transaction identifiers.
+
+Do not merely display extracted documents independently. Compare and reconcile their information.
+
+## A. Documents covered by reconciliation
+
+Support all relevant combinations of:
+
+1. Form 26AS.
+2. Form 168.
+3. AIS.
+4. TIS.
+5. Form 16.
+6. Form 16A.
+7. Form 130.
+8. Form 131.
+9. Form 132.
+10. Form 133.
+11. Form 138.
+12. Form 140.
+13. Form 143.
+14. Form 144.
+15. Form 141, where applicable.
+16. Consolidated File.
+17. Justification Report.
+18. TDS/TCS FVU.
+19. TDS/TCS TXT.
+20. RPU-related supporting files.
+21. TDS/TCS challans.
+22. Income Tax challans.
+23. Bank statements.
+24. Salary statements.
+25. Ledger accounts.
+26. Tax computation.
+27. ITR data and acknowledgements.
+28. Other relevant official departmental documents.
+
+The reconciliation engine must identify which comparisons are actually applicable.
+
+Do not compare unrelated document types merely because they have similar fields.
+
+## B. Client and statutory-period matching
+
+Before reconciliation, verify:
+
+- Client name.
+- PAN.
+- TAN.
+- Deductor.
+- Deductee.
+- Financial Year.
+- Assessment Year.
+- Tax Year.
+- Quarter.
+- Applicable statutory regime.
+- Applicable form.
+- Relevant transaction date.
+
+Use the correct transition rules.
+
+Do not combine FY 2025–26 legacy records and Tax Year 2026–27 new-regime records as though they are the same statutory period.
+
+Where a transaction crosses the March–April 2026 transition, apply the relevant earlier-of-credit-or-payment test and statutory provisions. Flag ambiguous cases for professional review.
+
+## C. Form 26AS reconciliation
+
+Prepare a detailed Form 26AS reconciliation showing:
+
+- Deductor name.
+- Deductor TAN.
+- Section.
+- Transaction date.
+- Amount paid or credited.
+- Tax deducted.
+- Tax deposited.
+- Challan details.
+- TDS credit status.
+- Related certificate.
+- Corresponding books entry.
+- Corresponding Form 16/16A.
+- Related TDS statement.
+
+Provide deductor-wise, section-wise and quarter-wise summaries.
+
+Identify missing TDS credits, duplicate credits and differences.
+
+## D. Form 168 reconciliation
+
+Prepare a separate Form 168 reconciliation statement.
+
+Display the available information relating to:
+
+- TDS.
+- TCS.
+- Taxes paid.
+- Advance tax.
+- Self-assessment tax.
+- SFT.
+- Financial transactions.
+- Other reported information.
+- Demands and refunds.
+- Relevant source details.
+
+Compare it with the corresponding tax payments, certificates, books and return information.
+
+Preserve the original reported information and feedback status.
+
+## E. AIS reconciliation
+
+Provide transaction-wise AIS reconciliation.
+
+Extract:
+- Reporting entity.
+- Information category.
+- Transaction description.
+- Transaction date.
+- Reported amount.
+- Source identifier.
+- Feedback status.
+- Related document.
+- Corresponding bank or accounting entry.
+
+Identify:
+- Transactions not recorded in books.
+- Transactions appearing more than once.
+- Differences in reported amounts.
+- Transactions requiring classification.
+- Items requiring client confirmation.
+- Items requiring AIS feedback.
+
+Do not treat every AIS-reported amount as taxable income. Determine its correct tax and accounting nature before mapping.
+
+## F. TIS reconciliation
+
+Display the TIS category-wise information and compare it with:
+
+- AIS.
+- Form 168, where applicable.
+- Form 26AS, where relevant.
+- Bank statements.
+- Books of accounts.
+- Tax computation.
+- ITR schedules.
+
+Clearly distinguish TIS processed or aggregated information from individual AIS transactions.
+
+Do not add TIS totals to AIS transactions and thereby double-count the same income or transaction.
+
+## G. Form 16 reconciliation
+
+Create a detailed Form 16 reconciliation showing:
+
+- Employer name.
+- TAN.
+- Employee name.
+- PAN.
+- Salary paid.
+- Exemptions.
+- Deductions.
+- Taxable salary.
+- Tax computation.
+- Tax deducted.
+- Tax deposited.
+- Part A information.
+- Part B information.
+- Corresponding Form 26AS or Form 168 credit.
+- Corresponding AIS information.
+- Salary ledger and bank credit.
+
+Identify differences in salary and TDS figures.
+
+## H. Form 16A reconciliation
+
+Provide deductor-wise and certificate-wise reconciliation.
+
+Compare:
+- Deductor TAN.
+- Deductee PAN.
+- Certificate number.
+- Section.
+- Payment amount.
+- TDS rate.
+- TDS amount.
+- Tax deposited.
+- Challan particulars.
+- Form 26AS / Form 168.
+- TDS statement.
+- Corresponding books and bank entries.
+
+Identify missing certificates and unreflected credits.
+
+## I. New TDS certificate reconciliation
+
+Reconcile:
+
+- Form 130 against Form 138 and the corresponding salary TDS credit records.
+- Form 131 against Form 140 or Form 144, as applicable.
+- Form 132 against the corresponding Form 141 transactions.
+- Form 133 against Form 143 and the corresponding TCS credit records.
+
+Maintain the appropriate statutory and period mapping.
+
+Do not force an incorrect certificate-to-return relationship.
+
+## J. Consolidated File reconciliation
+
+Compare the Consolidated File against:
+
+- Previously filed original statement.
+- Correction statements.
+- Latest uploaded FVU/TXT.
+- Challan details.
+- Deductee details.
+- PAN and section particulars.
+- Corresponding certificates.
+- Justification Report.
+
+Identify the latest processed statement version and distinguish it from a locally prepared correction that has not yet been filed or processed.
+
+## K. Justification Report reconciliation
+
+Compare the departmental defaults with the actual statement and supporting records.
+
+For every default show:
+
+- Departmental default.
+- Related deductee or challan.
+- Original statement value.
+- Departmental calculated difference.
+- Supporting evidence.
+- Corrective action.
+- Revised working.
+- Resolution status.
+
+Do not automatically accept or reject a departmental default without supporting reconciliation.
+
+---
+
+# PART 6 – MASTER RECONCILIATION STATEMENT: FINAL PRESENTATION
+
+Design a professional, detailed reconciliation statement.
+
+### Summary dashboard
+
+Show:
+
+- Total documents uploaded.
+- Total documents successfully analysed.
+- Total records extracted.
+- Total transactions identified.
+- Total matched records.
+- Total unmatched records.
+- Total partially matched records.
+- Total duplicate records.
+- Total records requiring review.
+- Total amount as per source documents.
+- Total reconciled amount.
+- Total differences.
+
+### Detailed reconciliation table
+
+Provide the following columns:
+
+| Particulars | Source Document | Source Amount | Compared Document | Compared Amount | Difference | Status | Action |
+|---|---|---:|---|---:|---:|---|---|
+| Deductor / Deductee | Form 26AS | Actual value | Form 16A | Actual value | Calculated | Matched / Difference | Review |
+| Salary TDS | Form 16 | Actual value | Form 26AS | Actual value | Calculated | Matched / Difference | Review |
+| Non-salary TDS | Form 131 | Actual value | Form 140 | Actual value | Calculated | Matched / Difference | Review |
+| TCS | Form 133 | Actual value | Form 143 | Actual value | Calculated | Matched / Difference | Review |
+| Tax transaction | Form 168 | Actual value | Bank / Challan | Actual value | Calculated | Matched / Difference | Review |
+
+Use actual extracted values, not sample or demo amounts.
+
+### Reconciliation statuses
+
+- Matched.
+- Partially Matched.
+- Unmatched.
+- Duplicate.
+- Missing Source.
+- Timing Difference.
+- Amount Difference.
+- PAN Difference.
+- TAN Difference.
+- Section Difference.
+- Period Difference.
+- Awaiting Verification.
+- Resolved.
+- Not Applicable.
+
+### Reconciliation logic
+
+Use a combination of:
+
+1. PAN/TAN matching.
+2. Certificate number matching.
+3. Challan Identification Number matching.
+4. BSR code, date and challan serial matching.
+5. Transaction reference matching.
+6. Deductor/deductee matching.
+7. Section matching.
+8. Amount matching.
+9. Payment and deduction date matching.
+10. Period and quarter matching.
+
+Use configurable tolerance only where legally and technically appropriate.
+
+Do not use name similarity alone as the basis for confirming a tax credit.
+
+Identify possible matches separately from confirmed matches.
+
+### Difference analysis
+
+For each difference, display:
+
+- Source value.
+- Compared value.
+- Difference amount.
+- Related document.
+- Related transaction.
+- Possible reason.
+- Supporting evidence.
+- Suggested action.
+- User verification.
+
+Never silently change source values to make the reconciliation agree.
+
+---
+
+# PART 7 – AUTOMATIC DATA TRANSFER TO THE CORRECT MODULE
+
+After successful extraction and reconciliation, provide controlled data mapping to the correct destination.
+
+Examples:
+
+| Document | Destination |
+|---|---|
+| Form 138 | TDS – Salary Returns |
+| Form 140 | TDS – Non-Salary Returns |
+| Form 144 | TDS – NRI Returns |
+| Form 143 | TCS Returns |
+| Form 130 | Salary TDS Certificates |
+| Form 131 | Other TDS Certificates |
+| Form 132 | Special TDS Certificates |
+| Form 133 | TCS Certificates |
+| Consolidated File | TDS Correction and Statement History |
+| Justification Report | TDS Defaults and Rectification |
+| Form 26AS | Income Tax – Tax Credit Reconciliation |
+| Form 168 | Income Tax – Annual Information Statement |
+| AIS | Income Tax – AIS Transactions |
+| TIS | Income Tax – TIS Summary |
+| Form 16 | Income Tax – Salary Information |
+| Form 16A | Income Tax – Other Income/TDS Credits |
+
+The system must identify the correct client, PAN, TAN, year, quarter and document category before transferring information.
+
+Provide a preview and approval step before important tax records are posted into the client's final working records.
+
+Maintain the original document and complete source references.
+
+---
+
+# PART 8 – INTEGRATION WITH EXISTING FVU/TXT UPLOADER AND LDC
+
+Do not disturb the existing FVU/TXT uploader.
+
+Retain its existing successful functions.
+
+Extend it to support the applicable new form schemas and statutory periods.
+
+Ensure:
+
+- Correct display of more than 1,000 records.
+- Full deductee names.
+- Correct PAN and section details.
+- Complete challan particulars.
+- Correct amounts and dates.
+- No false differences after upload.
+- Original uploaded file preservation.
+- Accurate imported and displayed record counts.
+- Separate LDC information and certificate utilisation.
+- Reconciliation with Consolidated File and Justification Report.
+
+Do not regenerate or modify a final uploaded FVU/TXT file automatically.
+
+Where a real discrepancy exists, show the exact source and interpreted values separately.
+
+---
+
+# PART 9 – PROFESSIONAL DOCUMENT INTELLIGENCE AND PROCESSING SPEED
+
+All the new document types must work with the existing Multi-File Document Intelligence engine.
+
+Support:
+- PDF.
+- Scanned PDF.
+- Image.
+- XLS/XLSX.
+- CSV.
+- TXT.
+- XML.
+- JSON.
+- ZIP.
+- Other supported departmental and third-party formats.
+
+Use native parsing for structured files and OCR only where necessary.
+
+Implement:
+- Fast file identification.
+- Format-specific parsing.
+- Multi-file parallel processing.
+- Efficient record extraction.
+- Progressive result display.
+- Background processing for large files.
+- Duplicate detection.
+- Accurate field mapping.
+- Full document-level and record-level validation.
+
+Do not sacrifice accuracy to achieve speed.
+
+Show actual processing progress and identify failed or unsupported files with a clear reason.
+
+---
+
+# PART 10 – REPORTS, EXPORTS AND WORKING PAPERS
+
+Provide export options for:
+
+- Excel.
+- PDF.
+- CSV.
+- Print-ready reconciliation statements.
+- Deductee-wise reports.
+- Deductor-wise reports.
+- Section-wise reports.
+- Quarter-wise reports.
+- Financial Year / Tax Year reports.
+- Form-wise reports.
+- Challan reconciliation.
+- Certificate reconciliation.
+- Consolidated File analysis.
+- Justification Report analysis.
+- Default-wise rectification working papers.
+- Master TDS/TCS reconciliation.
+
+All reports must show:
+- Client name.
+- PAN/TAN.
+- Applicable period.
+- Report generation date.
+- Source documents.
+- Reconciliation status.
+- Prepared by.
+- Reviewed by.
+- Supporting references.
+
+Maintain professional Chartered Accountant practice presentation.
+
+---
+
+# PART 11 – SECURITY, ACCESS CONTROL AND AUDIT TRAIL
+
+Use the existing Admin-controlled role and permission system.
+
+Admin must control which users can:
+
+- Upload tax documents.
+- View sensitive client information.
+- Download certificates.
+- View Consolidated Files.
+- View Justification Reports.
+- Prepare corrections.
+- Approve reconciliations.
+- Export working papers.
+- Access departmental portal workflows.
+
+Protect PAN, TAN, Aadhaar and other confidential information.
+
+Do not store TRACES or Income Tax portal passwords, OTPs, DSC PINs or banking credentials.
+
+For ZIP passwords, use secure temporary handling and do not store them in logs or permanent database fields.
+
+Maintain a full audit trail of:
+- Upload.
+- Extraction.
+- Mapping.
+- Reconciliation.
+- Manual correction.
+- Approval.
+- Export.
+- Filing reference.
+- Rectification.
+- Final resolution.
+
+---
+
+# PART 12 – OFFICIAL SOURCE AND STATUTORY VALIDATION
+
+Use official and authoritative sources to maintain the statutory form masters:
+
+1. Income Tax Department – Official e-Filing Portal.
+2. Notified Income-tax Rules, 2026.
+3. CBDT notifications and circulars.
+4. Protean official TDS/RPU/FVU specifications.
+5. TRACES official user manuals and file specifications.
+6. Official departmental FAQs and filing instructions.
+
+Maintain version-controlled master data for:
+
+- Form numbers.
+- Form names.
+- Sections and table serial numbers.
+- Form schemas.
+- Quarter requirements.
+- Filing due dates.
+- Certificate formats.
+- Validation rules.
+- File formats.
+- Correction formats.
+
+Do not hardcode an old form mapping permanently.
+
+When a form, schema or validation changes, update the relevant master without destroying earlier statutory-period records.
+
+Distinguish:
+- Income-tax Act, 1961.
+- Income-tax Act, 2025.
+- FY 2025–26 and earlier.
+- Tax Year 2026–27 onwards.
+- Applicable transition transactions.
+
+Apply the correct statute based on the relevant statutory event and period, not merely the document upload date.
+
+Do not invent a new Form 138/140/143/144 file structure or Consolidated File specification where the official technical specification is not available.
+
+---
+
+# PART 13 – FINAL TESTING AND ACCEPTANCE CRITERIA
+
+Test the complete workflow using genuine official-format files and properly anonymised test data.
+
+### Test A – New TDS/TCS forms
+
+- Form 138 Q1–Q4, according to the currently available specifications.
+- Form 140 Q1–Q4.
+- Form 144 Q1–Q4.
+- Form 143 Q1–Q4.
+- Applicable correction statements.
+- Form 141, where applicable.
+
+Verify that the correct records are extracted and displayed.
+
+### Test B – Certificates
+
+- Form 130.
+- Form 131.
+- Form 132.
+- Form 133.
+- Legacy Form 16.
+- Legacy Form 16A.
+- Applicable other certificates.
+
+Verify the actual certificate information and its relationship with the relevant return.
+
+### Test C – Consolidated File
+
+Upload a genuine supported TRACES Consolidated File.
+
+Verify:
+- ZIP extraction.
+- Statement recognition.
+- Deductor details.
+- Challan records.
+- Deductee records.
+- Previous corrections.
+- Original data preservation.
+- Correction preparation.
+
+### Test D – Justification Report
+
+Upload an actual supported Justification Report.
+
+Verify:
+- Default codes.
+- Default descriptions.
+- Deductee and challan references.
+- Interest and fee calculations.
+- Departmental differences.
+- Rectification working.
+- Excel/PDF reports.
+
+### Test E – Master reconciliation
+
+Upload the relevant combinations of:
+
+- Form 26AS.
+- Form 168.
+- AIS.
+- TIS.
+- Form 16.
+- Form 16A.
+- Form 130/131/132/133.
+- Form 138/140/143/144.
+- Consolidated File.
+- Justification Report.
+- Challan and bank records.
+
+Verify:
+- Correct client matching.
+- Correct PAN/TAN matching.
+- Correct statutory period.
+- Correct source-to-source mapping.
+- Complete transaction-wise reconciliation.
+- No double counting.
+- No false mismatches.
+- No missing records.
+- Correct difference reports.
+
+### Test F – Large files
+
+Test files containing more than 1,000, 5,000 and 10,000 records, subject to actual file and system capacity.
+
+Verify that:
+- All records are imported.
+- All records are searchable.
+- All records are displayed correctly.
+- No deductee names or sections are lost.
+- No records are silently skipped.
+- Original files remain unchanged.
+
+---
+
+# FINAL IMPLEMENTATION DIRECTIVE
+
+This is a professional CA practice and compliance system. Accuracy, source traceability, statutory correctness and reconciliation are more important than simply displaying an uploaded document as successfully scanned.
+
+Implement the complete TDS/TCS form dashboard, certificates, Consolidated File extraction, Justification Report analysis and Master Tax Reconciliation Centre within the existing TAXMASTER PRO PRACTICE HUB.
+
+The final system must allow an authorised CA or staff member to upload the relevant documents and obtain:
+
+1. Complete extracted information.
+2. Correct client and deductor identification.
+3. Form-wise and quarter-wise details.
+4. Certificate-wise information.
+5. Consolidated statement history.
+6. Departmental default analysis.
+7. Deductee-wise and challan-wise reconciliation.
+8. Form 26AS, Form 168, AIS, TIS, Form 16 and Form 16A comparison.
+9. New Act TDS/TCS form reconciliation.
+10. Difference analysis and rectification working papers.
+11. Professional Excel and PDF reports.
+
+**Do not mark any reconciliation as complete merely because documents have been uploaded. Complete extraction, matching, comparison, validation and review must actually take place.**
+
+At the end, provide a module-wise implementation and testing report, showing the forms supported, file formats tested, record counts, reconciliation results, processing times and any remaining official-format limitations.
+
+Preserve every existing working feature of TAXMASTER PRO PRACTICE HUB.
