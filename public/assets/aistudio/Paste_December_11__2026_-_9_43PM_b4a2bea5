@@ -1,0 +1,1269 @@
+# MASTER ENTERPRISE-WIDE UPGRADE COMMAND
+## TAXMASTER PRO PRACTICE HUB
+### CENTRAL AI PRACTICE MANAGER – HIGH-PRIORITY AUTONOMOUS WORK MANAGEMENT, COMPLETE SUITE UI REDESIGN, ADVANCED DOCUMENT INTELLIGENCE, CENTRAL CLIENT MASTER AND DOCUMENT REPOSITORY
+
+**PROJECT OBJECTIVE**
+
+Upgrade my existing TAXMASTER PRO PRACTICE HUB into a highly intelligent, professionally managed Chartered Accountant Practice Management and Tax Compliance Platform.
+
+The highest priority is to upgrade the existing AI Agent so that it acts as a Central AI Practice Manager capable of coordinating and carrying out authorised work across all suites, continuously monitoring assignments, managing deadlines, identifying pending work, tracking progress and preparing complete professional reports.
+
+At the same time, redesign the user interface of every existing suite, improve menu presentation and alignment, upgrade the document uploader and scanning engine, and completely redesign the Centralised Client Master, Master Data and Document Repository.
+
+**NON-NEGOTIABLE INSTRUCTION**
+
+Do not create another application.
+
+Do not rebuild the software from scratch.
+
+Do not remove any existing working functions, data, integrations, user logins, Firebase configuration, database records, authentication, locking screen or existing CA branding.
+
+Upgrade the existing TAXMASTER PRO PRACTICE HUB. First inspect the current implementation, identify existing modules and dependencies, and then implement the improvements without damaging existing functionality.
+
+---
+
+# PART 1 – CENTRAL AI PRACTICE MANAGER: HIGHEST PRIORITY
+
+## 1. Transform the existing AI Agent
+
+Upgrade the existing AI Agent into:
+
+**TAXMASTER PRO – CENTRAL AI PRACTICE MANAGER**
+
+The AI Agent must function as an intelligent CA practice operations manager, compliance coordinator, task manager, document analyst and professional work assistant.
+
+It must not remain limited to answering questions or giving suggestions.
+
+It must be capable of taking up authorised assignments, executing supported tasks, monitoring their progress, identifying incomplete work and presenting the final results.
+
+### Core responsibilities
+
+1. Understand assignments received from Admin, CA, Manager, Team Leader and authorised staff.
+2. Identify the nature of each assignment.
+3. Identify the relevant client and suite.
+4. Identify the applicable financial year, assessment year, tax year or compliance period.
+5. Determine the applicable statutory deadline.
+6. Assign an appropriate priority.
+7. Break complex assignments into smaller tasks.
+8. Execute available tasks using the relevant suite.
+9. Collect and analyse supporting documents.
+10. Prepare calculations, reports and working papers.
+11. Verify the output against available source information.
+12. Identify missing documents or information.
+13. Track every assignment until it is completed, blocked, cancelled or awaiting authorised approval.
+14. Prepare a professional completion report.
+15. Notify the responsible person when action is required.
+
+The Agent must use the existing software's data, modules, permissions and integrations rather than maintaining disconnected duplicate records.
+
+## 2. Intelligent task prioritisation
+
+Implement a central priority engine.
+
+The AI Agent must assess:
+
+- Statutory due dates.
+- Client commitments.
+- Government notices and response deadlines.
+- Demand and assessment deadlines.
+- Return filing deadlines.
+- Challan and tax payment deadlines.
+- Pending corrections.
+- Refund-related assignments.
+- Missing documents.
+- Staff workload.
+- Dependencies between assignments.
+- Risk of penalties, interest or loss of statutory rights.
+- Management-defined priority.
+
+Use the following priority categories:
+
+<badge color="danger">P0 – Critical</badge> Statutory deadline imminent, urgent notice, serious compliance risk or an authorised emergency assignment.
+
+<badge color="warning">P1 – High</badge> Important work requiring immediate attention.
+
+<badge color="info">P2 – Normal</badge> Regular compliance and client assignments.
+
+<badge color="secondary">P3 – Planned</badge> Routine work, research and future-period assignments.
+
+Priority must be determined from actual deadlines, rules and risk, not arbitrary AI assumptions.
+
+The Admin must be able to override priority with a recorded reason.
+
+## 3. Continuous assignment monitoring
+
+The Agent must maintain a live Assignment Register.
+
+Every assignment must have:
+
+- Unique Assignment ID.
+- Client name.
+- PAN/GSTIN/TAN, as applicable.
+- Suite.
+- Assignment category.
+- Assignment description.
+- Responsible person.
+- Assigned staff.
+- Priority.
+- Creation date.
+- Start date.
+- Due date.
+- Expected completion date.
+- Current status.
+- Required documents.
+- Completed activities.
+- Pending activities.
+- Dependencies.
+- Last update.
+- Completion evidence.
+- Reviewer.
+- Final approval status.
+
+### Assignment status
+
+- New.
+- Received.
+- Analysing.
+- Assigned.
+- In Progress.
+- Waiting for Documents.
+- Waiting for Client.
+- Waiting for Department.
+- Awaiting Review.
+- Awaiting Approval.
+- Completed.
+- Overdue.
+- Blocked.
+- Cancelled.
+
+The Agent must never mark an assignment completed merely because it has prepared a draft.
+
+Completion must be supported by the required output, validation and approval evidence.
+
+## 4. No-pending-work management
+
+Create a dedicated feature:
+
+**AI PENDING WORK CONTROL CENTRE**
+
+The Agent must continuously identify:
+
+- Unassigned assignments.
+- Unstarted assignments.
+- Incomplete assignments.
+- Overdue assignments.
+- Assignments awaiting documents.
+- Assignments awaiting client responses.
+- Assignments awaiting review.
+- Assignments awaiting approval.
+- Assignments awaiting departmental action.
+- Failed or interrupted processing jobs.
+- Unresolved reconciliation differences.
+- Incomplete statutory filings.
+- Unverified payments.
+- Pending staff activities.
+
+When work remains pending, the Agent must identify the reason and next required action.
+
+It must not hide, delete or falsely close pending work.
+
+Provide an escalation system:
+
+1. Notify the responsible employee.
+2. Notify the Team Leader if the work remains pending.
+3. Notify the Manager for unresolved high-priority work.
+4. Notify Admin for critical or prolonged delays.
+
+Escalation periods must be configurable.
+
+## 5. Autonomous execution of assignments
+
+The Agent should be able to perform supported tasks without repeatedly asking the user for every ordinary processing step.
+
+Examples:
+
+- Read an uploaded document.
+- Identify the client.
+- Extract the relevant information.
+- Prepare tax calculations.
+- Prepare draft returns and statements.
+- Prepare reconciliation reports.
+- Prepare challans.
+- Prepare client emails.
+- Prepare notices and responses.
+- Prepare working papers.
+- Create document checklists.
+- Update assignment status.
+- Prepare final reports.
+- Allocate follow-up tasks.
+
+However, the Agent must obtain authorised approval before:
+
+- Filing returns.
+- Submitting statutory forms.
+- Making tax payments.
+- Signing documents.
+- Using DSC.
+- Sending legally significant communications.
+- Changing official client records in a material way.
+- Deleting or replacing original documents.
+- Making irreversible changes.
+
+For departmental portal actions, follow the actual portal workflow and preserve user-controlled OTP, CAPTCHA, DSC and payment authorisation.
+
+The Agent must not bypass authentication or claim a filing/payment has succeeded without genuine confirmation.
+
+## 6. AI Agent integration across all suites
+
+Connect the Central AI Practice Manager with every existing suite.
+
+### GST Suite
+
+- GST return preparation.
+- GSTR-1 and GSTR-3B data analysis.
+- ITC reconciliation.
+- GSTR-2B reconciliation.
+- E-invoice and e-way bill analysis.
+- GST challan preparation.
+- GST notices.
+- GST demand and refund tracking.
+- GST registration and amendment assignments.
+- GST compliance calendar.
+
+### Income Tax Suite
+
+- Income Tax computation.
+- ITR-1 to ITR-7 and ITR-U.
+- Form 26AS.
+- Form 168.
+- AIS and TIS.
+- Form 16 and Form 16A.
+- Tax payment and challan preparation.
+- Advance tax.
+- Self-assessment tax.
+- Notices, intimations and orders.
+- Refund tracking.
+- Demand reconciliation.
+- Tax audit support.
+- Return preparation and filing readiness.
+
+### TDS/TCS Suite
+
+- Form 138.
+- Form 140.
+- Form 144.
+- Form 143.
+- Form 141 and other applicable forms.
+- Form 130, 131, 132 and 133 certificates.
+- FVU/TXT upload.
+- RPU/FVU workflow.
+- Consolidated File.
+- Justification Report.
+- Deductee-wise reconciliation.
+- Challan reconciliation.
+- LDC management.
+- TDS/TCS default rectification.
+
+### Accounting and Financial Reporting
+
+- Trial Balance.
+- Ledger classification.
+- Tally, Zoho and supported SAP exports.
+- Bank statement analysis.
+- Bank reconciliation.
+- Journal entries.
+- Double-entry accounting.
+- Balance Sheet.
+- Profit and Loss.
+- Cash Flow.
+- Schedules and Notes.
+- Financial ratios.
+- Financial statement finalisation.
+
+### Other existing suites
+
+Also connect:
+
+- Payroll and Employee Compliance.
+- Company Compliance and ROC.
+- Audit.
+- Foreign Tax and DTAA.
+- Utilities.
+- Client Master.
+- Document Repository.
+- Admin and Staff Management.
+
+The Agent must recognise which tasks belong to which suite and must not duplicate work unnecessarily.
+
+## 7. AI Agent professional dashboard
+
+Design a premium Central AI Practice Manager dashboard.
+
+Display:
+
+- Total assignments.
+- Critical assignments.
+- High-priority assignments.
+- In-progress assignments.
+- Completed assignments.
+- Overdue assignments.
+- Blocked assignments.
+- Awaiting client documents.
+- Awaiting review.
+- Awaiting approval.
+- Upcoming statutory deadlines.
+- Failed processing jobs.
+- Outstanding client responses.
+
+Provide separate panels:
+
+1. AI Command Centre.
+2. My Assignments.
+3. All Practice Assignments.
+4. Critical Compliance.
+5. Pending Work.
+6. Staff Work Allocation.
+7. Client Follow-ups.
+8. Departmental Notices.
+9. Review and Approval.
+10. Completed Work.
+11. AI Insights.
+12. Activity and Audit Log.
+
+The dashboard must be updated from actual database records, not sample numbers.
+
+## 8. Staff and employee work management
+
+Integrate the Agent with existing Admin, Manager, Team Leader and Article/Staff logins.
+
+Provide:
+
+- Staff-wise assignment allocation.
+- Workload distribution.
+- Daily work schedule.
+- Pending task list.
+- Completed task list.
+- Work review.
+- Performance reports.
+- Time taken.
+- Reassignment.
+- Escalation.
+- Leave and availability awareness, where already supported.
+
+The Agent may recommend work allocation based on workload and skill, but must respect Admin permissions and existing role assignments.
+
+---
+
+# PART 2 – COMPLETE PROFESSIONAL UI REDESIGN OF ALL SUITES
+
+## 1. Unified enterprise design system
+
+Redesign the user interface across all existing suites with consistent alignment, typography, navigation and professional presentation.
+
+The current visual identity must be retained:
+
+- Deep royal blue.
+- White.
+- Champagne gold.
+- Premium professional 3D appearance.
+- Subtle animations.
+- Existing CA logo and branding.
+
+Create a common design system with:
+
+- Consistent sidebar.
+- Consistent top navigation.
+- Consistent content spacing.
+- Consistent page headings.
+- Consistent cards and tables.
+- Consistent filters.
+- Consistent buttons.
+- Consistent input fields.
+- Consistent modal windows.
+- Consistent notification styles.
+
+Each suite may have its own professional accent colour, but the overall TAXMASTER PRO identity must remain consistent.
+
+## 2. Proper suite layout and alignment
+
+Every suite must have a professionally structured layout.
+
+### Header
+
+Display:
+
+- Suite name.
+- Current client, where applicable.
+- Financial Year / Assessment Year / Tax Year.
+- Search.
+- Notifications.
+- User profile.
+- Help and shortcuts.
+
+### Left navigation
+
+Provide a well-organised expandable sidebar.
+
+Group menus under meaningful headings.
+
+Avoid unnecessarily long unstructured menus.
+
+### Main dashboard
+
+Display:
+
+- Relevant KPIs.
+- Recent activities.
+- Pending work.
+- Important alerts.
+- Quick actions.
+- Reports.
+- Relevant compliance information.
+
+### Content area
+
+Use the available screen space properly.
+
+Ensure:
+
+- No overlapping components.
+- No cut-off text.
+- No unnecessary horizontal scrolling.
+- Proper column widths.
+- Consistent row heights.
+- Proper table alignment.
+- Readable financial figures.
+- Clear headings and subheadings.
+- Responsive layouts.
+
+## 3. Suite-specific menu presentation
+
+Inspect every existing suite and redesign its menu logically.
+
+For example:
+
+**Income Tax Suite**
+- Dashboard.
+- Client Tax Profile.
+- Tax Computation.
+- ITR Preparation.
+- Form 26AS.
+- Form 168.
+- AIS/TIS.
+- TDS Certificates.
+- Tax Payments.
+- Notices and Demands.
+- Refunds.
+- Tax Audit.
+- Reconciliation.
+- Reports.
+- Document Intelligence.
+
+**TDS/TCS Suite**
+- Dashboard.
+- Salary Returns – Form 138.
+- Non-Salary Returns – Form 140.
+- NRI Returns – Form 144.
+- TCS Returns – Form 143.
+- Certificates.
+- FVU/TXT.
+- Consolidated File.
+- Justification Report.
+- LDC Management.
+- Challan Management.
+- Reconciliation.
+- Reports.
+
+**GST Suite**
+- Dashboard.
+- Registrations.
+- Returns.
+- GSTR-1.
+- GSTR-3B.
+- GSTR-2B.
+- ITC Reconciliation.
+- E-Invoice.
+- E-Way Bill.
+- GST Payments.
+- Notices and Demands.
+- Refunds.
+- Reconciliation.
+- Reports.
+
+Apply equivalent logical structures to all remaining suites.
+
+Do not create duplicate menu items if the functionality already exists under another name.
+
+## 4. Professional data tables
+
+All suites must use a common high-quality table design.
+
+Include:
+
+- Proper column headings.
+- Search.
+- Sorting.
+- Filtering.
+- Pagination.
+- Column visibility controls.
+- Export.
+- Record counts.
+- Clear empty states.
+- Loading states.
+- Error messages.
+- Detail expansion.
+
+For large records, use efficient virtual scrolling or server-side pagination.
+
+Ensure the entire record remains readable and accessible.
+
+---
+
+# PART 3 – ADVANCED DOCUMENT UPLOADER AND INTELLIGENT SCANNER
+
+Upgrade the existing uploader throughout the entire application.
+
+The objective is to provide a reliable professional document intelligence system capable of reading documents from government portals, accounting software, banks, employers, clients and other third-party sources.
+
+## 1. Supported formats
+
+Provide automatic format recognition for:
+
+- PDF.
+- Scanned PDF.
+- JPG/JPEG.
+- PNG.
+- TIFF.
+- Excel XLS/XLSX/XLSM.
+- CSV.
+- TSV.
+- TXT.
+- XML.
+- JSON.
+- HTML.
+- DOC/DOCX.
+- ZIP.
+- Other technically supported structured departmental formats.
+
+Identify the actual file type using content and structure, not merely the file extension.
+
+Do not claim that every possible proprietary format is supported. Clearly identify unsupported, corrupted, encrypted or password-protected files.
+
+## 2. Intelligent document recognition
+
+The scanner must recognise:
+
+- Document name.
+- Document category.
+- Issuing department.
+- Client name.
+- PAN.
+- TAN.
+- GSTIN.
+- Email.
+- Phone.
+- Financial year.
+- Assessment year.
+- Tax year.
+- Period.
+- Document date.
+- Reference number.
+- Transaction details.
+- Amounts.
+- Tables.
+- Page numbers.
+- Supporting schedules.
+
+Use document-specific extraction models rather than one generic OCR template.
+
+## 3. Advanced OCR and data extraction
+
+Implement:
+
+- High-quality OCR.
+- Searchable PDF extraction.
+- Table detection.
+- Multi-page recognition.
+- Handwritten content handling where supported.
+- Image orientation correction.
+- Layout recognition.
+- Multi-column extraction.
+- Excel worksheet recognition.
+- Structured JSON/XML parsing.
+- Document-level validation.
+
+Preserve the original document and its exact descriptions.
+
+## 4. Client identification and mapping
+
+Connect the uploader to Central Client Master.
+
+After extraction:
+
+1. Identify the client.
+2. Match PAN/GSTIN/TAN.
+3. Identify the correct statutory period.
+4. Identify the document type.
+5. Identify the relevant suite.
+6. Identify the destination field.
+7. Show extracted details.
+8. Show proposed destination.
+9. Obtain review where required.
+10. Save the information to the correct records.
+
+Never attach uncertain documents to the wrong client.
+
+## 5. Document processing speed
+
+Improve the actual processing architecture.
+
+Implement:
+
+- Asynchronous processing.
+- Parallel processing of independent files.
+- Native parsing for structured documents.
+- OCR only where necessary.
+- Page-wise extraction for large files.
+- Incremental processing.
+- Efficient database writes.
+- Duplicate detection.
+- Caching where appropriate.
+- Background processing.
+- Retry mechanisms.
+- Progressive display of verified results.
+
+The user must not wait for an entire batch before seeing completed results for individual files.
+
+Do not display fake completion statuses or sacrifice accuracy to make processing appear faster.
+
+Display actual processing time and processing stage.
+
+---
+
+# PART 4 – REDESIGN CENTRALIZED CLIENT MASTER
+
+The Centralised Client Master is one of the most important areas of the software.
+
+Create a separate premium professional dashboard named:
+
+**CENTRALISED CLIENT MASTER – CLIENT GOVERNANCE & PROFILE MANAGEMENT**
+
+It must not appear as an ordinary small data-entry screen.
+
+## 1. Main dashboard
+
+Display:
+
+- Total clients.
+- Individual clients.
+- HUF clients.
+- Partnership firms.
+- LLPs.
+- Companies.
+- Trusts.
+- Other entities.
+- Active clients.
+- Inactive clients.
+- Clients requiring KYC.
+- Missing PAN/GSTIN/TAN.
+- Upcoming compliance.
+- Pending documents.
+- Pending assignments.
+
+## 2. Client profile structure
+
+Each client must have a complete profile.
+
+### A. Basic particulars
+
+- Client ID.
+- Client name.
+- Constitution.
+- PAN.
+- TAN.
+- GSTIN.
+- Date of birth/incorporation.
+- Registered address.
+- Business address.
+- Contact person.
+- Email.
+- Mobile.
+- Telephone.
+- Website, where applicable.
+
+### B. Tax registrations
+
+- Income Tax profile.
+- GST registration details.
+- TAN and TDS particulars.
+- MCA/ROC particulars.
+- Other applicable registrations.
+
+### C. Client access information
+
+Maintain secure references to:
+
+- Income Tax Portal.
+- GST Portal.
+- TRACES.
+- MCA.
+- Other authorised departmental portals.
+
+Do not store passwords, OTPs, DSC PINs or banking credentials in plain text.
+
+Use secure integrations or user-controlled authentication.
+
+### D. Professional engagement
+
+- Services engaged.
+- Assignment list.
+- Responsible CA.
+- Assigned Manager.
+- Team Leader.
+- Staff allocation.
+- Engagement dates.
+- Billing information.
+- Compliance responsibilities.
+
+### E. Client compliance dashboard
+
+Show the client's relevant:
+
+- GST returns.
+- Income Tax returns.
+- TDS returns.
+- TCS returns.
+- Tax payments.
+- Notices.
+- Demands.
+- Refunds.
+- Audits.
+- Statutory filings.
+- Pending assignments.
+
+## 3. Client-wise suite integration
+
+The Central Client Master must be the common client identity source for all authorised suites.
+
+If a client is created or corrected in the Central Client Master, update the linked client identity records in authorised modules without creating duplicate clients.
+
+Suite-specific tax and accounting records must remain appropriately separated.
+
+Maintain a complete history of changes.
+
+---
+
+# PART 5 – REDESIGN MASTER DATA
+
+Create a separate professional module:
+
+**MASTER DATA MANAGEMENT – FIRM-WIDE DATA GOVERNANCE**
+
+The Master Data module must control common reusable information.
+
+Provide separate organised sections for:
+
+1. Client Master Reference.
+2. Employee Master.
+3. Staff and User Master.
+4. Deductor Master.
+5. GST Registration Master.
+6. PAN/TAN Master.
+7. Bank Master.
+8. Branch Master.
+9. Vendor Master.
+10. Customer Master.
+11. Ledger Master.
+12. Account Group Master.
+13. Tax Section Master.
+14. Statutory Form Master.
+15. Financial Year / Tax Year Master.
+16. Compliance Calendar.
+17. Document Category Master.
+18. Email and Communication Templates.
+19. Workflow Master.
+20. Reporting Master.
+
+### Master Data controls
+
+Provide:
+
+- Create.
+- Edit.
+- View.
+- Search.
+- Import.
+- Export.
+- Approve.
+- Deactivate.
+- Version history.
+
+Use validation rules and duplicate detection.
+
+Admin must control master-level changes and permissions.
+
+Do not allow ordinary users to alter statutory master data without authorisation.
+
+---
+
+# PART 6 – REDESIGN DOCUMENT REPOSITORY
+
+Create a separate professional dashboard:
+
+**CENTRALISED DOCUMENT REPOSITORY – CLIENT FILES & RECORD GOVERNANCE**
+
+The Document Repository must have a structured and professional file-management interface.
+
+## 1. Client folder hierarchy
+
+Organise the repository by client constitution:
+
+- Individual.
+- HUF.
+- Sole Proprietorship.
+- Partnership.
+- LLP.
+- Company.
+- Trust.
+- Other entities.
+
+Within each client, organise folders by:
+
+1. Permanent Client Documents.
+2. KYC.
+3. Income Tax.
+4. GST.
+5. TDS/TCS.
+6. Accounting.
+7. Audit.
+8. Payroll.
+9. ROC/Company Compliance.
+10. Notices and Orders.
+11. Challans and Payments.
+12. Financial Statements.
+13. Bank Statements.
+14. Working Papers.
+15. Client Correspondence.
+16. Final Deliverables.
+17. Archived Documents.
+
+Allow additional custom folders controlled by Admin.
+
+## 2. Document management
+
+Provide:
+
+- Upload.
+- Multi-file upload.
+- Folder upload.
+- Download.
+- Preview.
+- Rename.
+- Move.
+- Copy.
+- Version history.
+- Search.
+- Filter.
+- Tag.
+- Archive.
+- Restore, subject to permissions.
+
+Preserve original filenames and document IDs.
+
+Do not overwrite an existing file when another file is uploaded.
+
+## 3. Advanced search
+
+Search documents using:
+
+- Client name.
+- PAN.
+- GSTIN.
+- TAN.
+- Document type.
+- Document number.
+- Financial Year.
+- Assessment Year.
+- Tax Year.
+- Date.
+- Uploaded by.
+- File format.
+- Status.
+- Keyword extracted from document content.
+
+## 4. Document intelligence integration
+
+The repository must communicate with the Document Intelligence engine.
+
+Every uploaded document should be capable of being:
+
+- Recognised.
+- Analysed.
+- Classified.
+- Linked to a client.
+- Linked to a tax period.
+- Mapped to a suite.
+- Reconciled.
+- Reviewed.
+- Approved.
+- Stored.
+
+Maintain the original file, extracted data and corrected version as separate traceable records.
+
+## 5. OneDrive and Firebase Cloud Sync
+
+Preserve existing integrations.
+
+Provide synchronisation status:
+
+- Synced.
+- Pending.
+- Failed.
+- Conflict.
+- Requires Review.
+
+Prevent accidental deletion and overwriting during synchronisation.
+
+Maintain version history and recovery options.
+
+---
+
+# PART 7 – GLOBAL SEARCH AND COMMAND CENTRE
+
+Add a common search and command facility across the entire software.
+
+Allow authorised users to search:
+
+- Client.
+- PAN.
+- GSTIN.
+- TAN.
+- Assignment.
+- Document.
+- Return.
+- Challan.
+- Notice.
+- Demand.
+- Certificate.
+- Financial Year.
+- Tax Year.
+
+Provide a quick navigation command palette for opening authorised suites and records.
+
+The AI Agent must understand commands such as:
+
+- Show all pending work for a client.
+- Show today's critical assignments.
+- Find unprocessed Form 26AS documents.
+- List pending TDS corrections.
+- Show GST returns awaiting filing.
+- Prepare a client document checklist.
+- Find all unresolved Justification Report defaults.
+- Prepare a weekly practice work report.
+
+The Agent must apply the current user's permissions to every search and action.
+
+---
+
+# PART 8 – NOTIFICATIONS AND PRACTICE COMMUNICATION
+
+Provide a central notification centre.
+
+Show:
+
+- Assignment received.
+- Assignment allocated.
+- Document uploaded.
+- Document analysis completed.
+- Extraction failed.
+- Reconciliation difference.
+- Client documents pending.
+- Statutory deadline approaching.
+- Return ready for review.
+- Approval pending.
+- Payment awaiting confirmation.
+- Departmental response received.
+- Assignment overdue.
+- Task completed.
+
+Support existing email and communication integrations where configured.
+
+Do not send client communications without authorised approval where approval is required.
+
+Maintain communication history.
+
+---
+
+# PART 9 – PROFESSIONAL DESIGN STANDARDS
+
+Apply a high-quality design system throughout the entire software.
+
+### Design identity
+
+- Premium enterprise appearance.
+- Deep royal blue.
+- White.
+- Champagne gold.
+- Professional suite-specific accent colours.
+- Clear visual hierarchy.
+- Consistent spacing.
+- Modern typography.
+- Subtle 3D effects.
+- Clean glass-style panels where appropriate.
+- Smooth and restrained transitions.
+
+### Alignment standards
+
+Every screen must have:
+
+- Consistent page margins.
+- Proper header alignment.
+- Proper sidebar alignment.
+- Consistent card dimensions.
+- Consistent table layouts.
+- Proper label and input alignment.
+- Consistent button positioning.
+- Proper content width.
+- Readable data presentation.
+- Responsive behaviour.
+
+### Do not use
+
+- Oversized decorative cards.
+- Unnecessary animations.
+- Excessive gradients.
+- Inconsistent font sizes.
+- Random colours.
+- Overlapping menus.
+- Clipped text.
+- Unnecessary horizontal scrolling.
+- Excessive empty space.
+- Duplicate menu items.
+
+The interface must be designed for daily professional CA practice work, not merely for visual demonstration.
+
+---
+
+# PART 10 – ADMINISTRATOR CONTROL AND SECURITY
+
+Preserve the existing Admin-controlled user and suite access model.
+
+Admin must control:
+
+- Suite allocation.
+- User permissions.
+- Dashboard access.
+- Menu visibility.
+- AI Agent permissions.
+- Assignment allocation.
+- Approval permissions.
+- Master Data access.
+- Client Master access.
+- Document Repository access.
+- Export permissions.
+- Departmental integration permissions.
+
+The AI Agent must not bypass user permissions.
+
+Implement:
+
+- Secure authentication.
+- Role-based access.
+- Firebase Security Rules.
+- App Check.
+- Session controls.
+- Audit logs.
+- Data validation.
+- Secure file handling.
+- Backup and recovery.
+- Error monitoring.
+- Rate limiting.
+- Secure API key handling.
+
+Do not expose confidential client data across unauthorised users or suites.
+
+---
+
+# PART 11 – TECHNICAL ARCHITECTURE AND PERFORMANCE
+
+Before implementing, audit the existing application architecture.
+
+Inspect:
+
+- Frontend components.
+- Routing.
+- Suite navigation.
+- Database schema.
+- Firebase integration.
+- Authentication.
+- File upload system.
+- Document processing pipeline.
+- AI model calls.
+- Background processing.
+- Existing integrations.
+- Role and permission system.
+
+Use reusable components and shared services.
+
+Do not create multiple independent implementations of the same client, document, assignment or notification functionality.
+
+Use a common AI orchestration service, document processing service, assignment engine and notification service where appropriate.
+
+For long-running jobs, use persistent job status and reliable background processing.
+
+Implement retries and recovery for failed jobs.
+
+Ensure the software does not lose assignments or documents when the browser is closed or the user logs out.
+
+Maintain complete auditability.
+
+---
+
+# PART 12 – TESTING AND IMPLEMENTATION VERIFICATION
+
+Do not consider the work complete merely because the new dashboard appears.
+
+Perform actual functional testing.
+
+## A. AI Agent tests
+
+- Create an assignment.
+- Allocate an assignment.
+- Process a document.
+- Generate a working paper.
+- Identify a statutory deadline.
+- Detect pending work.
+- Escalate overdue work.
+- Prepare a completion report.
+- Request approval for a restricted action.
+- Recover an interrupted assignment.
+
+## B. Suite UI tests
+
+Verify every existing suite:
+
+- Menu visibility.
+- Navigation.
+- Page alignment.
+- Table presentation.
+- Responsive behaviour.
+- User permissions.
+- Search and filters.
+- Existing workflows.
+
+## C. Document uploader tests
+
+Test:
+- Searchable PDF.
+- Scanned PDF.
+- Image.
+- Excel.
+- CSV.
+- TXT.
+- XML.
+- JSON.
+- ZIP.
+- Multi-file uploads.
+- Large files.
+- Multiple clients.
+- Multiple statutory periods.
+
+Verify actual extraction and correct destination mapping.
+
+## D. Central Client Master tests
+
+Verify:
+- Client creation.
+- Duplicate detection.
+- PAN/GSTIN/TAN matching.
+- Client updates.
+- Suite integration.
+- Contact details.
+- Compliance dashboard.
+
+## E. Master Data tests
+
+Verify:
+- Master creation.
+- Editing.
+- Validation.
+- Duplicate prevention.
+- Permissions.
+- Audit history.
+
+## F. Document Repository tests
+
+Verify:
+- Folder hierarchy.
+- Upload.
+- Download.
+- Preview.
+- Versioning.
+- Search.
+- Multi-file processing.
+- Cloud sync.
+- Recovery.
+- No filename overwrite.
+
+## G. Security tests
+
+Verify:
+- Unauthorised suite access.
+- Unauthorised document access.
+- AI Agent permission restrictions.
+- Approval workflows.
+- Audit trail.
+- Secure authentication.
+
+---
+
+# PART 13 – FINAL IMPLEMENTATION REPORT
+
+After implementation, provide a comprehensive report to Admin.
+
+Include:
+
+1. Existing architecture inspected.
+2. AI Agent features upgraded.
+3. Autonomous tasks supported.
+4. Tasks requiring human approval.
+5. Pending Work Control Centre implementation.
+6. Suite UI redesign completed.
+7. Menus and navigation corrected.
+8. Document uploader improvements.
+9. Document formats tested.
+10. Central Client Master redesign.
+11. Master Data redesign.
+12. Document Repository redesign.
+13. OneDrive/Firebase integration status.
+14. Security and permission testing.
+15. Performance results.
+16. Actual test results.
+17. Remaining technical limitations.
+18. Features that require external API or departmental authorisation.
+
+Clearly distinguish implemented, tested, partially implemented and unavailable features.
+
+Do not claim a function is working unless it has been tested.
+
+---
+
+# FINAL NON-NEGOTIABLE DIRECTIVE
+
+The highest priority is to transform the existing AI Agent into a reliable Central AI Practice Manager that can manage and execute all authorised assignments across TAXMASTER PRO PRACTICE HUB.
+
+The Agent must continuously identify work, prioritise it, execute available tasks, monitor dependencies, escalate delays, verify results and present all work professionally.
+
+The second priority is to redesign every suite with properly aligned menus, high-quality tables, professional dashboards and a consistent enterprise interface.
+
+The third priority is to upgrade the entire document uploader and scanner, ensuring that documents are accurately analysed, correctly identified and mapped to their appropriate destinations.
+
+The fourth priority is to provide separate, premium professional dashboards for Centralised Client Master, Master Data and Document Repository.
+
+**Preserve all existing working features, client information, records, authentication, integrations, permissions and CA branding.**
+
+Do not replace working functionality with demo screens or dummy data.
+
+Implement these changes systematically, verify every module and provide a complete implementation report.
+
+The final result must be a reliable, integrated, professional CA Practice Management Platform – TAXMASTER PRO PRACTICE HUB.

@@ -14,22 +14,22 @@ export const TaxWorkbookSupplementalSchedules: React.FC<TaxWorkbookSupplementalS
   fy,
   governingAct,
 }) => {
-  // Property CG pre vs post 23-Jul-2024 indexation simulator
-  const [saleConsideration, setSaleConsideration] = useState(8500000);
-  const [costOfAcquisition, setCostOfAcquisition] = useState(3200000);
-  const [purchaseCii, setPurchaseCii] = useState(200); // FY 2012-13
-  const [saleCii, setSaleCii] = useState(376); // FY 2025-26/26-27
-  const [acquiredBefore23Jul24, setAcquiredBefore23Jul24] = useState(true);
+  // Property CG pre vs post 23-Jul-2024 indexation simulator (clean 0 defaults; user input)
+  const [saleConsideration, setSaleConsideration] = useState(0);
+  const [costOfAcquisition, setCostOfAcquisition] = useState(0);
+  const [purchaseCii, setPurchaseCii] = useState(100);
+  const [saleCii, setSaleCii] = useState(376);
+  const [acquiredBefore23Jul24, setAcquiredBefore23Jul24] = useState(false);
   const [isResidentIndHuf, setIsResidentIndHuf] = useState(true);
 
-  // Schedule FA & Form 67 state
-  const [foreignTaxPaidInr, setForeignTaxPaidInr] = useState(85000);
-  const [foreignAssetsCount, setForeignAssetsCount] = useState(1);
+  // Schedule FA & Form 67 state (hydrated from record FTC if available)
+  const [foreignTaxPaidInr, setForeignTaxPaidInr] = useState(record.foreignTaxCredit || 0);
+  const [foreignAssetsCount, setForeignAssetsCount] = useState(0);
 
   // Schedule AL (Assets & Liabilities if Total Income > ₹50L / ₹1Cr)
-  const [immovableAssetsCost, setImmovableAssetsCost] = useState(6500000);
-  const [financialAssetsCost, setFinancialAssetsCost] = useState(3800000);
-  const [totalLiabilities, setTotalLiabilities] = useState(1450000);
+  const [immovableAssetsCost, setImmovableAssetsCost] = useState(0);
+  const [financialAssetsCost, setFinancialAssetsCost] = useState(0);
+  const [totalLiabilities, setTotalLiabilities] = useState(0);
 
   const cgComparison = useMemo(() => {
     const gainNoIndex = Math.max(0, saleConsideration - costOfAcquisition);

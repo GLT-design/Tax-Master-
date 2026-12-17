@@ -11,6 +11,7 @@ import {
   MasterTaxWorkbookResult,
   TraceableLineRow,
 } from './masterTaxWorkbookEngine';
+import { exportMasterTaxWorkbookExcelJS } from './taxWorkbookReferenceCatalog';
 
 const safeAscii = (s: string | undefined | null): string =>
   String(s ?? '')
@@ -638,6 +639,13 @@ export function exportMasterWorkbookAsJpeg(wb: MasterTaxWorkbookResult): void {
 /* ========================= 3. EXCEL (.XLSX) EXPORT ========================= */
 
 export function exportMasterWorkbookAsExcel(wb: MasterTaxWorkbookResult): void {
+  void exportMasterTaxWorkbookExcelJS(wb).catch(() => {
+    // Fallback to flat XLSX if browser environment fails ExcelJS buffer
+    exportMasterWorkbookAsExcelLegacy(wb);
+  });
+}
+
+export function exportMasterWorkbookAsExcelLegacy(wb: MasterTaxWorkbookResult): void {
   const book = XLSX.utils.book_new();
 
   const page1Sheet: Array<Array<string | number>> = [

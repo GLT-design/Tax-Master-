@@ -562,6 +562,23 @@ export function resolveEffectiveAllowedClientCodes(
     return out;
   }
 
+  const addExplicitSelfOrExtraCodes = (set: Set<string>) => {
+    const src = alloc.clientCodes?.length ? alloc.clientCodes : user.allowedClientCodes || [];
+    src.forEach((c) => {
+      const clean = String(c).trim().toUpperCase();
+      if (clean) set.add(clean);
+    });
+    (user.allowedClientCodes || []).forEach((c) => {
+      const clean = String(c).trim().toUpperCase();
+      if (clean) set.add(clean);
+    });
+    clients.forEach((cl: any) => {
+      if (cl?.createdByUserId && cl.createdByUserId === user.id && cl.code) {
+        set.add(String(cl.code).trim().toUpperCase());
+      }
+    });
+  };
+
   if (alloc.mode === 'group') {
     const groupIds = new Set((alloc.clientGroupIds || []).map((g) => String(g).trim()));
     const groups = Array.isArray(state?.clientGroups) ? state.clientGroups : [];
@@ -584,6 +601,7 @@ export function resolveEffectiveAllowedClientCodes(
         out.add(String(cl.code).trim().toUpperCase());
       }
     });
+    addExplicitSelfOrExtraCodes(out);
     return out;
   }
 
@@ -601,6 +619,7 @@ export function resolveEffectiveAllowedClientCodes(
         out.add(String(cl.code).trim().toUpperCase());
       }
     });
+    addExplicitSelfOrExtraCodes(out);
     return out;
   }
 
@@ -630,9 +649,11 @@ export function resolveEffectiveAllowedClientCodes(
         out.add(String(cl.code).trim().toUpperCase());
       }
     });
+    addExplicitSelfOrExtraCodes(out);
     return out;
   }
 
+  addExplicitSelfOrExtraCodes(out);
   return out;
 }
 

@@ -1,6 +1,9 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import {
   AppState,
+  FieldProvenanceDetail,
+  ItrPrefillSource,
+  ProvenanceColorCode,
   SuiteId,
   TaxComputationRecord,
 } from '../types';
@@ -24,9 +27,22 @@ import {
   exportMasterWorkbookAsJson,
   exportMasterWorkbookAsPdf,
 } from '../utils/masterWorkbookExport';
+import {
+  hydrateMasterWorkbookFromDocIntel,
+  REFERENCE_WORKBOOK_SHEETS,
+} from '../utils/taxWorkbookReferenceCatalog';
+import {
+  ReferenceSheetId,
+  TaxComputationReferenceSheetsView,
+} from './tax/TaxComputationReferenceSheetsView';
 import { useUiFeedback } from './UiFeedback';
 import { TaxWorkbookSupplementalSchedules } from './tax/TaxWorkbookSupplementalSchedules';
 import { getAuraCardProps } from '../utils/aura3d';
+import {
+  FieldProvenanceLegendBar,
+  ProvenanceFieldBadge,
+  ProvenanceInspectorModal,
+} from './shared/ProvenanceFieldBadge';
 import {
   AlertTriangle,
   ArrowDown,
@@ -88,6 +104,9 @@ export const TaxComputationWorkbookView: React.FC<TaxComputationWorkbookViewProp
   const taxComputations = state.taxComputations || [];
 
   const [subView, setSubView] = useState<WorkbookSubView>(initialSubView || 'page1');
+  const [workbookMode, setWorkbookMode] = useState<'working' | 'reference'>('working');
+  const [activeRefSheet, setActiveRefSheet] = useState<ReferenceSheetId>('ref_dashboard');
+  const [sourceTags, setSourceTags] = useState<Record<string, ItrPrefillSource>>({});
   const [editOtherSourcesInWp, setEditOtherSourcesInWp] = useState<boolean>(true);
   const [editLossSetOffInWp, setEditLossSetOffInWp] = useState<boolean>(true);
   const [editDeductionsInWp, setEditDeductionsInWp] = useState<boolean>(true);
@@ -96,6 +115,7 @@ export const TaxComputationWorkbookView: React.FC<TaxComputationWorkbookViewProp
   useEffect(() => {
     if (initialSubView) {
       setSubView(initialSubView);
+      setWorkbookMode('working');
     }
   }, [initialSubView]);
 
@@ -103,6 +123,8 @@ export const TaxComputationWorkbookView: React.FC<TaxComputationWorkbookViewProp
     state.ui.client || clients[0]?.code || ''
   );
   const [traceRowId, setTraceRowId] = useState<string | null>(null);
+  const [manualEditedKeys, setManualEditedKeys] = useState<Record<string, boolean>>({});
+  const [inspectedProvenance, setInspectedProvenance] = useState<FieldProvenanceDetail | null>(null);
   const [workflowEntityFocus, setWorkflowEntityFocus] = useState<MasterEntityType>('Individual');
   const [customRateOverride, setCustomRateOverride] =
     useState<Partial<StatutoryRateConfigCard> | null>(null);
@@ -128,18 +150,21 @@ export const TaxComputationWorkbookView: React.FC<TaxComputationWorkbookViewProp
     return sum > 0 ? Math.round(sum) : undefined;
   }, [state.records, selectedClientCode, state.ui.fy]);
 
-  const [wbInput, setWbInput] = useState<MasterWorkbookInput>(() =>
-    createDefaultMasterWorkbookInput({
-      client: activeClient,
-      comp: matchingSavedComp,
-      fy: state.ui.fy,
-      ty: state.ui.ty,
-      yearMode: state.ui.yearMode || 'fy',
-      preparedBy: state.appUsers?.[0]?.name || 'CA Article / Tax Team',
-      reviewedBy: state.signer?.name || 'Engagement Partner',
-      tdsFromCredits: tdsCreditSumForClient,
-    })
-  );
+  const buildHydratedInput = (code: string, prevPrep?: string, prevRev?: string): MasterWorkbookInput => {
+    const hydration = hydrateMasterWorkbookFromDocIntel(state, code, state.ui.fy);
+    setSourceTags(hydration.sourceFieldTags);
+    return {
+      ...hydration.input,
+      preparedBy: prevPrep ?? hydration.input.preparedBy,
+      reviewedBy: prevRev ?? hydration.input.reviewedBy,
+    };
+  };
+
+  const [wbInput, setWbInput] = useState<MasterWorkbookInput>(() => {
+    const initCode = state.ui.client || clients[0]?.code || '';
+    const hydration = hydrateMasterWorkbookFromDocIntel(state, initCode, state.ui.fy);
+    return hydration.input;
+  });
 
   // Sync automatically when user switches header Client or FY/TY
   useEffect(() => {
@@ -149,41 +174,45 @@ export const TaxComputationWorkbookView: React.FC<TaxComputationWorkbookViewProp
   }, [state.ui.client]);
 
   const reloadFromClientAndYear = (code: string) => {
-    const cl = clients.find((c) => c.code === code) || null;
-    const saved =
-      taxComputations.find((c) => c.code === code && c.fy === state.ui.fy) || null;
-    const tdsSum = (state.records || [])
-      .filter((r) => r.code === code && r.fy === state.ui.fy)
-      .reduce((acc, r) => acc + (parseFloat(String(r.x?.amt || '0')) || 0), 0);
+    setWbInput(buildHydratedInput(code, wbInput.preparedBy, wbInput.reviewedBy));
+  };
 
-    setWbInput(
-      createDefaultMasterWorkbookInput({
-        client: cl,
-        comp: saved,
-        fy: state.ui.fy,
-        ty: state.ui.ty,
-        yearMode: state.ui.yearMode || 'fy',
-        preparedBy: wbInput.preparedBy,
-        reviewedBy: wbInput.reviewedBy,
-        tdsFromCredits: tdsSum > 0 ? Math.round(tdsSum) : undefined,
-      })
+  const handleSyncFromDocIntel = () => {
+    const hydration = hydrateMasterWorkbookFromDocIntel(state, selectedClientCode, state.ui.fy);
+    setWbInput({
+      ...hydration.input,
+      preparedBy: wbInput.preparedBy || hydration.input.preparedBy,
+      reviewedBy: wbInput.reviewedBy || hydration.input.reviewedBy,
+    });
+    setSourceTags(hydration.sourceFieldTags);
+    notify(
+      hydration.hydratedRecordsCount > 0 || hydration.syncedSources.length > 0
+        ? `Hydrated from ${hydration.hydratedRecordsCount} Doc Intel / ${hydration.syncedSources.join(', ') || 'Practice Registers'}.`
+        : 'No additional Document Intelligence / Challan 280 records matched this client & FY.',
+      hydration.hydratedRecordsCount > 0 || hydration.syncedSources.length > 0 ? 'success' : 'info'
     );
   };
 
   useEffect(() => {
+    const hydration = hydrateMasterWorkbookFromDocIntel(state, selectedClientCode, state.ui.fy);
+    setSourceTags(hydration.sourceFieldTags);
     setWbInput((prev) => ({
-      ...prev,
-      fy: state.ui.fy,
-      ty: state.ui.ty && state.ui.ty !== 'N/A' ? state.ui.ty : '2026-27',
-      yearMode: state.ui.yearMode || 'fy',
-      accountingPeriod:
-        (state.ui.yearMode || 'fy') === 'ty'
-          ? `01-Apr-${(state.ui.ty && state.ui.ty !== 'N/A' ? state.ui.ty : '2026-27').slice(0, 4)} to 31-Mar-${
-              Number((state.ui.ty && state.ui.ty !== 'N/A' ? state.ui.ty : '2026-27').slice(0, 4)) + 1
-            }`
-          : `01-Apr-${state.ui.fy.slice(0, 4)} to 31-Mar-${Number(state.ui.fy.slice(0, 4)) + 1}`,
+      ...hydration.input,
+      preparedBy: prev.preparedBy,
+      reviewedBy: prev.reviewedBy,
     }));
-  }, [state.ui.fy, state.ui.ty, state.ui.yearMode]);
+  }, [
+    selectedClientCode,
+    matchingSavedComp?.id,
+    matchingSavedComp?.updatedAt,
+    activeClient?.updatedAt,
+    state.ui.fy,
+    state.ui.ty,
+    state.ui.yearMode,
+    tdsCreditSumForClient,
+    state.documentIntelligenceRecords?.length,
+    state.itChallans280?.length,
+  ]);
 
   const workbook = useMemo(
     () => computeMasterTaxWorkbook(wbInput, customRateOverride),
@@ -197,6 +226,7 @@ export const TaxComputationWorkbookView: React.FC<TaxComputationWorkbookViewProp
 
   const updateNestedNumeric = (editableKey: string, num: number) => {
     const [group, field] = editableKey.split('.');
+    setManualEditedKeys((prev) => ({ ...prev, [editableKey]: true }));
     setWbInput((prev) => {
       const currentSection = (prev as unknown as Record<string, Record<string, unknown>>)[group];
       if (!currentSection) return prev;
@@ -208,6 +238,127 @@ export const TaxComputationWorkbookView: React.FC<TaxComputationWorkbookViewProp
         },
       };
     });
+  };
+
+  const clientDocProvenanceLookup = useMemo(() => {
+    const map: Record<string, FieldProvenanceDetail> = {};
+    const docs = (state.documentIntelligenceRecords || []).filter(
+      (d) =>
+        (!selectedClientCode || d.clientCode === selectedClientCode) &&
+        (!d.fy || d.fy === state.ui.fy)
+    );
+    for (const d of docs) {
+      if (d.fieldProvenance) {
+        Object.entries(d.fieldProvenance).forEach(([k, v]) => {
+          if (!map[k]) map[k] = v;
+        });
+      }
+    }
+    return map;
+  }, [state.documentIntelligenceRecords, selectedClientCode, state.ui.fy]);
+
+  const resolveRowProvenance = (r: TraceableLineRow): FieldProvenanceDetail => {
+    const k = r.editableKey || '';
+    const isManual = k ? Boolean(manualEditedKeys[k]) : false;
+    const tag = k ? sourceTags[k] : undefined;
+
+    const mapEditableToDocField = (ek: string): string | null => {
+      if (ek.startsWith('salary.')) return 'salaryIncome';
+      if (ek.startsWith('hp.')) return 'housePropertyIncome';
+      if (ek.startsWith('pgbp.')) return 'businessIncome';
+      if (ek.startsWith('cg.')) return 'capitalGainsIncome';
+      if (ek.startsWith('os.interest')) return 'interestIncome';
+      if (ek.startsWith('os.dividend')) return 'dividendIncome';
+      if (ek.startsWith('os.')) return 'otherSourcesIncome';
+      if (ek.startsWith('deductions.')) return 'chapterViaDeductions';
+      if (ek.includes('tds')) return 'tdsAmount';
+      if (ek.includes('tcs')) return 'tcsAmount';
+      if (ek.includes('advanceTax') || ek.includes('selfAssessment')) return 'advanceSelfTax';
+      return null;
+    };
+
+    const docProvKey = k ? mapEditableToDocField(k) : null;
+    const matchedDocProv = docProvKey ? clientDocProvenanceLookup[docProvKey] : undefined;
+
+    if (isManual) {
+      const val = readNestedNumeric(k);
+      return {
+        fieldPath: k,
+        fieldLabel: r.label,
+        colorCode: 'YELLOW',
+        sourceType: 'Manual User Entry',
+        extractedValue: val,
+        displayValue: fmtInr(val),
+        originalFileName: matchedDocProv?.originalFileName,
+        destinationModule: `Tax Computation Workbook · ${r.sectionRef}`,
+        approvalStatus: 'Manual Override',
+        confidenceNote: 'Edited directly by practitioner inside Tax Computation Workbook.',
+      };
+    }
+
+    if (matchedDocProv && tag) {
+      return {
+        ...matchedDocProv,
+        fieldLabel: r.label,
+        destinationModule: `Tax Computation Workbook · ${r.sectionRef}`,
+      };
+    }
+
+    if (tag) {
+      const val = k ? readNestedNumeric(k) : r.amount;
+      return {
+        fieldPath: k || r.id,
+        fieldLabel: r.label,
+        colorCode: 'BLUE',
+        sourceType: 'Imported Document',
+        extractedValue: val ?? null,
+        displayValue: fmtInr(val),
+        originalDescription: `Hydrated from ${tag}`,
+        destinationModule: `Tax Computation Workbook · ${r.sectionRef}`,
+        approvalStatus: 'Hydrated from Registered Source',
+      };
+    }
+
+    if (r.editableKey) {
+      const val = readNestedNumeric(r.editableKey);
+      const color: ProvenanceColorCode = val !== 0 ? 'YELLOW' : 'GREY';
+      return {
+        fieldPath: r.editableKey,
+        fieldLabel: r.label,
+        colorCode: color,
+        sourceType: color === 'YELLOW' ? 'Manual User Entry' : 'Not Available',
+        extractedValue: val,
+        displayValue: val !== 0 ? fmtInr(val) : 'Not Available',
+        destinationModule: `Tax Computation Workbook · ${r.sectionRef}`,
+        approvalStatus: color === 'YELLOW' ? 'Workbook Entry' : 'Not Supplied',
+      };
+    }
+
+    const amt = r.amount;
+    if (amt === null || amt === undefined) {
+      return {
+        fieldPath: r.id,
+        fieldLabel: r.label,
+        colorCode: 'GREY',
+        sourceType: 'Not Available',
+        extractedValue: null,
+        displayValue: 'Not Available',
+        destinationModule: `Tax Computation Workbook · ${r.sectionRef}`,
+      };
+    }
+
+    return {
+      fieldPath: r.id,
+      fieldLabel: r.label,
+      colorCode: 'GREEN',
+      sourceType: 'System Formula',
+      extractedValue: amt,
+      displayValue: fmtInr(amt),
+      formula: r.formulaTrace,
+      evaluatedValue: fmtInr(amt),
+      destinationModule: `Tax Computation Workbook · ${r.sectionRef}`,
+      approvalStatus: 'System Computed',
+    };
   };
 
   const readNestedNumeric = (editableKey?: string): number => {
@@ -284,7 +435,12 @@ export const TaxComputationWorkbookView: React.FC<TaxComputationWorkbookViewProp
                     )}
                   </div>
                 </div>
-                <div className="col-span-4 text-right font-mono tabular-nums">
+                <div className="col-span-4 text-right font-mono tabular-nums flex items-center justify-end gap-1.5">
+                  <ProvenanceFieldBadge
+                    provenance={resolveRowProvenance(r)}
+                    compact
+                    onInspect={(p) => setInspectedProvenance(p)}
+                  />
                   {r.editableKey ? (
                     <input
                       type="number"
@@ -293,10 +449,16 @@ export const TaxComputationWorkbookView: React.FC<TaxComputationWorkbookViewProp
                       onChange={(e) =>
                         updateNestedNumeric(r.editableKey!, Number(e.target.value) || 0)
                       }
-                      className="w-full text-right font-mono tabular-nums text-xs px-1.5 py-0.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#0b3266]"
+                      className={`w-28 text-right font-mono tabular-nums text-xs px-1.5 py-0.5 rounded border focus:outline-none focus:border-[#0b3266] ${
+                        manualEditedKeys[r.editableKey]
+                          ? 'border-amber-400 bg-amber-50 text-amber-950 font-semibold'
+                          : sourceTags[r.editableKey]
+                          ? 'border-blue-400 bg-blue-50/80 dark:bg-blue-950/30 text-blue-950 dark:text-blue-200 font-semibold'
+                          : 'border-amber-300 bg-[#fefce8] dark:bg-amber-950/20 text-[#0b3b8c] dark:text-sky-300 font-semibold'
+                      }`}
                     />
                   ) : r.amount !== null ? (
-                    <span className={r.amount < 0 ? 'text-rose-700 dark:text-rose-400' : ''}>
+                    <span className={r.amount < 0 ? 'text-rose-700 dark:text-rose-400' : 'text-teal-900 dark:text-teal-300'}>
                       {fmtInr(r.amount)}
                     </span>
                   ) : (
@@ -325,23 +487,48 @@ export const TaxComputationWorkbookView: React.FC<TaxComputationWorkbookViewProp
             <h2 className="text-base font-bold text-[#0b3266] dark:text-white tracking-tight">
               Master Tax Computation Workbook &amp; Compliance Engine
             </h2>
-            <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-              {workbook.actResolution.actTitle} · {workbook.actResolution.yearLabel} · Entity:{' '}
-              <strong className="text-slate-900 dark:text-slate-200">{wbInput.entityType}</strong> ·
-              Recommended Return:{' '}
-              <strong className="text-[#0b3266] dark:text-sky-300">{workbook.recommendedItr}</strong>
+            <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5 flex flex-wrap items-center gap-x-2">
+              <span>{workbook.actResolution.actTitle}</span>
+              <span aria-hidden="true">·</span>
+              <span>{workbook.actResolution.yearLabel}</span>
+              <span aria-hidden="true">·</span>
+              <span>
+                Entity: <strong className="text-slate-900 dark:text-slate-200">{wbInput.entityType}</strong>
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>
+                Return: <strong className="text-[#0b3266] dark:text-sky-300">{workbook.recommendedItr}</strong>
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono tabular-nums">
+                Controls: <strong>{passCount}/{workbook.validations.length}</strong> Passed
+              </span>
             </p>
           </div>
 
-          {/* 5 Export Formats + Persist Computation */}
-          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+          {/* Net Tax Metric + 5 Export Formats + Persist Computation */}
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <div className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 flex items-center gap-2">
+              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Net Tax / Refund:</span>
+              <span
+                className={`font-mono tabular-nums font-bold ${
+                  workbook.page2.activeTaxSummary.netTaxPayableOrRefund >= 0
+                    ? 'text-[#0b3266] dark:text-sky-300'
+                    : 'text-emerald-700 dark:text-emerald-400'
+                }`}
+              >
+                {workbook.page2.activeTaxSummary.netTaxPayableOrRefund >= 0 ? 'Pay ' : 'Refund '}
+                {fmtInr(Math.abs(workbook.page2.activeTaxSummary.netTaxPayableOrRefund))}
+              </span>
+            </div>
+
             <button
               type="button"
               onClick={() => {
                 exportMasterWorkbookAsPdf(workbook);
                 notify('Exported Master Computation PDF (Page 1 & Page 2).', 'success');
               }}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#0b3266] hover:bg-[#0f3f80] text-white font-semibold cursor-pointer"
+              className="min-h-[34px] inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#0b3266] hover:bg-[#0f3f80] text-white font-semibold cursor-pointer whitespace-nowrap"
             >
               <Download className="w-3.5 h-3.5" />
               <span>PDF</span>
@@ -352,7 +539,7 @@ export const TaxComputationWorkbookView: React.FC<TaxComputationWorkbookViewProp
                 exportMasterWorkbookAsJpeg(workbook);
                 notify('Exported Master Working Sheet as JPEG.', 'success');
               }}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-semibold cursor-pointer"
+              className="min-h-[34px] inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-semibold cursor-pointer whitespace-nowrap"
             >
               <ImageIcon className="w-3.5 h-3.5 text-sky-700 dark:text-sky-400" />
               <span>JPEG</span>
@@ -363,7 +550,7 @@ export const TaxComputationWorkbookView: React.FC<TaxComputationWorkbookViewProp
                 exportMasterWorkbookAsExcel(workbook);
                 notify('Exported Multi-Sheet Excel Workbook (.xlsx).', 'success');
               }}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-semibold cursor-pointer"
+              className="min-h-[34px] inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-semibold cursor-pointer whitespace-nowrap"
             >
               <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
               <span>Excel</span>
@@ -374,7 +561,7 @@ export const TaxComputationWorkbookView: React.FC<TaxComputationWorkbookViewProp
                 exportMasterWorkbookAsJson(workbook);
                 notify('Exported Computation Schema (.json).', 'success');
               }}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-semibold cursor-pointer"
+              className="min-h-[34px] inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-semibold cursor-pointer whitespace-nowrap"
             >
               <FileJson className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
               <span>JSON</span>
@@ -385,7 +572,7 @@ export const TaxComputationWorkbookView: React.FC<TaxComputationWorkbookViewProp
                 exportMasterWorkbookAsCsv(workbook);
                 notify('Exported Traceable Schedule (.csv).', 'success');
               }}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-semibold cursor-pointer"
+              className="min-h-[34px] inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-semibold cursor-pointer whitespace-nowrap"
             >
               <FileText className="w-3.5 h-3.5 text-slate-600 dark:text-slate-300" />
               <span>CSV</span>
@@ -393,7 +580,7 @@ export const TaxComputationWorkbookView: React.FC<TaxComputationWorkbookViewProp
             <button
               type="button"
               onClick={handleSaveToRegister}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#d4af37] hover:bg-[#e0bc46] text-slate-950 font-bold cursor-pointer"
+              className="min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#d4af37] hover:bg-[#e0bc46] text-slate-950 font-bold cursor-pointer whitespace-nowrap"
             >
               <Save className="w-3.5 h-3.5" />
               <span>Save Computation</span>
@@ -401,9 +588,9 @@ export const TaxComputationWorkbookView: React.FC<TaxComputationWorkbookViewProp
           </div>
         </div>
 
-        {/* Assessee, All 15 Entity Status & Statutory Control Selectors */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 pt-2 border-t border-slate-200 dark:border-slate-800 text-xs">
-          <label className="flex flex-col gap-1">
+        {/* Assessee, All 15 Entity Status & Statutory Control Selectors (Full 12-Col Non-Truncating Grid) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 pt-2.5 border-t border-slate-200 dark:border-slate-800 text-xs">
+          <label className="lg:col-span-3 flex flex-col gap-1">
             <span className="text-[10.5px] font-bold uppercase text-slate-500 dark:text-slate-400">
               Load Client Master
             </span>
@@ -413,7 +600,7 @@ export const TaxComputationWorkbookView: React.FC<TaxComputationWorkbookViewProp
                 setSelectedClientCode(e.target.value);
                 reloadFromClientAndYear(e.target.value);
               }}
-              className="border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1.5 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-semibold"
+              className="min-h-[36px] border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-semibold"
             >
               <option value="">Custom / Draft Working</option>
               {clients.map((c) => (
@@ -424,9 +611,9 @@ export const TaxComputationWorkbookView: React.FC<TaxComputationWorkbookViewProp
             </select>
           </label>
 
-          <label className="flex flex-col gap-1">
+          <label className="lg:col-span-2 flex flex-col gap-1">
             <span className="text-[10.5px] font-bold uppercase text-slate-500 dark:text-slate-400">
-              Entity Status (All 15)
+              Entity Status (15)
             </span>
             <select
               value={wbInput.entityType}
@@ -441,7 +628,7 @@ export const TaxComputationWorkbookView: React.FC<TaxComputationWorkbookViewProp
                     e.target.value === 'Religious Trust',
                 }))
               }
-              className="border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1.5 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-semibold"
+              className="min-h-[36px] border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-semibold"
             >
               {MASTER_ENTITY_TYPES.map((ent) => (
                 <option key={ent} value={ent}>
@@ -451,7 +638,7 @@ export const TaxComputationWorkbookView: React.FC<TaxComputationWorkbookViewProp
             </select>
           </label>
 
-          <label className="flex flex-col gap-1">
+          <label className="lg:col-span-3 flex flex-col gap-1">
             <span className="text-[10.5px] font-bold uppercase text-slate-500 dark:text-slate-400">
               Residential Status
             </span>
@@ -463,7 +650,7 @@ export const TaxComputationWorkbookView: React.FC<TaxComputationWorkbookViewProp
                   residentialStatus: e.target.value as MasterResidentialStatus,
                 }))
               }
-              className="border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1.5 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-semibold"
+              className="min-h-[36px] border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-semibold"
             >
               <option value="ROR">Resident &amp; Ordinarily Resident (ROR)</option>
               <option value="RNOR">Resident Not Ordinarily Resident (RNOR)</option>
@@ -471,9 +658,9 @@ export const TaxComputationWorkbookView: React.FC<TaxComputationWorkbookViewProp
             </select>
           </label>
 
-          <label className="flex flex-col gap-1">
+          <label className="lg:col-span-2 flex flex-col gap-1">
             <span className="text-[10.5px] font-bold uppercase text-slate-500 dark:text-slate-400">
-              Age Bracket / Option
+              Age Bracket
             </span>
             <select
               value={wbInput.ageCategory}
@@ -484,7 +671,7 @@ export const TaxComputationWorkbookView: React.FC<TaxComputationWorkbookViewProp
                 }))
               }
               disabled={wbInput.entityType !== 'Individual' && wbInput.entityType !== 'Sole Proprietorship'}
-              className="border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1.5 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-semibold disabled:opacity-50"
+              className="min-h-[36px] border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-semibold disabled:opacity-50"
             >
               <option value="Below 60">Individual (&lt; 60 yrs)</option>
               <option value="Senior (60-80)">Senior Citizen (60–80 yrs)</option>
@@ -492,9 +679,9 @@ export const TaxComputationWorkbookView: React.FC<TaxComputationWorkbookViewProp
             </select>
           </label>
 
-          <label className="flex flex-col gap-1">
+          <label className="lg:col-span-2 flex flex-col gap-1">
             <span className="text-[10.5px] font-bold uppercase text-slate-500 dark:text-slate-400">
-              Tax Regime / Option
+              Tax Regime
             </span>
             <select
               value={wbInput.selectedRegime}
@@ -512,68 +699,133 @@ export const TaxComputationWorkbookView: React.FC<TaxComputationWorkbookViewProp
                       : prev.coopOpt115BAD,
                 }))
               }
-              className="border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1.5 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-bold"
+              className="min-h-[36px] border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-bold"
             >
               <option value="New">
-                {is2025 ? 'Default 2025 Regime (Cl. 202)' : 'New Regime (Sec 115BAC / 115BAA)'}
+                {is2025 ? 'Default 2025 (Cl. 202)' : 'New (115BAC / 115BAA)'}
               </option>
               <option value="Old">Old / Regular Regime</option>
             </select>
           </label>
+        </div>
 
-          <div className="flex flex-col justify-end">
-            <div className="border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800/70">
-              <div className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400">
-                Net Tax / Refund
-              </div>
-              <div
-                className={`text-sm font-mono tabular-nums font-bold ${
-                  workbook.page2.activeTaxSummary.netTaxPayableOrRefund >= 0
-                    ? 'text-[#0b3266] dark:text-sky-300'
-                    : 'text-emerald-700 dark:text-emerald-400'
-                }`}
-              >
-                {workbook.page2.activeTaxSummary.netTaxPayableOrRefund >= 0 ? 'Pay: ' : 'Ref: '}
-                {fmtInr(Math.abs(workbook.page2.activeTaxSummary.netTaxPayableOrRefund))}
-              </div>
-            </div>
+        {/* Mode Switcher + Source Colour Legend + Sync Action */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
+          <div className="inline-flex rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-950 p-0.5">
+            <button
+              type="button"
+              onClick={() => setWorkbookMode('working')}
+              className={`px-3 py-1 rounded-md font-bold cursor-pointer whitespace-nowrap transition-colors ${
+                workbookMode === 'working'
+                  ? 'bg-[#0b3266] text-white'
+                  : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800'
+              }`}
+            >
+              Master Working Views (6)
+            </button>
+            <button
+              type="button"
+              onClick={() => setWorkbookMode('reference')}
+              className={`px-3 py-1 rounded-md font-bold cursor-pointer whitespace-nowrap transition-colors ${
+                workbookMode === 'reference'
+                  ? 'bg-[#0b3266] text-white'
+                  : 'text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800'
+              }`}
+            >
+              9-Sheet Reference Workbook (Excel Parity)
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <FieldProvenanceLegendBar />
+            <button
+              type="button"
+              onClick={handleSyncFromDocIntel}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold cursor-pointer whitespace-nowrap"
+            >
+              <RefreshCw className="w-3 h-3" />
+              <span>Sync Doc Intel / 26AS / Challans</span>
+            </button>
           </div>
         </div>
 
-        {/* Sub-view Switcher */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
-          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+        {/* Single-Row Balanced Tab Strip (No Uneven Wrapping) */}
+        {workbookMode === 'working' ? (
+          <div
+            role="tablist"
+            aria-label="Master Tax Workbook Sections"
+            className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-1.5 p-1.5 rounded-xl bg-slate-100 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 text-xs"
+          >
             {[
-              { id: 'page1' as WorkbookSubView, label: 'Master Working: Page 1 (5 Heads)', icon: <Layers className="w-3.5 h-3.5" /> },
-              { id: 'page2' as WorkbookSubView, label: `Page 2: Deductions (${is2025 ? '2025 Cl.' : '1961 Ch.VI-A'}), Tax & Validations`, icon: <Calculator className="w-3.5 h-3.5" /> },
-              { id: 'working_paper' as WorkbookSubView, label: 'Exhaustive Working Paper (All Steps)', icon: <FileText className="w-3.5 h-3.5" /> },
-              { id: 'schedules_2025' as WorkbookSubView, label: 'Supplemental Schedules (CG / NR / FTC / FA)', icon: <Landmark className="w-3.5 h-3.5" /> },
-              { id: 'workflow' as WorkbookSubView, label: 'Complete Workflow (IT · GST · TDS)', icon: <GitBranch className="w-3.5 h-3.5" /> },
-              { id: 'rate_engine' as WorkbookSubView, label: 'Statutory Rate Engine', icon: <Sliders className="w-3.5 h-3.5" /> },
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setSubView(tab.id)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-bold cursor-pointer transition ${
-                  subView === tab.id
-                    ? 'bg-[#0b3266] text-white'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700'
-                }`}
-              >
-                {tab.icon}
-                <span>{tab.label}</span>
-              </button>
-            ))}
+              { id: 'page1' as WorkbookSubView, label: '1. Five Heads', icon: <Layers className="w-3.5 h-3.5" /> },
+              { id: 'page2' as WorkbookSubView, label: '2. Deductions & Tax', icon: <Calculator className="w-3.5 h-3.5" /> },
+              { id: 'working_paper' as WorkbookSubView, label: '3. Working Paper', icon: <FileText className="w-3.5 h-3.5" /> },
+              { id: 'schedules_2025' as WorkbookSubView, label: '4. Schedules', icon: <Landmark className="w-3.5 h-3.5" /> },
+              { id: 'workflow' as WorkbookSubView, label: '5. Tax Workflow', icon: <GitBranch className="w-3.5 h-3.5" /> },
+              { id: 'rate_engine' as WorkbookSubView, label: '6. Rate Engine', icon: <Sliders className="w-3.5 h-3.5" /> },
+            ].map((tab) => {
+              const isTabActive = subView === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isTabActive}
+                  onClick={() => setSubView(tab.id)}
+                  className={`min-h-[34px] w-full flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg font-bold cursor-pointer transition-colors whitespace-nowrap ${
+                    isTabActive
+                      ? 'bg-[#0b3266] text-white shadow-xs'
+                      : 'bg-white/90 dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-700/70'
+                  }`}
+                >
+                  <span className="shrink-0">{tab.icon}</span>
+                  <span className="truncate">{tab.label}</span>
+                </button>
+              );
+            })}
           </div>
-          <div className="text-xs font-semibold text-slate-600 dark:text-slate-400">
-            Controls: {passCount}/{workbook.validations.length} Passed
+        ) : (
+          <div
+            role="tablist"
+            aria-label="9-Sheet Reference Workbook Tabs"
+            className="grid grid-cols-3 lg:grid-cols-9 gap-1 p-1.5 rounded-xl bg-slate-100 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 text-[11px]"
+          >
+            {REFERENCE_WORKBOOK_SHEETS.map((sheet) => {
+              const active = activeRefSheet === sheet.id;
+              return (
+                <button
+                  key={sheet.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setActiveRefSheet(sheet.id)}
+                  className={`min-h-[32px] w-full px-2 py-1 rounded-lg font-bold cursor-pointer transition-colors whitespace-nowrap truncate ${
+                    active
+                      ? 'bg-[#0b3266] text-white shadow-xs'
+                      : 'bg-white/90 dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-700/70'
+                  }`}
+                >
+                  {sheet.shortLabel}
+                </button>
+              );
+            })}
           </div>
-        </div>
+        )}
       </div>
 
+      {/* ==================== 9-SHEET REFERENCE WORKBOOK VIEW ==================== */}
+      {workbookMode === 'reference' && (
+        <TaxComputationReferenceSheetsView
+          activeSheet={activeRefSheet}
+          wbInput={wbInput}
+          workbook={workbook}
+          sourceTags={sourceTags}
+          setWbInput={setWbInput}
+        />
+      )}
+
       {/* ==================== VIEW 1: PAGE 1 MASTER WORKING SHEET ==================== */}
-      {subView === 'page1' && (
+      {workbookMode === 'working' && subView === 'page1' && (
         <div
           {...getAuraCardProps(2, -1)}
           className="aura-suite-card backdrop-blur-md bg-[#f4f8fd]/95 dark:bg-slate-950/95 border-2 border-[#6b91bc] dark:border-slate-700 rounded-xl overflow-hidden shadow-xs"
@@ -827,7 +1079,7 @@ export const TaxComputationWorkbookView: React.FC<TaxComputationWorkbookViewProp
       )}
 
       {/* ==================== VIEW 2: PAGE 2 DEDUCTIONS, TAX & VALIDATIONS ==================== */}
-      {subView === 'page2' && (
+      {workbookMode === 'working' && subView === 'page2' && (
         <div className="space-y-4">
           {/* Entity Specific Controls (e.g. Trust 85% / Company 115JB / Tax Credits & 234 Interest) */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
@@ -1214,7 +1466,7 @@ export const TaxComputationWorkbookView: React.FC<TaxComputationWorkbookViewProp
       )}
 
       {/* ==================== VIEW 2B: EXHAUSTIVE STEP-BY-STEP WORKING PAPER (ALL STEPS) ==================== */}
-      {subView === 'working_paper' && (
+      {workbookMode === 'working' && subView === 'working_paper' && (
         <div className="bg-white dark:bg-slate-950 border border-[#6b91bc] dark:border-slate-700 rounded-xl overflow-hidden shadow-xs text-xs">
           {/* Working Paper Masthead */}
           <div className="bg-[#0b3266] text-white px-4 py-3 flex flex-wrap items-center justify-between gap-3">
@@ -2252,7 +2504,7 @@ export const TaxComputationWorkbookView: React.FC<TaxComputationWorkbookViewProp
       )}
 
       {/* ==================== VIEW 3: COMPLETE TAX COMPLIANCE WORKFLOW (IMAGE 2) ==================== */}
-      {subView === 'workflow' && (
+      {workbookMode === 'working' && subView === 'workflow' && (
         <div className="bg-[#f4f8fd] dark:bg-slate-950 border-2 border-[#6b91bc] dark:border-slate-700 rounded-xl overflow-hidden shadow-xs">
           <div className="bg-[#0b3266] text-white text-center py-3 px-4">
             <div className="text-base md:text-lg font-bold tracking-tight">
@@ -2732,7 +2984,7 @@ export const TaxComputationWorkbookView: React.FC<TaxComputationWorkbookViewProp
       )}
 
       {/* ==================== VIEW 4: CONFIGURABLE STATUTORY RATE ENGINE ==================== */}
-      {subView === 'rate_engine' && (
+      {workbookMode === 'working' && subView === 'rate_engine' && (
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 shadow-xs space-y-4 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
             <div>
@@ -2839,13 +3091,18 @@ export const TaxComputationWorkbookView: React.FC<TaxComputationWorkbookViewProp
       )}
 
       {/* ==================== VIEW 6: SUPPLEMENTAL SCHEDULES (CG / NR / FTC / FA / AL) ==================== */}
-      {subView === 'schedules_2025' && (
+      {workbookMode === 'working' && subView === 'schedules_2025' && (
         <TaxWorkbookSupplementalSchedules
           record={masterWorkbookToTaxComputationRecord(workbook)}
           fy={wbInput.fy}
           governingAct={workbook.actResolution.actTitle}
         />
       )}
+
+      <ProvenanceInspectorModal
+        provenance={inspectedProvenance}
+        onClose={() => setInspectedProvenance(null)}
+      />
     </div>
   );
 };

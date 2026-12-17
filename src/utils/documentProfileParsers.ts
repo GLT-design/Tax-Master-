@@ -3,6 +3,7 @@ import {
   DocumentAisCategoryLine,
   DocumentAisExtract,
   DocumentBankStatementExtract,
+  DocumentClientContactExtract,
   DocumentExtractedFinancialSummary,
   DocumentExtractedTable,
   DocumentExtractionQualityReport,
@@ -284,7 +285,7 @@ export function extractStructuredXmlContent(xml: string): {
     if (recList.length < 1) continue;
     const headerSet: string[] = [];
     const parsedRows: Array<Record<string, string>> = [];
-    for (const leaves of recList.slice(0, 200)) {
+    for (const leaves of recList) {
       const rec: Record<string, string> = {};
       for (const [col, val] of leaves) {
         if (!headerSet.includes(col)) headerSet.push(col);
@@ -564,8 +565,65 @@ export function classifyDocumentCategoryAdaptive(params: {
     return { category: 'BankStatement', confidence: 'High' };
   }
 
+  if (combinedUpper.includes('GSTR-1') || combinedUpper.includes('GSTR1') || obj?.b2b) {
+    return { category: 'GSTR1', confidence: 'High' };
+  }
+  if (combinedUpper.includes('GSTR-2B') || combinedUpper.includes('GSTR2B') || obj?.data?.docdata) {
+    return { category: 'GSTR2B', confidence: 'High' };
+  }
+  if (combinedUpper.includes('GSTR-3B') || combinedUpper.includes('GSTR3B') || obj?.sup_details) {
+    return { category: 'GSTR3B', confidence: 'High' };
+  }
+  if (combinedUpper.includes('GSTR-9') || combinedUpper.includes('GSTR9')) {
+    return { category: 'GSTR9', confidence: 'High' };
+  }
+  if (combinedUpper.includes('REG-06') || combinedUpper.includes('GST REGISTRATION')) {
+    return { category: 'GSTRegistration', confidence: 'High' };
+  }
+  if ((combinedUpper.includes('E-INVOICE') || combinedUpper.includes('IRN')) && GSTIN_REGEX.test(combinedUpper)) {
+    return { category: 'EInvoice', confidence: 'High' };
+  }
+  if (combinedUpper.includes('E-WAY BILL') || combinedUpper.includes('EWAY BILL')) {
+    return { category: 'EWayBill', confidence: 'High' };
+  }
+  if (combinedUpper.includes('PMT-06') || combinedUpper.includes('GST CHALLAN')) {
+    return { category: 'GSTChallan', confidence: 'High' };
+  }
   if (combinedUpper.includes('GSTR-') || combinedUpper.includes('GOODS AND SERVICES TAX')) {
     return { category: 'GSTStatement', confidence: 'Medium' };
+  }
+  if (combinedUpper.includes('FORM 197') || combinedUpper.includes('LOWER DEDUCTION CERTIFICATE') || /\bLDC\b/.test(combinedUpper)) {
+    return { category: 'LdcCertificate', confidence: 'High' };
+  }
+  if (combinedUpper.includes('FORM 24Q') || combinedUpper.includes('FORM 26Q') || combinedUpper.includes('FORM 27Q') || combinedUpper.includes('27EQ') || combinedUpper.includes('FVU')) {
+    return { category: 'TdsFvuReturn', confidence: 'High' };
+  }
+  if (combinedUpper.includes('TRIAL BALANCE')) {
+    return { category: 'TrialBalance', confidence: 'High' };
+  }
+  if (combinedUpper.includes('TALLY') || combinedUpper.includes('VOUCHER') || combinedUpper.includes('DAY BOOK')) {
+    return { category: 'TallyXmlErp', confidence: 'High' };
+  }
+  if (combinedUpper.includes('FIXED ASSET') || combinedUpper.includes('DEPRECIATION SCHEDULE')) {
+    return { category: 'FixedAssetRegister', confidence: 'High' };
+  }
+  if (combinedUpper.includes('LOAN SCHEDULE') || combinedUpper.includes('AMORTIZATION SCHEDULE')) {
+    return { category: 'LoanSchedule', confidence: 'High' };
+  }
+  if (combinedUpper.includes('PROFIT AND LOSS') || combinedUpper.includes('PROFIT & LOSS') || combinedUpper.includes('BALANCE SHEET')) {
+    return { category: 'FinancialStatements', confidence: 'High' };
+  }
+  if (combinedUpper.includes('PARTNERSHIP DEED') || combinedUpper.includes('LLP AGREEMENT')) {
+    return { category: 'PartnershipDeed', confidence: 'High' };
+  }
+  if (combinedUpper.includes('AOC-4') || combinedUpper.includes('MGT-7') || combinedUpper.includes('MINISTRY OF CORPORATE AFFAIRS') || combinedUpper.includes('ROC FILING')) {
+    return { category: 'McaRocFiling', confidence: 'High' };
+  }
+  if (combinedUpper.includes('SHAREHOLDING') || combinedUpper.includes('REGISTER OF MEMBERS')) {
+    return { category: 'ShareholdingRegister', confidence: 'High' };
+  }
+  if (combinedUpper.includes('PAYROLL REGISTER') || (combinedUpper.includes('EPF') && combinedUpper.includes('ESIC') && combinedUpper.includes('GROSS PAY'))) {
+    return { category: 'PayrollRegister', confidence: 'High' };
   }
 
   // 4. Filename heuristic fallback
@@ -587,12 +645,25 @@ export function classifyDocumentCategoryAdaptive(params: {
   }
   if (lowerName.includes('interest') || lowerName.includes('dividend')) return { category: 'InterestCertificate', confidence: 'Medium' };
   if (lowerName.includes('payslip') || lowerName.includes('salary_slip')) return { category: 'SalarySlip', confidence: 'Medium' };
+  if (lowerName.includes('payroll')) return { category: 'PayrollRegister', confidence: 'Medium' };
   if (lowerName.includes('80g') || lowerName.includes('80c') || lowerName.includes('80d') || lowerName.includes('rent_receipt')) {
     return { category: 'InvestmentProof', confidence: 'Medium' };
   }
   if (lowerName.includes('form67') || lowerName.includes('foreign') || lowerName.includes('ftc')) {
     return { category: 'ForeignIncomeFTC', confidence: 'Medium' };
   }
+  if (lowerName.includes('gstr1') || lowerName.includes('gstr-1')) return { category: 'GSTR1', confidence: 'Medium' };
+  if (lowerName.includes('gstr2b') || lowerName.includes('gstr-2b')) return { category: 'GSTR2B', confidence: 'Medium' };
+  if (lowerName.includes('gstr3b') || lowerName.includes('gstr-3b')) return { category: 'GSTR3B', confidence: 'Medium' };
+  if (lowerName.includes('gstr9') || lowerName.includes('gstr-9')) return { category: 'GSTR9', confidence: 'Medium' };
+  if (lowerName.includes('trial_bal') || lowerName.includes('trialbal') || lowerName.includes('tb_')) return { category: 'TrialBalance', confidence: 'Medium' };
+  if (lowerName.includes('tally') || lowerName.includes('ledger')) return { category: 'TallyXmlErp', confidence: 'Medium' };
+  if (lowerName.includes('balance_sheet') || lowerName.includes('pnl') || lowerName.includes('p&l')) return { category: 'FinancialStatements', confidence: 'Medium' };
+  if (lowerName.includes('fixed_asset')) return { category: 'FixedAssetRegister', confidence: 'Medium' };
+  if (lowerName.includes('deed') || lowerName.includes('llp_agree')) return { category: 'PartnershipDeed', confidence: 'Medium' };
+  if (lowerName.includes('aoc4') || lowerName.includes('mgt7') || lowerName.includes('roc')) return { category: 'McaRocFiling', confidence: 'Medium' };
+  if (lowerName.includes('ldc') || lowerName.includes('197')) return { category: 'LdcCertificate', confidence: 'Medium' };
+  if (lowerName.includes('fvu') || lowerName.includes('24q') || lowerName.includes('26q') || lowerName.includes('27q')) return { category: 'TdsFvuReturn', confidence: 'Medium' };
   if (lowerName.includes('bank') || lowerName.includes('stmt') || lowerName.includes('statement')) return { category: 'BankStatement', confidence: 'Medium' };
   if (lowerName.includes('pan')) return { category: 'PANCard', confidence: 'Medium' };
   if (lowerName.includes('3cd')) return { category: 'Audit3CD', confidence: 'Medium' };
@@ -1451,8 +1522,10 @@ export function parseForm26AsAdaptive(params: {
 }
 
 /**
- * Adaptive Form 168 Annual Tax Statement Parser (Income-tax Act, 2025 / Tax Year 2026-27+)
- * Extracts TDS, TCS, Advance/Self-Assessment Taxes, SFT, Demands & Refunds, and Feedback cleanly.
+ * Adaptive Form 168 Annual Tax Statement Parser (Income-tax Act, 2025 / Tax Year 2026-27+ / Section 510 & Rule 245)
+ * Strictly distinct from Form 26AS (<= AY 2026-27) and from Rule 168 notifications.
+ * Extracts TDS, TCS, Advance/Self-Assessment & Regular Assessment Taxes, SFT sources,
+ * Pending & Completed Proceedings, Demands & Refunds, Taxpayer Feedback, Missing & Duplicate alerts.
  */
 export function parseForm168Adaptive(params: {
   text?: string;
@@ -1464,27 +1537,130 @@ export function parseForm168Adaptive(params: {
   const text = params.text || '';
   const root = params.jsonObj ? (params.jsonObj.form168 || params.jsonObj.formNo168 || params.jsonObj) : null;
   const tyMatch = text.match(/(?:Tax\s*Year|T\.?\s*Y\.?)\s*[:\-|]?\s*(20\d{2}\s*[-–/]\s*\d{2,4})/i);
-  const taxYear = String(root?.taxYear || tyMatch?.[1] || f26.fy || '2026-27').replace(/\s+/g, '');
-  const feedbackMatch = text.match(/Feedback\s*Status\s*[:\-]?\s*([A-Za-z0-9 /\-_]{3,50})/i);
+  const resolvedTy = String(root?.taxYear || tyMatch?.[1] || f26.fy || '').replace(/\s+/g, '');
+  const taxYear = resolvedTy || null;
+  const feedbackMatch = text.match(/Feedback\s*(?:Status|Summary)\s*[:\-]?\s*([A-Za-z0-9 /\-_,.()]{3,80})/i);
+
+  const regularAssessmentTaxes: DocumentForm26AsPartCRow[] = [];
+  if (Array.isArray(root?.regularAssessmentTaxes)) {
+    for (const r of root.regularAssessmentTaxes) {
+      regularAssessmentTaxes.push({
+        id: `f168-reg-${uid()}`,
+        majorHead: String(r.majorHead || '0021'),
+        minorHead: String(r.minorHead || '400 Regular Assessment Tax'),
+        bsrCode: String(r.bsrCode || r.bsr || ''),
+        challanDate: String(r.depositDate || r.challanDate || r.date || ''),
+        challanSerialNo: String(r.challanSerialNo || r.challanNo || ''),
+        amountDeposited: parseNumStrict(r.amountDeposited ?? r.amount),
+      });
+    }
+  } else {
+    for (const ch of f26.partCChallanRows) {
+      if (/400|regular\s*assessment/i.test(`${ch.minorHead} ${ch.majorHead}`)) {
+        regularAssessmentTaxes.push(ch);
+      }
+    }
+  }
+
+  const pendingProceedings: NonNullable<DocumentForm168Extract['pendingProceedings']> = [];
+  if (Array.isArray(root?.pendingProceedings)) {
+    for (const p of root.pendingProceedings) {
+      pendingProceedings.push({
+        proceedingType: String(p.proceedingType || p.type || p.description || 'Assessment Proceeding'),
+        sectionRef: p.sectionRef || p.section ? String(p.sectionRef || p.section) : undefined,
+        initiatedDate: p.initiatedDate || p.date ? String(p.initiatedDate || p.date) : undefined,
+        status: String(p.status || 'Pending'),
+        authority: p.authority ? String(p.authority) : undefined,
+      });
+    }
+  } else {
+    const lines = text.split(/\r?\n/);
+    for (const l of lines) {
+      if (/(?:pending\s+proceeding|scrutiny\s+pending|143\(2\)|148A|notice\s+issued)/i.test(l)) {
+        pendingProceedings.push({
+          proceedingType: l.trim().slice(0, 120),
+          sectionRef: l.match(/\b(?:u\/s|sec(?:tion)?)\s*([0-9A-Z()]+)\b/i)?.[1],
+          status: 'Pending',
+        });
+      }
+    }
+  }
+
+  const completedProceedings: NonNullable<DocumentForm168Extract['completedProceedings']> = [];
+  if (Array.isArray(root?.completedProceedings)) {
+    for (const p of root.completedProceedings) {
+      completedProceedings.push({
+        proceedingType: String(p.proceedingType || p.type || p.description || 'Completed Proceeding'),
+        sectionRef: p.sectionRef || p.section ? String(p.sectionRef || p.section) : undefined,
+        completionDate: p.completionDate || p.date ? String(p.completionDate || p.date) : undefined,
+        outcome: String(p.outcome || p.status || 'Completed'),
+      });
+    }
+  } else {
+    const lines = text.split(/\r?\n/);
+    for (const l of lines) {
+      if (/(?:completed\s+proceeding|intimation\s+u\/s\s*143\(1\)|order\s+passed|assessment\s+completed)/i.test(l)) {
+        completedProceedings.push({
+          proceedingType: l.trim().slice(0, 120),
+          sectionRef: l.match(/\b(?:u\/s|sec(?:tion)?)\s*([0-9A-Z()]+)\b/i)?.[1],
+          outcome: 'Completed',
+        });
+      }
+    }
+  }
+
+  const reportingSourcesSet = new Set<string>();
+  f26.partARows.forEach((r) => {
+    if (r.deductorName && r.deductorName !== 'Not Available') reportingSourcesSet.add(`Deductor: ${r.deductorName} (${r.deductorTan || 'TAN N/A'})`);
+  });
+  (f26.partESftRows || []).forEach((s) => {
+    if (s.reportingEntity) reportingSourcesSet.add(`SFT Entity: ${s.reportingEntity}`);
+  });
+
+  const duplicateAlerts: string[] = [];
+  const seenKey = new Set<string>();
+  f26.partARows.forEach((r) => {
+    const k = `${r.deductorTan}|${r.sectionCode}|${r.transactionDate || ''}|${r.amountPaidCredited ?? ''}|${r.tdsDeposited ?? ''}`;
+    if (seenKey.has(k)) {
+      duplicateAlerts.push(`Possible duplicate TDS entry in Form 168: ${r.deductorName} (${r.sectionCode}, ₹${r.tdsDeposited ?? 0})`);
+    } else {
+      seenKey.add(k);
+    }
+  });
+
+  const missingInformationFlags: string[] = [];
+  if (!f26.pan) missingInformationFlags.push('Taxpayer PAN missing in Form 168 header');
+  if (!taxYear) missingInformationFlags.push('Tax Year (e.g., 2026-27) missing in Form 168');
+  if (f26.partARows.length === 0 && f26.partCChallanRows.length === 0) {
+    missingInformationFlags.push('No TDS or Challan Tax Paid schedules extracted');
+  }
 
   const form168Extract: DocumentForm168Extract = {
+    legalFramework: 'Section 510 & Rule 245 (Income-tax Act, 2025)',
+    statementTypeLabel: 'Form 168 Annual Tax Statement',
     assesseeName: f26.assesseeName,
     pan: f26.pan,
     taxYear,
     fy: f26.fy || taxYear,
-    ay: f26.ay || ayOf(taxYear),
-    feedbackStatus: String(root?.feedbackStatus || feedbackMatch?.[1] || 'Pending / Submitted per Portal'),
+    ay: f26.ay || (taxYear ? ayOf(taxYear) : null),
+    feedbackStatus: root?.feedbackStatus ? String(root.feedbackStatus) : feedbackMatch?.[1]?.trim() || null,
     tdsRows: f26.partARows,
     tcsRows: f26.partBCollectorRows,
     taxesPaidRows: f26.partCChallanRows,
+    regularAssessmentTaxes,
     sftRows: f26.partESftRows || [],
     demandsRefundsRows: f26.partDRefunds.map((d) => ({
-      taxYear: d.ay || taxYear,
+      taxYear: d.ay || taxYear || 'Not Available',
       type: /demand/i.test(d.mode) ? 'Demand' : 'Refund',
       amount: d.amount,
       dateIssued: d.dateIssued,
       status: d.mode,
     })),
+    pendingProceedings,
+    completedProceedings,
+    reportingSources: Array.from(reportingSourcesSet),
+    missingInformationFlags,
+    duplicateAlerts,
     totalTdsGross: f26.totalPartAGross,
     totalTdsDeposited: f26.totalTdsDeposited,
     totalTcsCollected: f26.totalTcsCollected,
@@ -1494,6 +1670,119 @@ export function parseForm168Adaptive(params: {
   return {
     form168Extract,
     financials: base.financials,
+  };
+}
+
+/**
+ * Extracts strictly factual Client Identification & Contact metadata from raw document text / JSON
+ * without inventing placeholders or synthetic data.
+ */
+export function extractClientContactDetails(params: {
+  text?: string;
+  jsonObj?: Record<string, any> | null;
+  pan?: string | null;
+  tan?: string | null;
+  gstin?: string | null;
+  taxpayerName?: string | null;
+}): DocumentClientContactExtract {
+  const txt = params.text || '';
+  const root = params.jsonObj || {};
+  const personal =
+    root?.ITR?.ITR1?.PersonalInfo ||
+    root?.ITR?.ITR2?.PersonalInfo ||
+    root?.ITR?.ITR3?.PARTA_GEN1?.PersonalInfo ||
+    root?.ITR?.ITR4?.PersonalInfo ||
+    root?.PersonalInfo ||
+    root?.personalInfo ||
+    root?.taxpayerProfile ||
+    root?.profile ||
+    {};
+
+  const emailM =
+    txt.match(/(?:E-?mail(?:\s*ID|\s*Address)?|Mail)\s*[:\-]?\s*([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/i)?.[1] ||
+    txt.match(/\b([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})\b/)?.[1] ||
+    personal?.EmailAddress ||
+    personal?.email ||
+    null;
+
+  const mobileM =
+    txt.match(/(?:Mobile(?:\s*No\.?|\s*Number)?|Mob\.?|Cell)\s*[:\-]?\s*(?:\+91[\s-]?)?([6-9][0-9]{9})\b/i)?.[1] ||
+    personal?.MobileNo ||
+    personal?.mobile ||
+    null;
+
+  const phoneM =
+    txt.match(/(?:Phone|Tel(?:ephone)?|Landline)\s*[:\-]?\s*([0-9+\-\s()]{7,18})/i)?.[1]?.trim() ||
+    personal?.PhoneNo ||
+    null;
+
+  const aadhaarM =
+    txt.match(/(?:Aadhaar|UIDAI|Enrolment)\s*(?:No\.?|Number)?\s*[:\-]?\s*([X*\d]{4}[\s-]?[X*\d]{4}[\s-]?\d{4})/i)?.[1]?.trim() ||
+    personal?.AadhaarCardNo ||
+    null;
+
+  const dobM =
+    txt.match(/(?:Date\s+of\s+(?:Birth|Incorporation)|DOB|DOI)\s*[:\-]?\s*(\d{2}[-/]\d{2}[-/]\d{4}|\d{4}-\d{2}-\d{2})/i)?.[1] ||
+    personal?.DOB ||
+    null;
+
+  const constitutionM =
+    txt.match(/(?:Entity\s*Type|Constitution|Status|Legal\s*Status)\s*[:\-]?\s*(Company|Private\s+Limited|Public\s+Limited|LLP|Limited\s+Liability\s+Partnership|Partnership\s+Firm|Trust|AOP|BOI|HUF|Individual|Proprietorship)/i)?.[1] ||
+    (params.pan && params.pan.length === 10
+      ? ({
+          P: 'Individual',
+          C: 'Company',
+          H: 'HUF',
+          F: 'Firm / LLP',
+          T: 'Trust / AOP',
+          A: 'AOP',
+          B: 'BOI',
+          G: 'Government',
+          L: 'Local Authority',
+          J: 'AJP',
+        }[params.pan[3]] || null)
+      : null);
+
+  const addrBlock =
+    txt.match(/(?:^|\n)(?:Registered\s+Address|Residential\s+Address|Office\s+Address|Employee\s+Address|Assessee\s+Address|Taxpayer\s+Address|Address(?:\s+of\s+(?:Taxpayer|Assessee|Employee))?)\s*[:\-]\s*([^\n]{6,180}(?:\n[^\n:]{4,100})?)/i)?.[1]
+      ?.replace(/\s+/g, ' ')
+      .trim() ||
+    txt.match(/\b(?:Registered\s+Address|Residential\s+Address|Office\s+Address|Address\s+of\s+(?:Taxpayer|Assessee|Employee))\s*[:\-]\s*([^\n]{6,180})/i)?.[1]
+      ?.replace(/\s+/g, ' ')
+      .trim() ||
+    (personal?.Address
+      ? [personal.Address.ResidenceName, personal.Address.RoadOrStreet, personal.Address.LocalityOrArea, personal.Address.CityOrTownOrDistrict, personal.Address.PinCode]
+          .filter(Boolean)
+          .join(', ')
+      : null);
+
+  const contactPersonM =
+    txt.match(/(?:Contact\s*Person|Key\s*Person|Partner\s*Name|Director\s*Name)\s*[:\-]?\s*([A-Za-z .]{3,60})/i)?.[1]?.trim() ||
+    null;
+
+  const signatoryM =
+    txt.match(/(?:Authorised\s*Signatory|Authorized\s*Signatory|Verified\s*By|Signatory)\s*[:\-]?\s*([A-Za-z .]{3,60})/i)?.[1]?.trim() ||
+    null;
+
+  const ackRefM =
+    txt.match(/(?:Ack(?:nowledgement)?\.?\s*(?:No\.?|Number)|Reference\s*(?:No\.?|ID)|DIN|ARN|IRN)\s*[:\-]?\s*([A-Z0-9/-]{6,32})/i)?.[1]?.trim() ||
+    null;
+
+  return {
+    taxpayerName: params.taxpayerName || personal?.AssesseeName?.FirstName || null,
+    pan: params.pan || null,
+    tan: params.tan || null,
+    gstin: params.gstin || null,
+    aadhaarMasked: aadhaarM ? String(aadhaarM) : null,
+    dobOrIncorp: dobM ? String(dobM) : null,
+    constitution: constitutionM ? String(constitutionM) : null,
+    address: addrBlock && addrBlock.length > 4 ? addrBlock : null,
+    email: emailM ? String(emailM).toLowerCase() : null,
+    mobile: mobileM ? String(mobileM) : null,
+    phone: phoneM ? String(phoneM) : null,
+    contactPerson: contactPersonM,
+    authorisedSignatory: signatoryM,
+    ackOrRefNo: ackRefM,
   };
 }
 
@@ -1907,9 +2196,9 @@ export function parseSupportingDocumentAdaptive(params: {
       : /DEMAT|CDSL|NSDL/i.test(upper)
       ? 'DematStatement'
       : 'CapitalGains';
-    stcgAmount = numAfter(/(?:Short[\s-]*Term\s+Capital\s+Gain|STCG)\s*[:\-]?\s*(?:Rs\.?|INR|₹)?\s*([-0-9,]+(?:\.[0-9]+)?)/i);
-    ltcgAmount = numAfter(/(?:Long[\s-]*Term\s+Capital\s+Gain|LTCG)\s*[:\-]?\s*(?:Rs\.?|INR|₹)?\s*([-0-9,]+(?:\.[0-9]+)?)/i);
-    const totalCg = numAfter(/(?:Total\s+(?:Realized\s+)?(?:Capital\s+)?(?:Gain|P&L)|Net\s+Profit)\s*[:\-]?\s*(?:Rs\.?|INR|₹)?\s*([-0-9,]+(?:\.[0-9]+)?)/i);
+    stcgAmount = numAfter(/(?:Short[\s-]*Term\s+Capital\s+Gain|STCG)(?:\s*\([^)\n]{1,50}\))?\s*[:\-]?\s*(?:Rs\.?|INR|₹)?\s*([-0-9,]+(?:\.[0-9]+)?)/i);
+    ltcgAmount = numAfter(/(?:Long[\s-]*Term\s+Capital\s+Gain|LTCG)(?:\s*\([^)\n]{1,50}\))?\s*[:\-]?\s*(?:Rs\.?|INR|₹)?\s*([-0-9,]+(?:\.[0-9]+)?)/i);
+    const totalCg = numAfter(/(?:Total\s+(?:Realized\s+)?(?:Capital\s+)?(?:Gain|P&L)|Net\s+Profit)(?:\s*\([^)\n]{1,50}\))?\s*[:\-]?\s*(?:Rs\.?|INR|₹)?\s*([-0-9,]+(?:\.[0-9]+)?)/i);
 
     // Table fallback for CSV / XLSX broker P&L statements
     if (stcgAmount === null && ltcgAmount === null && totalCg === null && (params.tables || []).length > 0) {
@@ -2217,7 +2506,7 @@ export function buildInterpretedTransactionsFromExtracts(params: {
   }
 
   if (params.bankExtract) {
-    for (const tx of params.bankExtract.sampleTransactions.slice(0, 50)) {
+    for (const tx of params.bankExtract.sampleTransactions) {
       const amt = tx.credit ?? (tx.debit !== null ? -Math.abs(tx.debit) : null);
       const interp = interpretTransactionDescription({
         originalDescription: tx.narration,

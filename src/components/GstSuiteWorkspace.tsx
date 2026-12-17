@@ -43,6 +43,7 @@ import {
   unpackSuiteFiles,
   UploadQueueRow,
 } from '../utils/suiteUploadKit';
+import { registerRecognizedUploadIntoState } from '../utils/documentRepositoryEngine';
 import {
   ResponsiveContainer,
   BarChart,
@@ -309,6 +310,31 @@ export const GstSuiteWorkspace: React.FC<GstSuiteWorkspaceProps> = ({
           parsed.gstReturnsToAdd.forEach((r) => onAddReturn(r));
           parsed.gstReconToAdd.forEach((rec) => onAddRecon(rec));
           onLogJsonImport(parsed.importRecord);
+
+          const detectedClientCode =
+            parsed.importRecord.code && parsed.importRecord.code !== 'GENERAL'
+              ? parsed.importRecord.code
+              : defaultClient || undefined;
+          onMutateState?.((prev) =>
+            registerRecognizedUploadIntoState(prev, {
+              fileName: item.originalFileName,
+              mimeType: item.mimeType || 'application/json',
+              bytes: item.bytes,
+              sha256Hash: item.sha256Hash,
+              serverFileId: vaultRes.meta?.fileId,
+              originSuiteId: 'gst',
+              sourceUploader: 'GST Batch JSON Uploader',
+              clientCodeHint: detectedClientCode,
+              fyHint: ui.fy,
+              actorName: currentUser?.name || currentUser?.username || 'Practice Operator',
+              actorUserId: currentUser?.id,
+              hints: {
+                gstin: parsed.importRecord.gstin || undefined,
+              },
+              remarks: parsed.importRecord.summary,
+            }).nextState
+          );
+
           lastImp = parsed.importRecord;
           setSelectedImport(parsed.importRecord);
           totalReturns += parsed.gstReturnsToAdd.length;
@@ -392,16 +418,18 @@ export const GstSuiteWorkspace: React.FC<GstSuiteWorkspaceProps> = ({
         activeId={activeTab}
         onSelect={onChangeTab}
         items={[
-          { id: 'dashboard', label: 'GST 15-Module Hub', icon: <LayoutDashboard className="w-3.5 h-3.5" /> },
-          { id: 'returns_hub', label: 'Returns Hub (GSTR-1..11)', icon: <Layers className="w-3.5 h-3.5" /> },
-          { id: 'registers_ledgers', label: 'Sales/Pur/RCM & Ledgers', icon: <BookOpen className="w-3.5 h-3.5" /> },
-          { id: 'workspace', label: '2B Recon & Register', icon: <ReceiptText className="w-3.5 h-3.5" /> },
-          { id: 'registrations', label: `Registrations (${gstRegistrations.length})`, icon: <Building2 className="w-3.5 h-3.5" /> },
-          { id: 'masters', label: `Parties & HSN (${gstParties.length}/${hsnSacMaster.length})`, icon: <Users className="w-3.5 h-3.5" /> },
-          { id: 'challans', label: `Challans & PMT-06 (${fyChallans.length})`, icon: <Wallet className="w-3.5 h-3.5" /> },
-          { id: 'notices', label: `Notices (${fyNotices.length})`, icon: <Gavel className="w-3.5 h-3.5" /> },
-          { id: 'json', label: 'GSTN JSON Import / Export', icon: <FileJson className="w-3.5 h-3.5" /> },
-          { id: 'calendar', label: 'Due Dates & GSTN Portal', icon: <CalendarClock className="w-3.5 h-3.5" /> },
+          { id: 'dashboard', group: 'Hub & Returns', label: 'GST 15-Module Hub', icon: <LayoutDashboard className="w-3.5 h-3.5" /> },
+          { id: 'returns_hub', group: 'Hub & Returns', label: 'Returns Hub (GSTR-1..11)', icon: <Layers className="w-3.5 h-3.5" /> },
+          { id: 'registers_ledgers', group: 'Hub & Returns', label: 'Sales / Pur / RCM & Ledgers', icon: <BookOpen className="w-3.5 h-3.5" /> },
+          { id: 'workspace', group: 'Hub & Returns', label: '2B Recon & Register', icon: <ReceiptText className="w-3.5 h-3.5" /> },
+
+          { id: 'registrations', group: 'Masters & Challans', label: 'Registrations', badge: gstRegistrations.length, icon: <Building2 className="w-3.5 h-3.5" /> },
+          { id: 'masters', group: 'Masters & Challans', label: 'Parties & HSN', badge: `${gstParties.length}/${hsnSacMaster.length}`, icon: <Users className="w-3.5 h-3.5" /> },
+          { id: 'challans', group: 'Masters & Challans', label: 'Challans & PMT-06', badge: fyChallans.length, icon: <Wallet className="w-3.5 h-3.5" /> },
+
+          { id: 'notices', group: 'Notices, JSON & Portal', label: 'Notices', badge: fyNotices.length, icon: <Gavel className="w-3.5 h-3.5" /> },
+          { id: 'json', group: 'Notices, JSON & Portal', label: 'GSTN JSON Import / Export', icon: <FileJson className="w-3.5 h-3.5" /> },
+          { id: 'calendar', group: 'Notices, JSON & Portal', label: 'Due Dates & Portal', icon: <CalendarClock className="w-3.5 h-3.5" /> },
         ]}
         rightActions={
           <>
@@ -422,7 +450,7 @@ export const GstSuiteWorkspace: React.FC<GstSuiteWorkspaceProps> = ({
                 XLSX.writeFile(wb, `GST_Compliance_Report_FY_${ui.fy}.xlsx`);
                 notify('GST Excel Report Exported', 'success');
               }}
-              className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 text-slate-800 dark:text-slate-100 font-bold text-xs cursor-pointer whitespace-nowrap"
+              className="min-h-[32px] inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-semibold text-xs cursor-pointer whitespace-nowrap"
             >
               <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700" />
               <span>Excel</span>
@@ -430,7 +458,7 @@ export const GstSuiteWorkspace: React.FC<GstSuiteWorkspaceProps> = ({
             <button
               type="button"
               onClick={onPrintTab}
-              className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#d4af37] hover:bg-[#e5c158] text-slate-950 font-bold text-xs cursor-pointer whitespace-nowrap"
+              className="min-h-[32px] inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#d4af37] hover:bg-[#e5c158] text-slate-950 font-bold text-xs cursor-pointer whitespace-nowrap"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Print / PDF GST</span>

@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  AppState,
   AppUser,
   CalculationTrace,
   CentralDocumentRecord,
@@ -31,6 +32,7 @@ import {
   fetchDeptHMissingCheckApi,
   runDeptHBatchExaminationApi,
 } from '../../utils/sync';
+import { registerRecognizedUploadIntoState } from '../../utils/documentRepositoryEngine';
 
 interface DocIntelAgentPanelProps {
   clients: ClientMaster[];
@@ -39,6 +41,7 @@ interface DocIntelAgentPanelProps {
   activeFy: string;
   currentUser?: AppUser | null;
   onSelectClientCode?: (code: string) => void;
+  onUpdateState?: (updater: (prev: AppState) => AppState) => void;
 }
 
 const FY_OPTIONS = ['2026-27', '2025-26', '2024-25', '2023-24'];
@@ -70,6 +73,7 @@ export const DocIntelAgentPanel: React.FC<DocIntelAgentPanelProps> = ({
   activeFy,
   currentUser,
   onSelectClientCode,
+  onUpdateState,
 }) => {
   const [targetClientCode, setTargetClientCode] = useState<string>(
     selectedClient?.code || clients[0]?.code || ''
@@ -119,17 +123,30 @@ export const DocIntelAgentPanel: React.FC<DocIntelAgentPanelProps> = ({
     if (!fileList || fileList.length === 0) return;
     setErrorMsg('');
     const picked: DocIntelFileInput[] = [];
+    const repoPayloads: Array<{
+      fileName: string;
+      mimeType: string;
+      bytes: Uint8Array;
+      textSample?: string;
+    }> = [];
     for (const file of Array.from(fileList)) {
       if (file.size > MAX_SINGLE_FILE_BYTES) {
         setErrorMsg(`File "${file.name}" exceeds the 14 MB per-file Dept H limit.`);
         continue;
       }
+      const bytes = new Uint8Array(await file.arrayBuffer());
       if (isTextExtractableFile(file)) {
         const textContent = await file.text();
         picked.push({
           fileName: file.name,
           mimeType: file.type || 'text/plain',
           textContent,
+        });
+        repoPayloads.push({
+          fileName: file.name,
+          mimeType: file.type || 'text/plain',
+          bytes,
+          textSample: textContent,
         });
       } else {
         const base64Data = await fileToBase64(file);
@@ -138,10 +155,35 @@ export const DocIntelAgentPanel: React.FC<DocIntelAgentPanelProps> = ({
           mimeType: file.type || 'application/octet-stream',
           base64Data,
         });
+        repoPayloads.push({
+          fileName: file.name,
+          mimeType: file.type || 'application/octet-stream',
+          bytes,
+        });
       }
     }
     if (picked.length > 0) {
       setQueuedFiles((prev) => [...prev, ...picked].slice(0, 25));
+      if (repoPayloads.length > 0 && onUpdateState) {
+        onUpdateState((prev) => {
+          let next = prev;
+          for (const p of repoPayloads) {
+            next = registerRecognizedUploadIntoState(next, {
+              fileName: p.fileName,
+              mimeType: p.mimeType,
+              bytes: p.bytes,
+              textSample: p.textSample,
+              originSuiteId: 'utilities',
+              sourceUploader: 'Dept H Document Intelligence Agent',
+              clientCodeHint: activeClient?.code,
+              fyHint: targetFy,
+              actorName: currentUser?.name,
+              actorUserId: currentUser?.id,
+            }).nextState;
+          }
+          return next;
+        });
+      }
     }
   };
 

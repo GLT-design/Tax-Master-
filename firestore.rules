@@ -620,6 +620,189 @@ service cloud.firestore {
         getAfter(/databases/$(database)/documents/governanceWorkspaces/$(workspaceId)).data.ownerId == request.auth.uid;
     }
 
+    /* ---------- CA360 AUTONOMOUS AI WORKFORCE HELPERS ---------- */
+    function isValidCloudAiWorkforceWorkspace(data, workspaceId) {
+      return data.keys().hasAll([
+          'ownerId', 'workspaceId', 'firmName', 'assignmentsCount',
+          'workingPapersCount', 'openExceptionsCount', 'updatedBy',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'workspaceId', 'firmName', 'assignmentsCount',
+          'workingPapersCount', 'openExceptionsCount', 'updatedBy',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isValidId(data.workspaceId) && data.workspaceId == workspaceId
+        && data.firmName is string && data.firmName.size() >= 1 && data.firmName.size() <= 160
+        && isNonNegInt(data.assignmentsCount)
+        && isNonNegInt(data.workingPapersCount)
+        && isNonNegInt(data.openExceptionsCount)
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCloudAiAssignment(data, workspaceId, assignmentId) {
+      return data.keys().hasAll([
+          'ownerId', 'workspaceId', 'assignmentId', 'clientCode', 'clientName',
+          'fy', 'governingItAct', 'status', 'approvalStage', 'summaryMarkdown',
+          'requestedByUserId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'workspaceId', 'assignmentId', 'clientCode', 'clientName',
+          'fy', 'governingItAct', 'status', 'approvalStage', 'summaryMarkdown',
+          'requestedByUserId', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isValidId(data.workspaceId) && data.workspaceId == workspaceId
+        && isValidId(data.assignmentId) && data.assignmentId == assignmentId
+        && data.clientCode is string && data.clientCode.size() >= 1 && data.clientCode.size() <= 40
+        && data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 160
+        && data.fy is string && data.fy.size() >= 2 && data.fy.size() <= 24
+        && data.governingItAct in ['ACT_1961', 'ACT_2025']
+        && data.status in ['Queued', 'Running', 'Quality Check', 'Awaiting Human Review', 'Approved', 'Rejected', 'Blocked']
+        && data.approvalStage in ['AI_PREPARATION', 'AI_QUALITY_CHECK', 'PROFESSIONAL_REVIEW', 'FINAL_AUTHORISATION']
+        && data.summaryMarkdown is string && data.summaryMarkdown.size() >= 1 && data.summaryMarkdown.size() <= 16000
+        && data.requestedByUserId is string && data.requestedByUserId.size() >= 1 && data.requestedByUserId.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCloudAiWorkingPaper(data, workspaceId, workingPaperId) {
+      return data.keys().hasAll([
+          'ownerId', 'workspaceId', 'workingPaperId', 'assignmentId', 'clientCode',
+          'fy', 'department', 'title', 'approvalStage', 'findingsSummary',
+          'preparedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'workspaceId', 'workingPaperId', 'assignmentId', 'clientCode',
+          'fy', 'department', 'title', 'approvalStage', 'findingsSummary',
+          'preparedBy', 'authorizedBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isValidId(data.workspaceId) && data.workspaceId == workspaceId
+        && isValidId(data.workingPaperId) && data.workingPaperId == workingPaperId
+        && isValidId(data.assignmentId)
+        && data.clientCode is string && data.clientCode.size() >= 1 && data.clientCode.size() <= 40
+        && data.fy is string && data.fy.size() >= 2 && data.fy.size() <= 24
+        && data.department is string && data.department.size() >= 1 && data.department.size() <= 48
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 220
+        && data.approvalStage in ['AI_PREPARATION', 'AI_QUALITY_CHECK', 'PROFESSIONAL_REVIEW', 'FINAL_AUTHORISATION']
+        && data.findingsSummary is string && data.findingsSummary.size() >= 1 && data.findingsSummary.size() <= 4000
+        && data.preparedBy is string && data.preparedBy.size() >= 1 && data.preparedBy.size() <= 120
+        && (!('authorizedBy' in data) || (data.authorizedBy is string && data.authorizedBy.size() <= 120))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCloudAiException(data, workspaceId, exceptionId) {
+      return data.keys().hasAll([
+          'ownerId', 'workspaceId', 'exceptionId', 'assignmentId', 'clientCode',
+          'fy', 'department', 'title', 'riskLevel', 'exposureAmount',
+          'resolutionStatus', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'workspaceId', 'exceptionId', 'assignmentId', 'clientCode',
+          'fy', 'department', 'title', 'riskLevel', 'exposureAmount',
+          'resolutionStatus', 'resolvedBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isValidId(data.workspaceId) && data.workspaceId == workspaceId
+        && isValidId(data.exceptionId) && data.exceptionId == exceptionId
+        && isValidId(data.assignmentId)
+        && data.clientCode is string && data.clientCode.size() >= 1 && data.clientCode.size() <= 40
+        && data.fy is string && data.fy.size() >= 2 && data.fy.size() <= 24
+        && data.department is string && data.department.size() >= 1 && data.department.size() <= 48
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 220
+        && data.riskLevel in ['Critical', 'High', 'Medium', 'Low']
+        && isNonNegNumber(data.exposureAmount)
+        && data.resolutionStatus in ['Open', 'Under Review', 'Resolved', 'Accepted Risk', 'False Positive']
+        && (!('resolvedBy' in data) || (data.resolvedBy is string && data.resolvedBy.size() <= 120))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCloudAiCalcTrace(data, workspaceId, traceId) {
+      return data.keys().hasAll([
+          'ownerId', 'workspaceId', 'traceId', 'assignmentId', 'clientCode',
+          'fy', 'governingAct', 'metricKey', 'statutoryProvision',
+          'validatedByQualityControl', 'traceJson', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'workspaceId', 'traceId', 'assignmentId', 'clientCode',
+          'fy', 'governingAct', 'metricKey', 'statutoryProvision',
+          'validatedByQualityControl', 'traceJson', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isValidId(data.workspaceId) && data.workspaceId == workspaceId
+        && isValidId(data.traceId) && data.traceId == traceId
+        && isValidId(data.assignmentId)
+        && data.clientCode is string && data.clientCode.size() >= 1 && data.clientCode.size() <= 40
+        && data.fy is string && data.fy.size() >= 2 && data.fy.size() <= 24
+        && data.governingAct is string && data.governingAct.size() >= 1 && data.governingAct.size() <= 32
+        && data.metricKey is string && data.metricKey.size() >= 1 && data.metricKey.size() <= 120
+        && data.statutoryProvision is string && data.statutoryProvision.size() >= 1 && data.statutoryProvision.size() <= 200
+        && data.validatedByQualityControl is bool
+        && data.traceJson is string && data.traceJson.size() >= 2 && data.traceJson.size() <= 16000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCloudAiAuditLog(data, workspaceId, logId) {
+      return data.keys().hasAll([
+          'ownerId', 'workspaceId', 'logId', 'userId', 'department',
+          'action', 'outcome', 'summary', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'workspaceId', 'logId', 'userId', 'department',
+          'action', 'outcome', 'summary', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isValidId(data.workspaceId) && data.workspaceId == workspaceId
+        && isValidId(data.logId) && data.logId == logId
+        && data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128
+        && data.department is string && data.department.size() >= 1 && data.department.size() <= 48
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 80
+        && data.outcome in ['Allowed', 'Denied', 'Completed', 'Failed', 'Approved', 'Rejected']
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 600
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCloudAiPolicy(data, workspaceId, policyId) {
+      return data.keys().hasAll([
+          'ownerId', 'workspaceId', 'policyId', 'defaultMaxAutonomyLevel',
+          'requirePartnerStage4SignOff', 'redactPiiBeforeModel',
+          'dailyFirmTokenBudget', 'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'workspaceId', 'policyId', 'defaultMaxAutonomyLevel',
+          'requirePartnerStage4SignOff', 'redactPiiBeforeModel',
+          'dailyFirmTokenBudget', 'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isValidId(data.workspaceId) && data.workspaceId == workspaceId
+        && isValidId(data.policyId) && data.policyId == policyId
+        && data.defaultMaxAutonomyLevel is int && data.defaultMaxAutonomyLevel >= 1 && data.defaultMaxAutonomyLevel <= 3
+        && data.requirePartnerStage4SignOff is bool
+        && data.redactPiiBeforeModel is bool
+        && data.dailyFirmTokenBudget is int && data.dailyFirmTokenBudget >= 10000
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isAiWorkforceWorkspaceOwner(workspaceId) {
+      return isVerifiedEmail() &&
+        get(/databases/$(database)/documents/aiWorkforceWorkspaces/$(workspaceId)).data.ownerId == request.auth.uid;
+    }
+
+    function aiWorkforceWorkspaceExistsForWrite(workspaceId) {
+      return existsAfter(/databases/$(database)/documents/aiWorkforceWorkspaces/$(workspaceId)) &&
+        getAfter(/databases/$(database)/documents/aiWorkforceWorkspaces/$(workspaceId)).data.ownerId == request.auth.uid;
+    }
+
     // Connection Probe Document (Read-only diagnostic path)
     match /test/connection {
       allow get: if true;
@@ -1246,6 +1429,236 @@ service cloud.firestore {
           && governanceWorkspaceExistsForWrite(workspaceId);
 
         allow update, delete: if false;
+      }
+    }
+
+    // CA360 Enterprise Autonomous AI Workforce Cloud Sync
+    match /aiWorkforceWorkspaces/{workspaceId} {
+      allow get: if isValidId(workspaceId) && isVerifiedEmail() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedEmail() && (resource.data.ownerId == request.auth.uid || isBootstrappedAdmin());
+
+      allow create: if isValidId(workspaceId)
+        && isVerifiedEmail()
+        && isValidCloudAiWorkforceWorkspace(incoming(), workspaceId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(workspaceId)
+        && isVerifiedEmail()
+        && isValidCloudAiWorkforceWorkspace(incoming(), workspaceId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().workspaceId == existing().workspaceId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().ownerId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'firmName', 'assignmentsCount', 'workingPapersCount',
+              'openExceptionsCount', 'updatedBy', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(workspaceId) && (isAdmin() || (isVerifiedEmail() && existing().ownerId == request.auth.uid));
+
+      match /assignments/{assignmentId} {
+        allow get: if isValidId(workspaceId) && isValidId(assignmentId) && (isAiWorkforceWorkspaceOwner(workspaceId) || isAdmin());
+        allow list: if isVerifiedEmail() && (resource.data.ownerId == request.auth.uid || isBootstrappedAdmin());
+
+        allow create: if isValidId(workspaceId) && isValidId(assignmentId)
+          && isVerifiedEmail()
+          && isValidCloudAiAssignment(incoming(), workspaceId, assignmentId)
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && aiWorkforceWorkspaceExistsForWrite(workspaceId);
+
+        allow update: if isValidId(workspaceId) && isValidId(assignmentId)
+          && isVerifiedEmail()
+          && isValidCloudAiAssignment(incoming(), workspaceId, assignmentId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().assignmentId == existing().assignmentId
+          && incoming().clientCode == existing().clientCode
+          && incoming().fy == existing().fy
+          && incoming().requestedByUserId == existing().requestedByUserId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (
+              isAiWorkforceWorkspaceOwner(workspaceId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'clientName', 'governingItAct', 'status', 'approvalStage', 'summaryMarkdown', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isValidId(workspaceId) && isValidId(assignmentId) && (isAiWorkforceWorkspaceOwner(workspaceId) || isAdmin());
+      }
+
+      match /workingPapers/{workingPaperId} {
+        allow get: if isValidId(workspaceId) && isValidId(workingPaperId) && (isAiWorkforceWorkspaceOwner(workspaceId) || isAdmin());
+        allow list: if isVerifiedEmail() && (resource.data.ownerId == request.auth.uid || isBootstrappedAdmin());
+
+        allow create: if isValidId(workspaceId) && isValidId(workingPaperId)
+          && isVerifiedEmail()
+          && isValidCloudAiWorkingPaper(incoming(), workspaceId, workingPaperId)
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && aiWorkforceWorkspaceExistsForWrite(workspaceId);
+
+        allow update: if isValidId(workspaceId) && isValidId(workingPaperId)
+          && isVerifiedEmail()
+          && isValidCloudAiWorkingPaper(incoming(), workspaceId, workingPaperId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().workingPaperId == existing().workingPaperId
+          && incoming().assignmentId == existing().assignmentId
+          && incoming().clientCode == existing().clientCode
+          && incoming().fy == existing().fy
+          && incoming().department == existing().department
+          && incoming().preparedBy == existing().preparedBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (
+              isAiWorkforceWorkspaceOwner(workspaceId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'title', 'approvalStage', 'findingsSummary', 'authorizedBy', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isValidId(workspaceId) && isValidId(workingPaperId) && (isAiWorkforceWorkspaceOwner(workspaceId) || isAdmin());
+      }
+
+      match /exceptions/{exceptionId} {
+        allow get: if isValidId(workspaceId) && isValidId(exceptionId) && (isAiWorkforceWorkspaceOwner(workspaceId) || isAdmin());
+        allow list: if isVerifiedEmail() && (resource.data.ownerId == request.auth.uid || isBootstrappedAdmin());
+
+        allow create: if isValidId(workspaceId) && isValidId(exceptionId)
+          && isVerifiedEmail()
+          && isValidCloudAiException(incoming(), workspaceId, exceptionId)
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && aiWorkforceWorkspaceExistsForWrite(workspaceId);
+
+        allow update: if isValidId(workspaceId) && isValidId(exceptionId)
+          && isVerifiedEmail()
+          && isValidCloudAiException(incoming(), workspaceId, exceptionId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().exceptionId == existing().exceptionId
+          && incoming().assignmentId == existing().assignmentId
+          && incoming().clientCode == existing().clientCode
+          && incoming().fy == existing().fy
+          && incoming().department == existing().department
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (
+              isAiWorkforceWorkspaceOwner(workspaceId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'title', 'riskLevel', 'exposureAmount', 'resolutionStatus', 'resolvedBy', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isValidId(workspaceId) && isValidId(exceptionId) && (isAiWorkforceWorkspaceOwner(workspaceId) || isAdmin());
+      }
+
+      match /calcTraces/{traceId} {
+        allow get: if isValidId(workspaceId) && isValidId(traceId) && (isAiWorkforceWorkspaceOwner(workspaceId) || isAdmin());
+        allow list: if isVerifiedEmail() && (resource.data.ownerId == request.auth.uid || isBootstrappedAdmin());
+
+        allow create: if isValidId(workspaceId) && isValidId(traceId)
+          && isVerifiedEmail()
+          && isValidCloudAiCalcTrace(incoming(), workspaceId, traceId)
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && aiWorkforceWorkspaceExistsForWrite(workspaceId);
+
+        allow update: if isValidId(workspaceId) && isValidId(traceId)
+          && isVerifiedEmail()
+          && isValidCloudAiCalcTrace(incoming(), workspaceId, traceId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().traceId == existing().traceId
+          && incoming().assignmentId == existing().assignmentId
+          && incoming().clientCode == existing().clientCode
+          && incoming().fy == existing().fy
+          && incoming().metricKey == existing().metricKey
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (
+              isAiWorkforceWorkspaceOwner(workspaceId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'governingAct', 'statutoryProvision', 'validatedByQualityControl', 'traceJson', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isValidId(workspaceId) && isValidId(traceId) && (isAiWorkforceWorkspaceOwner(workspaceId) || isAdmin());
+      }
+
+      match /auditLogs/{logId} {
+        allow get: if isValidId(workspaceId) && isValidId(logId) && (isAiWorkforceWorkspaceOwner(workspaceId) || isAdmin());
+        allow list: if isVerifiedEmail() && (resource.data.ownerId == request.auth.uid || isBootstrappedAdmin());
+
+        allow create: if isValidId(workspaceId) && isValidId(logId)
+          && isVerifiedEmail()
+          && isValidCloudAiAuditLog(incoming(), workspaceId, logId)
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && aiWorkforceWorkspaceExistsForWrite(workspaceId);
+
+        allow update, delete: if false;
+      }
+
+      match /policies/{policyId} {
+        allow get: if isValidId(workspaceId) && isValidId(policyId) && (isAiWorkforceWorkspaceOwner(workspaceId) || isAdmin());
+        allow list: if isVerifiedEmail() && (resource.data.ownerId == request.auth.uid || isBootstrappedAdmin());
+
+        allow create: if isValidId(workspaceId) && isValidId(policyId)
+          && isVerifiedEmail()
+          && isValidCloudAiPolicy(incoming(), workspaceId, policyId)
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && aiWorkforceWorkspaceExistsForWrite(workspaceId);
+
+        allow update: if isValidId(workspaceId) && isValidId(policyId)
+          && isVerifiedEmail()
+          && isValidCloudAiPolicy(incoming(), workspaceId, policyId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().policyId == existing().policyId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (
+              isAiWorkforceWorkspaceOwner(workspaceId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'defaultMaxAutonomyLevel', 'requirePartnerStage4SignOff', 'redactPiiBeforeModel',
+                'dailyFirmTokenBudget', 'updatedBy', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isValidId(workspaceId) && isValidId(policyId) && (isAiWorkforceWorkspaceOwner(workspaceId) || isAdmin());
       }
     }
   }

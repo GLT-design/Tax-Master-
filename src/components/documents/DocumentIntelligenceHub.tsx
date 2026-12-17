@@ -9,6 +9,7 @@ import {
   DocumentIntelligenceRecord,
   DocumentProcessingErrorEntry,
   DocumentReconciliationItem,
+  FieldProvenanceDetail,
   ItImportedRecord,
   NullableFinancial,
 } from '../../types';
@@ -25,26 +26,45 @@ import {
   syncDocumentIntelligenceRecordToPracticeState,
   UploadedRawFileInput,
 } from '../../utils/documentIntelligenceEngine';
+import { resolve16StageProcessingStatus } from '../../utils/documentDomainVerificationEngine';
 import { InvoiceDocumentCanvasViewer } from '../tds/InvoiceDocumentCanvasViewer';
 import { MasterTaxReconciliationCenter } from '../shared/MasterTaxReconciliationCenter';
+import { DocumentScannerCaptureModal } from './DocumentScannerCaptureModal';
+import { ClientDocumentCompletenessPanel } from './ClientDocumentCompletenessPanel';
+import { MasterIntelligenceReportModal } from './MasterIntelligenceReportModal';
+import {
+  FieldProvenanceLegendBar,
+  ProvenanceFieldBadge,
+  ProvenanceInspectorModal,
+} from '../shared/ProvenanceFieldBadge';
+import { computeOldVsNewTax } from '../../utils/practiceSuites';
 import { buildAuthHeaders } from '../../utils/sync';
 import { uid } from '../../utils/tds';
 import { useUiFeedback } from '../UiFeedback';
 import {
   AlertTriangle,
   ArrowLeftRight,
+  ArrowUpRight,
+  Building2,
+  Calculator,
+  Camera,
   CheckCircle2,
+  ClipboardCheck,
   Clock,
   Download,
   Edit3,
   Eye,
+  FileCheck2,
   FileCode2,
   FileSpreadsheet,
   FileText,
   Filter,
+  FolderCheck,
+  FolderOpen,
   History,
   Layers,
   Lock,
+  Printer,
   RefreshCw,
   Search,
   Shield,
@@ -66,13 +86,17 @@ interface DocumentIntelligenceHubProps {
   onMutateState: (updater: (prev: AppState) => AppState, auditSummary?: string) => void;
   onOpenItrFiling?: (clientCode: string) => void;
   onOpenTaxEngine?: (clientCode: string) => void;
+  onOpenMasterWorkbook?: (clientCode: string) => void;
+  onOpenFormStudio?: (clientCode: string, formType?: string) => void;
+  onOpenClientVault?: (clientCode: string) => void;
+  onSelectClient?: (clientCode: string) => void;
   onAddLegacyItDocument?: () => void;
   onInspectLegacyImport?: (log: ItImportedRecord) => void;
   onDeleteLegacyImport?: (log: ItImportedRecord) => void;
   legacyDocuments?: ComplianceDocument[];
 }
 
-type HubSubView = 'all' | 'transactions' | 'ais_tis' | 'form26as' | 'reconcile' | 'master_recon' | 'errors';
+type HubSubView = 'all' | 'transactions' | 'ais_tis' | 'form26as' | 'form168' | 'reconcile' | 'master_recon' | 'completeness' | 'errors';
 
 const CATEGORY_OPTIONS: Array<{ value: DocumentIntelligenceCategory | 'AUTO'; label: string }> = [
   { value: 'AUTO', label: 'Auto-Classify Each File' },
@@ -173,6 +197,10 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
   onMutateState,
   onOpenItrFiling,
   onOpenTaxEngine,
+  onOpenMasterWorkbook,
+  onOpenFormStudio,
+  onOpenClientVault,
+  onSelectClient,
   onAddLegacyItDocument,
   onInspectLegacyImport,
   onDeleteLegacyImport,
@@ -180,6 +208,7 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
 }) => {
   const { notify } = useUiFeedback();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const folderInputRef = useRef<HTMLInputElement>(null);
   const retryFileInputRef = useRef<HTMLInputElement>(null);
 
   const [subView, setSubView] = useState<HubSubView>('all');
@@ -187,24 +216,30 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
   const [categoryOverride, setCategoryOverride] = useState<DocumentIntelligenceCategory | 'AUTO'>('AUTO');
   const [uploadYear, setUploadYear] = useState<string>(defaultFy || state.ui.fy || '2025-26');
   const [isDragging, setIsDragging] = useState(false);
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [reportModalOpen, setReportModalOpen] = useState(false);
   const [processingBatch, setProcessingBatch] = useState<{
     active: boolean;
     total: number;
+    completed: number;
     currentFile: string;
+    recentFiles: Array<{ fileName: string; category: string; status: string; totalMs?: number }>;
   } | null>(null);
   const [lastBatchResult, setLastBatchResult] = useState<DocumentBatchRecord | null>(null);
 
-  // Filters
+  // Filters & Pagination
   const [searchQuery, setSearchQuery] = useState('');
   const [filterClient, setFilterClient] = useState<string>(selectedClientCode || 'ALL');
   const [filterCategory, setFilterCategory] = useState<string>('ALL');
   const [filterStatus, setFilterStatus] = useState<string>('ALL');
   const [filterYear, setFilterYear] = useState<string>('ALL');
   const [filterFormat, setFilterFormat] = useState<string>('ALL');
+  const [txnPage, setTxnPage] = useState<number>(1);
+  const [txnPageSize, setTxnPageSize] = useState<number>(100);
 
-  // Detail Drawer state & in-session preview blobs + PDF unlock
+  // Detail Drawer state & in-session preview blobs + PDF unlock + jump-to-source
   const [activeDocId, setActiveDocId] = useState<string | null>(null);
-  const [detailRightTab, setDetailRightTab] = useState<'extracted' | 'transactions' | 'edit' | 'history'>('extracted');
+  const [detailRightTab, setDetailRightTab] = useState<'extracted' | 'transactions' | 'mappings' | 'edit' | 'history'>('extracted');
   const [batchForm, setBatchForm] = useState<BatchManualCorrectionUpdates>({});
   const [editReason, setEditReason] = useState<string>('Practitioner review & verification');
   const [reviewComments, setReviewComments] = useState<string>('');
@@ -212,6 +247,13 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
   const [showLegacyPanel, setShowLegacyPanel] = useState(false);
   const [pdfUnlockTargetDocId, setPdfUnlockTargetDocId] = useState<string | null>(null);
   const [pdfUnlockPassword, setPdfUnlockPassword] = useState<string>('');
+  const [synthesisClientOverride, setSynthesisClientOverride] = useState<string>(selectedClientCode || '');
+  const [viewerJumpTarget, setViewerJumpTarget] = useState<{
+    page?: number;
+    sheetName?: string;
+    cellRef?: string;
+  } | null>(null);
+  const [inspectedProvenance, setInspectedProvenance] = useState<FieldProvenanceDetail | null>(null);
   const sessionBlobsRef = useRef<Map<string, { blob: Blob; buffer: ArrayBuffer; mimeType: string }>>(new Map());
 
   const clients: ClientMaster[] = state.clients || [];
@@ -220,6 +262,12 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
   const errorLogs = state.documentErrorLogs || [];
   const reconciliations = state.documentReconciliations || [];
   const legacyImports = state.itImports || [];
+
+  useEffect(() => {
+    if (selectedClientCode && selectedClientCode !== synthesisClientOverride) {
+      setSynthesisClientOverride(selectedClientCode);
+    }
+  }, [selectedClientCode]);
 
   const activeDoc = useMemo(
     () => (activeDocId ? docRecords.find((d) => d.docId === activeDocId) || null : null),
@@ -318,40 +366,43 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
     setProcessingBatch({
       active: true,
       total: fileArr.length,
+      completed: 0,
       currentFile: fileArr[0].name,
+      recentFiles: [],
     });
 
     try {
-      const rawInputs: UploadedRawFileInput[] = [];
+      const rawInputs: UploadedRawFileInput[] = await Promise.all(
+        fileArr.map(async (f) => {
+          const buffer = await f.arrayBuffer();
+          const blobMime = f.type || 'application/octet-stream';
+          let previewDataUrl: string | undefined;
+          if (f.size > 0 && f.size <= 1_800_000 && typeof FileReader !== 'undefined') {
+            previewDataUrl = await new Promise<string | undefined>((resolve) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : undefined);
+              reader.onerror = () => resolve(undefined);
+              reader.readAsDataURL(f);
+            });
+          }
+          return {
+            fileName: f.name,
+            mimeType: f.type,
+            sizeBytes: f.size,
+            buffer,
+            previewDataUrl,
+            _blobMime: blobMime,
+          } as UploadedRawFileInput & { _blobMime: string };
+        })
+      );
+
       const buffersByName = new Map<string, { blob: Blob; buffer: ArrayBuffer; mimeType: string }>();
-      for (const f of fileArr) {
-        setProcessingBatch({
-          active: true,
-          total: fileArr.length,
-          currentFile: f.name,
-        });
-        const buffer = await f.arrayBuffer();
-        const blobMime = f.type || 'application/octet-stream';
-        buffersByName.set(f.name, {
-          blob: new Blob([buffer], { type: blobMime }),
-          buffer,
-          mimeType: blobMime,
-        });
-        let previewDataUrl: string | undefined;
-        if (f.size > 0 && f.size <= 1_800_000 && typeof FileReader !== 'undefined') {
-          previewDataUrl = await new Promise<string | undefined>((resolve) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : undefined);
-            reader.onerror = () => resolve(undefined);
-            reader.readAsDataURL(f);
-          });
-        }
-        rawInputs.push({
-          fileName: f.name,
-          mimeType: f.type,
-          sizeBytes: f.size,
-          buffer,
-          previewDataUrl,
+      for (const item of rawInputs as Array<UploadedRawFileInput & { _blobMime?: string }>) {
+        const mime = item._blobMime || item.mimeType || 'application/octet-stream';
+        buffersByName.set(item.fileName, {
+          blob: new Blob([item.buffer], { type: mime }),
+          buffer: item.buffer,
+          mimeType: mime,
         });
       }
 
@@ -362,6 +413,24 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
         uploaderName: actorName,
         clients,
         existingRecords: docRecords,
+        concurrency: 4,
+        onFileProgress: ({ completed, total, record }) => {
+          setProcessingBatch((prev) => ({
+            active: true,
+            total,
+            completed,
+            currentFile: record.originalFileName,
+            recentFiles: [
+              {
+                fileName: record.originalFileName,
+                category: record.documentCategory,
+                status: record.extractionStatus,
+                totalMs: record.stageTimingsMs?.totalMs,
+              },
+              ...(prev?.recentFiles || []),
+            ].slice(0, 6),
+          }));
+        },
         ocrFallback,
       });
 
@@ -373,6 +442,18 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
       }
 
       setLastBatchResult(result.batch);
+
+      const mergedPreviewRecords = [...result.newRecords, ...(state.documentIntelligenceRecords || [])];
+      const previewBatchState: AppState = {
+        ...state,
+        documentIntelligenceRecords: mergedPreviewRecords,
+      };
+      const syncPreview = syncCleanBatchRecordsToState({
+        state: previewBatchState,
+        docIds: result.newRecords.map((r) => r.docId),
+        actorName,
+        autoCreateClientFromPan: true,
+      });
 
       onMutateState((prev) => {
         const mergedRecords = [...result.newRecords, ...(prev.documentIntelligenceRecords || [])];
@@ -391,34 +472,96 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
           state: withBatch,
           docIds: result.newRecords.map((r) => r.docId),
           actorName,
+          autoCreateClientFromPan: true,
         });
         return synced.nextState;
-      }, `Processed & synced Document Intelligence Batch (${result.batch.totalFiles} file(s): ${result.batch.extractedCount} extracted, ${result.batch.failedCount} failed)`);
+      }, `Processed & synced Document Intelligence Batch (${result.batch.totalFiles} file(s): ${result.batch.extractedCount} extracted, ${syncPreview.createdClients.length} client(s) created, ${result.batch.failedCount} failed)`);
 
       if (result.newRecords.length === 1) {
         setActiveDocId(result.newRecords[0].docId);
         setReviewComments(result.newRecords[0].reviewerComments || '');
       }
 
-      const autoMatchedCount = result.newRecords.filter(
-        (r) =>
-          !r.panMismatch &&
-          r.extractionStatus === 'Extracted' &&
-          r.confidenceLevel !== 'Low' &&
-          r.clientCode !== 'UNMAPPED' &&
-          r.clientCode !== 'PAN_MISMATCH_REVIEW'
-      ).length;
+      if (syncPreview.syncedClientCodes.length === 1) {
+        const primaryCode = syncPreview.syncedClientCodes[0];
+        setSynthesisClientOverride(primaryCode);
+        if (filterClient === 'UNMAPPED' || (filterClient !== 'ALL' && filterClient !== primaryCode)) {
+          setFilterClient(primaryCode);
+        }
+        onSelectClient?.(primaryCode);
+      } else if (syncPreview.syncedClientCodes.length > 0 && !synthesisClientOverride) {
+        setSynthesisClientOverride(syncPreview.syncedClientCodes[0]);
+      }
 
       notify(
         `Processed ${result.batch.totalFiles} file(s)`,
         result.batch.failedCount > 0 ? 'warning' : 'success',
-        `Extracted: ${result.batch.extractedCount} · Synced to Direct Tax: ${autoMatchedCount} · Warnings/Review: ${result.batch.warningCount} · Failed: ${result.batch.failedCount}`
+        `Extracted: ${result.batch.extractedCount} · Synced to Direct Tax & Vault: ${syncPreview.syncedCount}${
+          syncPreview.createdClients.length > 0
+            ? ` · Auto-Created ${syncPreview.createdClients.length} Client(s)`
+            : ''
+        } · Warnings: ${result.batch.warningCount} · Failed: ${result.batch.failedCount}`
       );
     } catch (err: any) {
       notify('Batch ingestion failed', 'error', err?.message || 'Unexpected batch error');
     } finally {
       setProcessingBatch(null);
     }
+  };
+
+  const handleBatchSyncAllClean = () => {
+    const eligibleIds = docRecords
+      .filter(
+        (d) =>
+          !d.panMismatch &&
+          d.extractionStatus === 'Extracted' &&
+          d.validationStatus !== 'Failed' &&
+          d.confidenceLevel !== 'Low' &&
+          ((d.clientCode && d.clientCode !== 'UNMAPPED' && d.clientCode !== 'PAN_MISMATCH_REVIEW') ||
+            Boolean(d.pan && /^[A-Z]{5}[0-9]{4}[A-Z]$/.test(d.pan.toUpperCase())))
+      )
+      .map((d) => d.docId);
+
+    if (eligibleIds.length === 0) {
+      notify(
+        'Nothing Eligible to Sync',
+        'info',
+        'All extracted valid-PAN documents are already synced, or remaining files require password/OCR review.'
+      );
+      return;
+    }
+
+    const preview = syncCleanBatchRecordsToState({
+      state,
+      docIds: eligibleIds,
+      actorName,
+      autoCreateClientFromPan: true,
+    });
+
+    onMutateState(
+      (prev) =>
+        syncCleanBatchRecordsToState({
+          state: prev,
+          docIds: eligibleIds,
+          actorName,
+          autoCreateClientFromPan: true,
+        }).nextState,
+      `Batch synced ${preview.syncedCount} clean Document Intelligence file(s) & created ${preview.createdClients.length} client(s)`
+    );
+
+    if (preview.syncedClientCodes.length === 1) {
+      setSynthesisClientOverride(preview.syncedClientCodes[0]);
+      onSelectClient?.(preview.syncedClientCodes[0]);
+    }
+    notify(
+      'All Clean Documents Synced',
+      'success',
+      `Synced ${preview.syncedCount} document(s) across Computation, ITR Studio & Vault.${
+        preview.createdClients.length > 0
+          ? ` Created ${preview.createdClients.length} client(s).`
+          : ''
+      }`
+    );
   };
 
   const handleRetryRecord = async (
@@ -452,12 +595,21 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
               ? { ...e, finalStatus: 'Resolved' as const, retryCount: res.updatedRecord.retryCount }
               : e
           );
-      return {
+      const withRetry: AppState = {
         ...prev,
         documentIntelligenceRecords: nextDocs,
         documentErrorLogs: nextErrors,
         documentReconciliations: buildDocumentReconciliations(nextDocs, prev.taxComputations || []),
       };
+      if (res.updatedRecord.extractionStatus === 'Extracted') {
+        return syncCleanBatchRecordsToState({
+          state: withRetry,
+          docIds: [doc.docId],
+          actorName,
+          autoCreateClientFromPan: true,
+        }).nextState;
+      }
+      return withRetry;
     }, `Retried document extraction for ${doc.originalFileName}`);
 
     if (res.updatedRecord.extractionStatus === 'Extracted') {
@@ -766,13 +918,25 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
     [filteredDocs]
   );
 
+  const txnTotalPages = Math.max(1, Math.ceil(interpretedTxns.length / txnPageSize));
+  const safeTxnPage = Math.min(txnPage, txnTotalPages);
+  const pagedInterpretedTxns = useMemo(() => {
+    const start = (safeTxnPage - 1) * txnPageSize;
+    return interpretedTxns.slice(start, start + txnPageSize);
+  }, [interpretedTxns, safeTxnPage, txnPageSize]);
+
   const aisTisDocs = useMemo(
     () => filteredDocs.filter((d) => d.documentCategory === 'AIS' || d.documentCategory === 'TIS'),
     [filteredDocs]
   );
 
   const form26AsDocs = useMemo(
-    () => filteredDocs.filter((d) => d.documentCategory === 'Form26AS' || d.documentCategory === 'Form168'),
+    () => filteredDocs.filter((d) => d.documentCategory === 'Form26AS'),
+    [filteredDocs]
+  );
+
+  const form168Docs = useMemo(
+    () => filteredDocs.filter((d) => d.documentCategory === 'Form168'),
     [filteredDocs]
   );
 
@@ -791,6 +955,169 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
     const reconIssues = reconciliations.filter((r) => r.status !== 'Matched').length;
     return { total, extracted, mismatchOrFailed, pendingReview, reconIssues };
   }, [docRecords, reconciliations]);
+
+  const unsyncedCleanCount = useMemo(
+    () =>
+      docRecords.filter(
+        (d) =>
+          !d.panMismatch &&
+          d.extractionStatus === 'Extracted' &&
+          d.validationStatus !== 'Failed' &&
+          d.confidenceLevel !== 'Low' &&
+          (d.reviewStatus !== 'Applied to Return' ||
+            d.clientCode === 'UNMAPPED' ||
+            !clients.some((c) => c.code === d.clientCode))
+      ).length,
+    [docRecords, clients]
+  );
+
+  const synthesisClients = useMemo(() => {
+    const codeSet = new Set<string>();
+    docRecords.forEach((d) => {
+      if (d.clientCode && d.clientCode !== 'UNMAPPED' && d.clientCode !== 'PAN_MISMATCH_REVIEW') {
+        codeSet.add(d.clientCode);
+      }
+    });
+    return Array.from(codeSet)
+      .map((code) => clients.find((c) => c.code === code))
+      .filter((c): c is ClientMaster => Boolean(c));
+  }, [docRecords, clients]);
+
+  const activeSynthesisClientCode = useMemo(() => {
+    if (
+      filterClient !== 'ALL' &&
+      filterClient !== 'UNMAPPED' &&
+      filterClient !== 'PAN_MISMATCH_REVIEW' &&
+      clients.some((c) => c.code === filterClient)
+    ) {
+      return filterClient;
+    }
+    if (synthesisClientOverride && clients.some((c) => c.code === synthesisClientOverride)) {
+      return synthesisClientOverride;
+    }
+    if (synthesisClients[0]) return synthesisClients[0].code;
+    return selectedClientCode || '';
+  }, [filterClient, synthesisClientOverride, synthesisClients, clients, selectedClientCode]);
+
+  const synthesisSummary = useMemo(() => {
+    if (!activeSynthesisClientCode) return null;
+    const clientObj = clients.find((c) => c.code === activeSynthesisClientCode) || null;
+    const clientDocs = docRecords.filter((d) => d.clientCode === activeSynthesisClientCode);
+    const comps = (state.taxComputations || []).filter((c) => c.code === activeSynthesisClientCode);
+    const activeComp =
+      comps.find((c) => c.fy === (defaultFy || state.ui?.fy)) || comps[0] || null;
+    const clientItrs = (state.itrFilings || []).filter((f) => f.code === activeSynthesisClientCode);
+    const activeItr =
+      clientItrs.find((f) => f.fy === (activeComp?.fy || defaultFy || state.ui?.fy)) ||
+      clientItrs[0] ||
+      null;
+    const clientCanons = Object.values(state.canonicalItrReturns || {})
+      .filter((r) => r.clientCode === activeSynthesisClientCode)
+      .sort((a, b) => (b.lastSavedAt || '').localeCompare(a.lastSavedAt || ''));
+    const activeCanon = clientCanons[0] || null;
+    const clientChallans = (state.itChallans280 || []).filter(
+      (c) => c.code === activeSynthesisClientCode
+    );
+    const clientVaultDocs = (state.centralDocuments || []).filter(
+      (d) => d.clientCode === activeSynthesisClientCode && !d.isArchived
+    );
+
+    if (!clientObj && clientDocs.length === 0 && !activeComp) return null;
+
+    const salary = activeComp?.salaryIncome ?? 0;
+    const hp = activeComp?.housePropertyIncome ?? 0;
+    const pgbp = activeComp?.businessIncome ?? 0;
+    const cg = activeComp?.capitalGains ?? 0;
+    const os = activeComp?.otherSources ?? 0;
+    const gti = salary + hp + pgbp + cg + os;
+    const via =
+      (activeComp?.deductions80C ?? 0) +
+      (activeComp?.deductions80D ?? 0) +
+      (activeComp?.deductionsOther ?? 0);
+    const taxableIncome = Math.max(0, gti - via);
+    const tds = activeComp
+      ? Math.max(
+          0,
+          (activeComp.tdsAndAdvanceTax || 0) -
+            (activeComp.advanceTaxPaid || 0) -
+            (activeComp.selfAssessmentTax || 0) -
+            (activeComp.tcsCollected || 0) -
+            (activeComp.foreignTaxCredit || 0)
+        )
+      : 0;
+    const advSa = (activeComp?.advanceTaxPaid || 0) + (activeComp?.selfAssessmentTax || 0);
+    const tcs = activeComp?.tcsCollected || 0;
+    const ftc = activeComp?.foreignTaxCredit || 0;
+    const totalCredits = tds + advSa + tcs + ftc;
+
+    const regimeCompare =
+      activeComp && (activeComp.oldRegimeTax > 0 || activeComp.newRegimeTax > 0)
+        ? {
+            oldTax: activeComp.oldRegimeTax,
+            newTax: activeComp.newRegimeTax,
+            recommended: activeComp.recommendedRegime,
+            saving: Math.abs(activeComp.oldRegimeTax - activeComp.newRegimeTax),
+          }
+        : (() => {
+            const calc = computeOldVsNewTax({
+              category: activeComp?.category || 'Individual (<60)',
+              salaryIncome: salary,
+              housePropertyIncome: hp,
+              businessIncome: pgbp,
+              capitalGains: cg,
+              otherSources: os,
+              deductions80C: activeComp?.deductions80C || 0,
+              deductions80D: activeComp?.deductions80D || 0,
+              deductionsOther: activeComp?.deductionsOther || 0,
+            });
+            return {
+              oldTax: calc.oldTotalTax,
+              newTax: calc.newTotalTax,
+              recommended: calc.recommended,
+              saving: Math.abs(calc.oldTotalTax - calc.newTotalTax),
+            };
+          })();
+
+    const preferredForm =
+      activeCanon?.formType || activeItr?.itrForm || (pgbp !== 0 ? 'ITR-3' : cg !== 0 ? 'ITR-2' : 'ITR-1');
+
+    return {
+      clientCode: activeSynthesisClientCode,
+      clientObj,
+      clientDocs,
+      activeComp,
+      activeItr,
+      activeCanon,
+      clientChallans,
+      clientVaultDocs,
+      preferredForm,
+      salary,
+      hp,
+      pgbp,
+      cg,
+      os,
+      gti,
+      via,
+      taxableIncome,
+      tds,
+      tcs,
+      advSa,
+      ftc,
+      totalCredits,
+      regimeCompare,
+    };
+  }, [
+    activeSynthesisClientCode,
+    clients,
+    docRecords,
+    state.taxComputations,
+    state.itrFilings,
+    state.canonicalItrReturns,
+    state.itChallans280,
+    state.centralDocuments,
+    defaultFy,
+    state.ui?.fy,
+  ]);
 
   return (
     <div className="space-y-5 text-xs">
@@ -820,11 +1147,21 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
               <span>Multi-File Pre-filled Data, Form 26AS &amp; Document Intelligence</span>
             </h2>
             <p className="text-xs text-slate-600 dark:text-slate-400 max-w-3xl">
-              Upload multiple AIS, TIS, Form 26AS, ITR JSON, Form 16, Bank Statements, PAN Cards, or ZIP archives together.
-              Each file keeps its exact filename, unique ID, independent PAN/AY mapping, and isolated extraction state.
+              Upload multiple AIS, TIS, Form 26AS, Form 168, ITR JSON, Form 16, Bank Statements, PAN Cards, or ZIP archives together.
+              Analyzed documents automatically create/enrich Client Master profiles, populate full ITR Schedules &amp; Computation Workbooks, and archive into Client Document Vault.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {unsyncedCleanCount > 0 && (
+              <button
+                type="button"
+                onClick={handleBatchSyncAllClean}
+                className="px-3 py-2 rounded-lg bg-[#0f2145] hover:bg-[#162d59] text-white font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5 text-[#d4af37]" />
+                <span>Sync All Clean Docs &amp; Create Clients ({unsyncedCleanCount})</span>
+              </button>
+            )}
             {onAddLegacyItDocument && (
               <button
                 type="button"
@@ -834,6 +1171,22 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
                 + Manual Working Paper
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => setSubView('completeness')}
+              className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            >
+              <ClipboardCheck className="w-3.5 h-3.5 text-[#0f2145] dark:text-[#d4af37]" />
+              <span>Completeness &amp; Requests</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setReportModalOpen(true)}
+              className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            >
+              <Printer className="w-3.5 h-3.5 text-[#881337] dark:text-[#d4af37]" />
+              <span>Master Report (A–G)</span>
+            </button>
             <button
               type="button"
               onClick={handleRefreshReconciliation}
@@ -920,19 +1273,84 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
           </div>
           <div className="text-sm font-bold text-slate-900 dark:text-slate-100">
             {processingBatch?.active
-              ? `Processing ${processingBatch.total} files — reading "${processingBatch.currentFile}"...`
+              ? `Parallel Engine: ${processingBatch.completed}/${processingBatch.total} done — "${processingBatch.currentFile}"`
               : 'Drop multiple files here or click to select (6, 10, or 25+ mixed tax files)'}
           </div>
+          {processingBatch?.active && (
+            <div className="max-w-xl mx-auto space-y-1.5 pt-1">
+              <div className="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                <div
+                  className="h-full bg-[#0f2145] dark:bg-[#d4af37] transition-all duration-200"
+                  style={{
+                    width: `${processingBatch.total > 0 ? Math.min(100, Math.round((processingBatch.completed / processingBatch.total) * 100)) : 0}%`,
+                  }}
+                />
+              </div>
+              {processingBatch.recentFiles.length > 0 && (
+                <div className="flex flex-wrap justify-center gap-2 text-[11px] font-mono text-slate-600 dark:text-slate-300">
+                  {processingBatch.recentFiles.map((rf, i) => (
+                    <span key={i} className="px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
+                      {rf.fileName} · {rf.category} · {rf.status}{rf.totalMs ? ` (${rf.totalMs}ms)` : ''}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
           <p className="text-slate-500 dark:text-slate-400">
             Supports <code>.json</code> (ITR/AIS/TIS/26AS), <code>.pdf</code> (Searchable/Scanned/Encrypted Form 16/16A/26AS/PAN),{' '}
             <code>.xlsx</code>/<code>.xlsm</code>/<code>.xls</code>/<code>.csv</code>/<code>.tsv</code>, <code>.docx</code>/<code>.doc</code>,{' '}
-            <code>.html</code>, <code>.xml</code>, <code>.zip</code>, and images (<code>.png</code>/<code>.jpg</code>/<code>.tiff</code>/<code>.bmp</code>).
+            <code>.html</code>, <code>.xml</code>, <code>.zip</code>, folders, camera scans, and images (<code>.png</code>/<code>.jpg</code>/<code>.tiff</code>/<code>.bmp</code>).
           </p>
+          <div className="pt-2 flex flex-wrap items-center justify-center gap-2" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              disabled={Boolean(processingBatch?.active)}
+              onClick={() => fileInputRef.current?.click()}
+              className="px-3 py-1.5 rounded-lg bg-[#0f2145] hover:bg-[#162d59] text-white font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Upload className="w-3.5 h-3.5 text-[#d4af37]" />
+              <span>Select Multiple Files / ZIP</span>
+            </button>
+            <button
+              type="button"
+              disabled={Boolean(processingBatch?.active)}
+              onClick={() => folderInputRef.current?.click()}
+              className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 font-semibold inline-flex items-center gap-1.5 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800"
+            >
+              <FolderOpen className="w-3.5 h-3.5 text-[#0f2145] dark:text-[#d4af37]" />
+              <span>Upload Entire Folder</span>
+            </button>
+            <button
+              type="button"
+              disabled={Boolean(processingBatch?.active)}
+              onClick={() => setScannerOpen(true)}
+              className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 font-semibold inline-flex items-center gap-1.5 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800"
+            >
+              <Camera className="w-3.5 h-3.5 text-[#881337] dark:text-[#d4af37]" />
+              <span>Scan / Camera Capture</span>
+            </button>
+          </div>
           <input
             ref={fileInputRef}
             type="file"
             multiple
             accept=".json,.pdf,.xlsx,.xlsm,.xls,.csv,.tsv,.xml,.html,.htm,.doc,.docx,.zip,.txt,.png,.jpg,.jpeg,.tif,.tiff,.bmp"
+            className="hidden"
+            onChange={(e) => {
+              if (e.target.files && e.target.files.length > 0) {
+                void handleIngestFiles(e.target.files);
+              }
+              e.target.value = '';
+            }}
+          />
+          <input
+            ref={folderInputRef}
+            type="file"
+            multiple
+            // @ts-expect-error non-standard folder selection attribute
+            webkitdirectory=""
+            directory=""
             className="hidden"
             onChange={(e) => {
               if (e.target.files && e.target.files.length > 0) {
@@ -1005,6 +1423,242 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
         </div>
       </div>
 
+      {/* CROSS-DOCUMENT TAX & CLIENT INTELLIGENCE SYNTHESIS */}
+      {synthesisSummary && (
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
+            <div className="space-y-0.5 min-w-0">
+              <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                <span className="font-sans font-semibold text-[#881337] dark:text-[#f5d061]">
+                  Cross-Document Client &amp; Tax Synthesis
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>{synthesisSummary.clientObj?.code || synthesisSummary.clientCode}</span>
+                <span aria-hidden="true">·</span>
+                <span>PAN {synthesisSummary.clientObj?.pan || synthesisSummary.activeComp?.pan || 'Pending'}</span>
+                <span aria-hidden="true">·</span>
+                <span>FY {synthesisSummary.activeComp?.fy || defaultFy || state.ui?.fy || '2025-26'}</span>
+                <span aria-hidden="true">·</span>
+                <span>{synthesisSummary.clientDocs.length} doc(s) analyzed</span>
+              </div>
+              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2 truncate">
+                <Building2 className="w-4 h-4 text-[#0f2145] dark:text-[#d4af37] shrink-0" />
+                <span className="truncate">
+                  {synthesisSummary.clientObj?.name || synthesisSummary.activeComp?.assesseeName || synthesisSummary.clientCode}
+                </span>
+                <span className="text-xs font-normal text-slate-500 dark:text-slate-400">
+                  ({synthesisSummary.clientObj?.constitution || synthesisSummary.activeComp?.category || 'Assessee'})
+                </span>
+              </h3>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {synthesisClients.length > 1 && (
+                <select
+                  value={activeSynthesisClientCode}
+                  onChange={(e) => {
+                    setSynthesisClientOverride(e.target.value);
+                    onSelectClient?.(e.target.value);
+                  }}
+                  aria-label="Select Client for Tax Synthesis"
+                  className="border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-semibold"
+                >
+                  {synthesisClients.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.code} · {c.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {onOpenMasterWorkbook && (
+                <button
+                  type="button"
+                  onClick={() => onOpenMasterWorkbook(synthesisSummary.clientCode)}
+                  className="px-3 py-1.5 rounded-lg bg-[#0f2145] hover:bg-[#162d59] text-white font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <Calculator className="w-3.5 h-3.5 text-[#d4af37]" />
+                  <span>Open Master Workbook</span>
+                </button>
+              )}
+              {onOpenFormStudio && (
+                <button
+                  type="button"
+                  onClick={() => onOpenFormStudio(synthesisSummary.clientCode, synthesisSummary.preferredForm)}
+                  className="px-3 py-1.5 rounded-lg bg-[#881337] hover:bg-[#9f1239] text-white font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <FileCheck2 className="w-3.5 h-3.5" />
+                  <span>Open {synthesisSummary.preferredForm} Studio</span>
+                </button>
+              )}
+              {onOpenClientVault && (
+                <button
+                  type="button"
+                  onClick={() => onOpenClientVault(synthesisSummary.clientCode)}
+                  className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <FolderCheck className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
+                  <span>Open Client Vault ({synthesisSummary.clientVaultDocs.length})</span>
+                </button>
+              )}
+              {onOpenTaxEngine && (
+                <button
+                  type="button"
+                  onClick={() => onOpenTaxEngine(synthesisSummary.clientCode)}
+                  className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <span>Tax Engine</span>
+                  <ArrowUpRight className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Aggregated 5-Head Matrix + Credits + Regime Comparison */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <div className="lg:col-span-8 overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-lg">
+              <table className="w-full text-left border-collapse">
+                <thead className="bg-slate-50 dark:bg-slate-800/70 text-[11px] font-semibold text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800">
+                  <tr>
+                    <th className="py-2 px-3">Statutory Tax Head / Component</th>
+                    <th className="py-2 px-3 text-right">Synced Amount (₹)</th>
+                    <th className="py-2 px-3">Target Destination Module</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-[11.5px]">
+                  <tr>
+                    <td className="py-1.5 px-3 font-medium text-slate-800 dark:text-slate-200">Income from Salary (Net u/s 16)</td>
+                    <td className="py-1.5 px-3 text-right font-mono tabular-nums font-bold text-slate-900 dark:text-slate-100">
+                      ₹ {synthesisSummary.salary.toLocaleString('en-IN')}
+                    </td>
+                    <td className="py-1.5 px-3 text-slate-500 dark:text-slate-400">Workbook Page 1 · ITR Schedule S</td>
+                  </tr>
+                  <tr>
+                    <td className="py-1.5 px-3 font-medium text-slate-800 dark:text-slate-200">Income from House Property</td>
+                    <td className="py-1.5 px-3 text-right font-mono tabular-nums font-bold text-slate-900 dark:text-slate-100">
+                      ₹ {synthesisSummary.hp.toLocaleString('en-IN')}
+                    </td>
+                    <td className="py-1.5 px-3 text-slate-500 dark:text-slate-400">Schedule HP (24(b) / Let-out)</td>
+                  </tr>
+                  <tr>
+                    <td className="py-1.5 px-3 font-medium text-slate-800 dark:text-slate-200">Business / Profession (PGBP)</td>
+                    <td className="py-1.5 px-3 text-right font-mono tabular-nums font-bold text-slate-900 dark:text-slate-100">
+                      ₹ {synthesisSummary.pgbp.toLocaleString('en-IN')}
+                    </td>
+                    <td className="py-1.5 px-3 text-slate-500 dark:text-slate-400">Schedule BP / 44AD / 44ADA</td>
+                  </tr>
+                  <tr>
+                    <td className="py-1.5 px-3 font-medium text-slate-800 dark:text-slate-200">Capital Gains (STCG + LTCG)</td>
+                    <td className="py-1.5 px-3 text-right font-mono tabular-nums font-bold text-slate-900 dark:text-slate-100">
+                      ₹ {synthesisSummary.cg.toLocaleString('en-IN')}
+                    </td>
+                    <td className="py-1.5 px-3 text-slate-500 dark:text-slate-400">Schedule CG (111A / 112A / Sec 54)</td>
+                  </tr>
+                  <tr>
+                    <td className="py-1.5 px-3 font-medium text-slate-800 dark:text-slate-200">Income from Other Sources</td>
+                    <td className="py-1.5 px-3 text-right font-mono tabular-nums font-bold text-slate-900 dark:text-slate-100">
+                      ₹ {synthesisSummary.os.toLocaleString('en-IN')}
+                    </td>
+                    <td className="py-1.5 px-3 text-slate-500 dark:text-slate-400">Schedule OS (Interest · Dividend)</td>
+                  </tr>
+                  <tr className="bg-slate-50/70 dark:bg-slate-950/50">
+                    <td className="py-1.5 px-3 font-bold text-slate-900 dark:text-slate-100">
+                      Gross Total Income / Ch. VI-A Deductions / Taxable Income
+                    </td>
+                    <td className="py-1.5 px-3 text-right font-mono tabular-nums font-bold text-[#0f2145] dark:text-[#f5d061]">
+                      ₹ {synthesisSummary.gti.toLocaleString('en-IN')} − ₹ {synthesisSummary.via.toLocaleString('en-IN')} = ₹ {synthesisSummary.taxableIncome.toLocaleString('en-IN')}
+                    </td>
+                    <td className="py-1.5 px-3 text-slate-600 dark:text-slate-300">
+                      80C / 80D / 80CCD / 80G / 80TTA
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="py-1.5 px-3 font-semibold text-emerald-800 dark:text-emerald-300">
+                      Tax Credits &amp; Challans (TDS + TCS + Adv/SA + FTC)
+                    </td>
+                    <td className="py-1.5 px-3 text-right font-mono tabular-nums font-bold text-emerald-700 dark:text-emerald-400">
+                      ₹ {synthesisSummary.totalCredits.toLocaleString('en-IN')}
+                    </td>
+                    <td className="py-1.5 px-3 font-mono tabular-nums text-[10.5px] text-slate-500 dark:text-slate-400">
+                      TDS {synthesisSummary.tds.toLocaleString('en-IN')} · TCS {synthesisSummary.tcs.toLocaleString('en-IN')} · Adv/SA {synthesisSummary.advSa.toLocaleString('en-IN')} · FTC {synthesisSummary.ftc.toLocaleString('en-IN')}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div className="lg:col-span-4 space-y-3">
+              {/* Old vs New Regime Impact */}
+              <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 p-3.5 space-y-2">
+                <div className="font-bold text-slate-900 dark:text-slate-100 flex items-center justify-between gap-2">
+                  <span>Old vs New Regime Comparison</span>
+                  <span className="font-mono text-[11px] text-emerald-700 dark:text-emerald-400">
+                    Optimal: {synthesisSummary.regimeCompare.recommended}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2 font-mono tabular-nums text-[11.5px]">
+                  <div className="p-2 rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+                    <div className="font-sans text-[10.5px] text-slate-500 dark:text-slate-400">New Regime Tax</div>
+                    <div className="font-bold text-slate-900 dark:text-slate-100 mt-0.5">
+                      ₹ {Math.round(synthesisSummary.regimeCompare.newTax).toLocaleString('en-IN')}
+                    </div>
+                  </div>
+                  <div className="p-2 rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+                    <div className="font-sans text-[10.5px] text-slate-500 dark:text-slate-400">Old Regime Tax</div>
+                    <div className="font-bold text-slate-900 dark:text-slate-100 mt-0.5">
+                      ₹ {Math.round(synthesisSummary.regimeCompare.oldTax).toLocaleString('en-IN')}
+                    </div>
+                  </div>
+                </div>
+                <div className="text-[11px] text-slate-600 dark:text-slate-300 font-mono tabular-nums">
+                  Regime Delta: <strong>₹ {Math.round(synthesisSummary.regimeCompare.saving).toLocaleString('en-IN')}</strong> saved under {synthesisSummary.regimeCompare.recommended} Regime
+                </div>
+              </div>
+
+              {/* Destination Propagation Checklist */}
+              <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 p-3.5 space-y-1.5 text-[11px]">
+                <div className="font-bold text-slate-900 dark:text-slate-100 mb-1">
+                  Destination Sync Coverage
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-600 dark:text-slate-300">Client Master Profile</span>
+                  <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                    {synthesisSummary.clientObj ? `Active (${synthesisSummary.clientObj.code})` : 'Pending'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-600 dark:text-slate-300">Computation &amp; Workbook</span>
+                  <span className={`font-semibold ${synthesisSummary.activeComp ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}`}>
+                    {synthesisSummary.activeComp ? `Synced (FY ${synthesisSummary.activeComp.fy})` : 'Awaiting clean doc'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-600 dark:text-slate-300">ITR Filing &amp; Form Studio</span>
+                  <span className={`font-semibold ${synthesisSummary.activeCanon ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}`}>
+                    {synthesisSummary.activeCanon
+                      ? `${synthesisSummary.activeCanon.formType} · AY ${synthesisSummary.activeCanon.ay}`
+                      : synthesisSummary.activeItr
+                      ? `${synthesisSummary.activeItr.itrForm} Tracked`
+                      : 'Not yet generated'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-600 dark:text-slate-300">Challan 280 Register</span>
+                  <span className="font-mono tabular-nums font-semibold text-slate-800 dark:text-slate-200">
+                    {synthesisSummary.clientChallans.length} challan(s)
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-600 dark:text-slate-300">Client Document Vault</span>
+                  <span className="font-mono tabular-nums font-semibold text-emerald-700 dark:text-emerald-400">
+                    {synthesisSummary.clientVaultDocs.length} active file(s)
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* SEGMENTED NAVIGATION BAR + FILTER TOOLBAR */}
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3.5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1013,9 +1667,11 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
               { id: 'all' as HubSubView, label: `All Documents (${filteredDocs.length})` },
               { id: 'transactions' as HubSubView, label: `Transactions & Descriptions (${interpretedTxns.length})` },
               { id: 'ais_tis' as HubSubView, label: `AIS / TIS View (${aisTisDocs.length})` },
-              { id: 'form26as' as HubSubView, label: `Form 26AS / 168 View (${form26AsDocs.length})` },
+              { id: 'form26as' as HubSubView, label: `Form 26AS (≤ AY 2026-27) (${form26AsDocs.length})` },
+              { id: 'form168' as HubSubView, label: `Form 168 (Sec 510 / Rule 245) (${form168Docs.length})` },
               { id: 'reconcile' as HubSubView, label: `Reconciliation & Gaps (${reconciliations.length})` },
               { id: 'master_recon' as HubSubView, label: 'Master Recon Center' },
+              { id: 'completeness' as HubSubView, label: 'Client Completeness & Requests' },
               { id: 'errors' as HubSubView, label: `Processing Error Log (${errorLogs.length})` },
             ].map((tab) => (
               <button
@@ -1119,8 +1775,15 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
           <div className="rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50/80 dark:bg-amber-950/30 p-3 flex flex-wrap items-center justify-between gap-2">
             <div className="text-amber-900 dark:text-amber-200">
               <strong>Unmapped PAN Documents Detected:</strong>{' '}
-              {docRecords.filter((d) => d.clientCode === 'UNMAPPED' && d.pan).length} uploaded file(s) have valid PANs not yet in Client Master. Click &quot;Create Client &amp; Sync&quot; on any row to add them to Client Master and populate ITR / Computation.
+              {docRecords.filter((d) => d.clientCode === 'UNMAPPED' && d.pan).length} uploaded file(s) have valid PANs not yet synced into Client Master.
             </div>
+            <button
+              type="button"
+              onClick={handleBatchSyncAllClean}
+              className="px-3 py-1.5 rounded-lg bg-[#0f2145] hover:bg-[#162d59] text-white font-semibold cursor-pointer whitespace-nowrap"
+            >
+              Auto-Create Clients &amp; Sync All
+            </button>
           </div>
         )}
 
@@ -1213,6 +1876,9 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
                         <span className={`inline-block px-2 py-0.5 rounded border text-[10.5px] font-semibold ${statusTone(doc.extractionStatus)}`}>
                           {doc.extractionStatus}
                         </span>
+                        <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400 mt-0.5">
+                          {doc.processingStage16 || resolve16StageProcessingStatus(doc)}
+                        </div>
                       </td>
                       <td className="py-2.5 px-3 whitespace-nowrap">
                         <span className={`inline-block px-2 py-0.5 rounded border text-[10.5px] font-semibold ${statusTone(doc.validationStatus)}`}>
@@ -1345,79 +2011,125 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
                 No extracted transaction lines match the current filter. Upload AIS, Form 26AS, Form 16/16A, Bank Statements, or Interest/Capital Gains statements above.
               </div>
             ) : (
-              <div className="border border-slate-200 dark:border-slate-800 rounded-lg overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead className="bg-slate-100 dark:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 border-b border-slate-200 dark:border-slate-700">
-                    <tr>
-                      <th className="py-2 px-3">Date</th>
-                      <th className="py-2 px-3">Source Document</th>
-                      <th className="py-2 px-3">Original Description (Verbatim)</th>
-                      <th className="py-2 px-3">Interpreted Description &amp; Category</th>
-                      <th className="py-2 px-3">Reporting Entity</th>
-                      <th className="py-2 px-3 text-right">Amount (₹)</th>
-                      <th className="py-2 px-3 text-right">TDS (₹)</th>
-                      <th className="py-2 px-3">Tax Head / Confidence</th>
-                      <th className="py-2 px-3 text-right">Verification</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                    {interpretedTxns.slice(0, 200).map(({ doc, tx }) => (
-                      <tr key={tx.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
-                        <td className="py-2 px-3 font-mono tabular-nums whitespace-nowrap">{tx.transactionDate || 'N/A'}</td>
-                        <td className="py-2 px-3">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setActiveDocId(doc.docId);
-                              setDetailRightTab('transactions');
-                            }}
-                            className="font-semibold text-[#0f2145] dark:text-[#d4af37] hover:underline text-left cursor-pointer"
-                          >
-                            {tx.sourceDocumentName}
-                          </button>
-                          <div className="text-[10.5px] font-mono text-slate-500">{doc.clientCode}</div>
-                        </td>
-                        <td className="py-2 px-3 max-w-[240px] font-mono text-[11px] text-slate-700 dark:text-slate-300 break-words">
-                          {tx.originalDescription}
-                        </td>
-                        <td className="py-2 px-3 max-w-[240px]">
-                          <div className="font-semibold text-slate-900 dark:text-slate-100">{tx.interpretedDescription}</div>
-                          <div className="text-[10.5px] text-slate-500">{tx.transactionCategory}</div>
-                        </td>
-                        <td className="py-2 px-3 text-slate-700 dark:text-slate-300">{tx.reportingEntity || 'Not Available'}</td>
-                        <td className="py-2 px-3 text-right font-mono tabular-nums font-bold">
-                          {formatFinancialValue(tx.amount)}
-                        </td>
-                        <td className="py-2 px-3 text-right font-mono tabular-nums">
-                          {formatFinancialValue(tx.tdsAmount)}
-                        </td>
-                        <td className="py-2 px-3 whitespace-nowrap">
-                          <div className="font-semibold text-slate-800 dark:text-slate-200">{tx.applicableTaxCategory}</div>
-                          <div className="text-[10.5px] text-slate-500">{tx.confidence} conf.</div>
-                        </td>
-                        <td className="py-2 px-3 text-right whitespace-nowrap">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleToggleTxnVerification(
-                                doc.docId,
-                                tx.id,
-                                tx.verificationStatus === 'Verified' ? 'Needs Review' : 'Verified'
-                              )
-                            }
-                            className={`px-2 py-0.5 rounded border text-[10.5px] font-semibold cursor-pointer ${
-                              tx.verificationStatus === 'Verified'
-                                ? 'text-emerald-700 bg-emerald-50 border-emerald-200 dark:text-emerald-400 dark:bg-emerald-950/40 dark:border-emerald-900'
-                                : 'text-amber-700 bg-amber-50 border-amber-200 dark:text-amber-400 dark:bg-amber-950/40 dark:border-amber-900'
-                            }`}
-                          >
-                            {tx.verificationStatus}
-                          </button>
-                        </td>
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2">
+                  <div className="font-mono tabular-nums text-slate-700 dark:text-slate-300">
+                    Showing <strong>{(safeTxnPage - 1) * txnPageSize + 1}</strong>–
+                    <strong>{Math.min(safeTxnPage * txnPageSize, interpretedTxns.length)}</strong> of{' '}
+                    <strong>{interpretedTxns.length}</strong> extracted transactions (zero rows truncated)
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="inline-flex items-center gap-1">
+                      <span className="text-slate-500">Rows/Page:</span>
+                      <select
+                        value={txnPageSize}
+                        onChange={(e) => {
+                          setTxnPageSize(Number(e.target.value));
+                          setTxnPage(1);
+                        }}
+                        className="border border-slate-300 dark:border-slate-700 rounded px-1.5 py-0.5 bg-white dark:bg-slate-900 font-mono"
+                      >
+                        {[50, 100, 250, 500].map((sz) => (
+                          <option key={sz} value={sz}>{sz}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <button
+                      type="button"
+                      disabled={safeTxnPage <= 1}
+                      onClick={() => setTxnPage((p) => Math.max(1, p - 1))}
+                      className="px-2 py-0.5 rounded border border-slate-300 dark:border-slate-700 disabled:opacity-40 cursor-pointer font-semibold"
+                    >
+                      Prev
+                    </button>
+                    <span className="font-mono tabular-nums">
+                      Page {safeTxnPage} / {txnTotalPages}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={safeTxnPage >= txnTotalPages}
+                      onClick={() => setTxnPage((p) => Math.min(txnTotalPages, p + 1))}
+                      className="px-2 py-0.5 rounded border border-slate-300 dark:border-slate-700 disabled:opacity-40 cursor-pointer font-semibold"
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+                <div className="border border-slate-200 dark:border-slate-800 rounded-lg overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead className="bg-slate-100 dark:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 border-b border-slate-200 dark:border-slate-700">
+                      <tr>
+                        <th className="py-2 px-3">Date</th>
+                        <th className="py-2 px-3">Source Document</th>
+                        <th className="py-2 px-3">Original Description (Verbatim)</th>
+                        <th className="py-2 px-3">Interpreted Description &amp; Category</th>
+                        <th className="py-2 px-3">Reporting Entity</th>
+                        <th className="py-2 px-3 text-right">Amount (₹)</th>
+                        <th className="py-2 px-3 text-right">TDS (₹)</th>
+                        <th className="py-2 px-3">Tax Head / Confidence</th>
+                        <th className="py-2 px-3 text-right">Verification</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                      {pagedInterpretedTxns.map(({ doc, tx }) => (
+                        <tr key={tx.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
+                          <td className="py-2 px-3 font-mono tabular-nums whitespace-nowrap">{tx.transactionDate || 'N/A'}</td>
+                          <td className="py-2 px-3">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setActiveDocId(doc.docId);
+                                setViewerJumpTarget(null);
+                                setDetailRightTab('transactions');
+                              }}
+                              className="font-semibold text-[#0f2145] dark:text-[#d4af37] hover:underline text-left cursor-pointer"
+                            >
+                              {tx.sourceDocumentName}
+                            </button>
+                            <div className="text-[10.5px] font-mono text-slate-500">{doc.clientCode}</div>
+                          </td>
+                          <td className="py-2 px-3 max-w-[240px] font-mono text-[11px] text-slate-700 dark:text-slate-300 break-words">
+                            {tx.originalDescription}
+                          </td>
+                          <td className="py-2 px-3 max-w-[240px]">
+                            <div className="font-semibold text-slate-900 dark:text-slate-100">{tx.interpretedDescription}</div>
+                            <div className="text-[10.5px] text-slate-500">{tx.transactionCategory}</div>
+                          </td>
+                          <td className="py-2 px-3 text-slate-700 dark:text-slate-300">{tx.reportingEntity || 'Not Available'}</td>
+                          <td className="py-2 px-3 text-right font-mono tabular-nums font-bold">
+                            {formatFinancialValue(tx.amount)}
+                          </td>
+                          <td className="py-2 px-3 text-right font-mono tabular-nums">
+                            {formatFinancialValue(tx.tdsAmount)}
+                          </td>
+                          <td className="py-2 px-3 whitespace-nowrap">
+                            <div className="font-semibold text-slate-800 dark:text-slate-200">{tx.applicableTaxCategory}</div>
+                            <div className="text-[10.5px] text-slate-500">{tx.confidence} conf.</div>
+                          </td>
+                          <td className="py-2 px-3 text-right whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleToggleTxnVerification(
+                                  doc.docId,
+                                  tx.id,
+                                  tx.verificationStatus === 'Verified' ? 'Needs Review' : 'Verified'
+                                )
+                              }
+                              className={`px-2 py-0.5 rounded border text-[10.5px] font-semibold cursor-pointer ${
+                                tx.verificationStatus === 'Verified'
+                                  ? 'text-emerald-700 bg-emerald-50 border-emerald-200 dark:text-emerald-400 dark:bg-emerald-950/40 dark:border-emerald-900'
+                                  : 'text-amber-700 bg-amber-50 border-amber-200 dark:text-amber-400 dark:bg-amber-950/40 dark:border-amber-900'
+                              }`}
+                            >
+                              {tx.verificationStatus}
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
           </div>
@@ -1535,78 +2247,18 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
           </div>
         )}
 
-        {/* SUB-VIEW 3: FORM 26AS & ACT 2025 FORM 168 STRUCTURED VIEW */}
+        {/* SUB-VIEW 3A: FORM 26AS STRUCTURED VIEW (<= AY 2026-27 / ACT 1961) */}
         {subView === 'form26as' && (
           <div className="space-y-4">
+            <div className="px-3.5 py-2.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-[11.5px] text-slate-600 dark:text-slate-300">
+              <strong>Form 26AS (Income-tax Act, 1961 · up to AY 2026-27):</strong> Statutory Part A TDS, Part B TCS, Part C Advance/Self-Assessment Challans, Part D Refunds &amp; Part E SFT items. For Tax Year 2026-27+ under the Income-tax Act, 2025, switch to the dedicated <strong>Form 168 (Sec 510 / Rule 245)</strong> tab.
+            </div>
             {form26AsDocs.length === 0 ? (
               <div className="py-10 text-center text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-800 rounded-lg">
-                No Form 26AS or Form 168 files uploaded yet. Upload PDF, JSON, Excel, HTML, or TRACES extracts above to view Part A Deductors, Part B TCS, Part C Challans, Part D Refunds, Part E SFT &amp; Form 168 Annual Tax Statements.
+                No Form 26AS files uploaded yet. Upload PDF, JSON, Excel, HTML, or TRACES extracts above to view Part A Deductors, Part B TCS, Part C Challans, Part D Refunds &amp; Part E SFT.
               </div>
             ) : (
-              form26AsDocs.map((doc) => {
-                if (doc.documentCategory === 'Form168') {
-                  const f168 = doc.form168Extract;
-                  return (
-                    <div key={doc.docId} className="border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden space-y-0">
-                      <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
-                        <div className="font-bold text-slate-900 dark:text-slate-100">
-                          [Form 168 · Act 2025] {doc.originalFileName} · Taxpayer: {f168?.assesseeName || doc.clientName} · PAN:{' '}
-                          <span className="font-mono">{doc.pan || 'Not Available'}</span> ·{' '}
-                          {f168?.taxYear || doc.fy ? `TY ${f168?.taxYear || doc.fy}` : 'TY Not Available'}
-                        </div>
-                        <div className="font-mono tabular-nums font-bold text-emerald-700 dark:text-emerald-400">
-                          TDS Credit: {formatFinancialValue(f168?.totalTdsDeposited ?? doc.extractedFinancials.tdsAmount)} · Self/Adv Tax: {formatFinancialValue(f168?.totalAdvanceSelfTax ?? doc.extractedFinancials.advanceSelfTax)}
-                        </div>
-                      </div>
-                      {f168 && f168.tdsRows.length > 0 ? (
-                        <div className="overflow-x-auto max-h-96 overflow-y-auto">
-                          <table className="w-full text-left border-collapse">
-                            <thead className="bg-slate-100 dark:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200">
-                              <tr>
-                                <th className="py-2 px-3">Deductor Name</th>
-                                <th className="py-2 px-3">TAN</th>
-                                <th className="py-2 px-3">Section</th>
-                                <th className="py-2 px-3">Date / Period</th>
-                                <th className="py-2 px-3">Status</th>
-                                <th className="py-2 px-3 text-right">Amount Paid / Credited</th>
-                                <th className="py-2 px-3 text-right">Tax Deducted</th>
-                                <th className="py-2 px-3 text-right">TDS Deposited</th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                              {f168.tdsRows.map((row) => (
-                                <tr key={row.id}>
-                                  <td className="py-2 px-3 font-semibold">{row.deductorName}</td>
-                                  <td className="py-2 px-3 font-mono">{row.deductorTan}</td>
-                                  <td className="py-2 px-3 font-mono">{row.sectionCode}</td>
-                                  <td className="py-2 px-3 font-mono text-[11px]">{row.transactionDate || row.bookingDate || 'N/A'}</td>
-                                  <td className="py-2 px-3 font-mono text-[11px]">{row.bookingStatus || 'F'}</td>
-                                  <td className="py-2 px-3 text-right font-mono tabular-nums">{formatFinancialValue(row.amountPaidCredited)}</td>
-                                  <td className="py-2 px-3 text-right font-mono tabular-nums">{formatFinancialValue(row.taxDeducted)}</td>
-                                  <td className="py-2 px-3 text-right font-mono tabular-nums font-bold">{formatFinancialValue(row.tdsDeposited)}</td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      ) : (
-                        <div className="p-4 text-slate-500 dark:text-slate-400">
-                          Form 168 metadata captured cleanly; no line-level deductor rows extracted from raw file text.
-                        </div>
-                      )}
-                      {f168 && (
-                        <div className="px-4 py-2.5 bg-slate-50/70 dark:bg-slate-950/40 border-t border-slate-200 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-300 flex flex-wrap gap-4">
-                          <span>TCS Rows: <strong>{f168.tcsRows.length}</strong> ({formatFinancialValue(f168.totalTcsCollected)})</span>
-                          <span>Tax Paid Challans: <strong>{f168.taxesPaidRows.length}</strong> ({formatFinancialValue(f168.totalAdvanceSelfTax)})</span>
-                          <span>SFT / High-Value Items: <strong>{f168.sftRows.length}</strong></span>
-                          <span>Demands / Refunds: <strong>{f168.demandsRefundsRows.length}</strong></span>
-                        </div>
-                      )}
-                    </div>
-                  );
-                }
-
-                return (
+              form26AsDocs.map((doc) => (
                 <div key={doc.docId} className="border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden space-y-0">
                   <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
                     <div className="font-bold text-slate-900 dark:text-slate-100">
@@ -1663,6 +2315,97 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
                     </div>
                   )}
                 </div>
+              ))
+            )}
+          </div>
+        )}
+
+        {/* SUB-VIEW 3B: FORM 168 DEDICATED STATUTORY VIEW (INCOME-TAX ACT 2025 · SECTION 510 & RULE 245) */}
+        {subView === 'form168' && (
+          <div className="space-y-4">
+            <div className="px-4 py-3 rounded-lg bg-[#0f2145]/5 dark:bg-[#0f2145]/40 border border-[#0f2145]/20 dark:border-[#d4af37]/30 text-[11.5px] text-slate-700 dark:text-slate-200">
+              <strong>Form 168 · Annual Information / Tax Statement (Section 510 &amp; Rule 245, Income-tax Act, 2025 · Tax Year 2026-27 onwards):</strong> Tracks consolidated SFT/AIS reporting entities, TDS/TCS credits, Advance/Self-Assessment &amp; Regular Assessment taxes, Pending &amp; Completed Proceedings, Demands &amp; Refunds, Taxpayer Feedback, Duplicate Alerts, and Missing Information flags — kept strictly distinct from legacy Form 26AS and unrelated Rule 168.
+            </div>
+            {form168Docs.length === 0 ? (
+              <div className="py-10 text-center text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-800 rounded-lg">
+                No Form 168 Annual Tax Statement files uploaded yet. Upload Income Tax Portal Form 168 JSON, PDF, CSV, or HTML above.
+              </div>
+            ) : (
+              form168Docs.map((doc) => {
+                const f168 = doc.form168Extract;
+                return (
+                  <div key={doc.docId} className="border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden space-y-0">
+                    <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                      <div className="font-bold text-slate-900 dark:text-slate-100">
+                        {f168?.legalFramework || 'Section 510 & Rule 245'} · {doc.originalFileName} · Taxpayer: {f168?.assesseeName || doc.clientName} · PAN:{' '}
+                        <span className="font-mono">{doc.pan || 'Not Available'}</span> · Tax Year:{' '}
+                        <span className="font-mono">{f168?.taxYear || doc.taxYear || doc.fy || 'Not Available'}</span>
+                      </div>
+                      <div className="font-mono tabular-nums font-bold text-emerald-700 dark:text-emerald-400">
+                        TDS Credit: {formatFinancialValue(f168?.totalTdsDeposited ?? doc.extractedFinancials.tdsAmount)} · Self/Adv Tax: {formatFinancialValue(f168?.totalAdvanceSelfTax ?? doc.extractedFinancials.advanceSelfTax)}
+                      </div>
+                    </div>
+                    {f168 && f168.tdsRows.length > 0 ? (
+                      <div className="overflow-x-auto max-h-96 overflow-y-auto">
+                        <table className="w-full text-left border-collapse">
+                          <thead className="bg-slate-100 dark:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                            <tr>
+                              <th className="py-2 px-3">Deductor / Reporting Source</th>
+                              <th className="py-2 px-3">TAN</th>
+                              <th className="py-2 px-3">Section</th>
+                              <th className="py-2 px-3">Date / Period</th>
+                              <th className="py-2 px-3">Status</th>
+                              <th className="py-2 px-3 text-right">Amount Paid / Credited</th>
+                              <th className="py-2 px-3 text-right">Tax Deducted</th>
+                              <th className="py-2 px-3 text-right">TDS Deposited</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                            {f168.tdsRows.map((row) => (
+                              <tr key={row.id}>
+                                <td className="py-2 px-3 font-semibold">{row.deductorName}</td>
+                                <td className="py-2 px-3 font-mono">{row.deductorTan}</td>
+                                <td className="py-2 px-3 font-mono">{row.sectionCode}</td>
+                                <td className="py-2 px-3 font-mono text-[11px]">{row.transactionDate || row.bookingDate || 'N/A'}</td>
+                                <td className="py-2 px-3 font-mono text-[11px]">{row.bookingStatus || 'F'}</td>
+                                <td className="py-2 px-3 text-right font-mono tabular-nums">{formatFinancialValue(row.amountPaidCredited)}</td>
+                                <td className="py-2 px-3 text-right font-mono tabular-nums">{formatFinancialValue(row.taxDeducted)}</td>
+                                <td className="py-2 px-3 text-right font-mono tabular-nums font-bold">{formatFinancialValue(row.tdsDeposited)}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : (
+                      <div className="p-4 text-slate-500 dark:text-slate-400">
+                        Form 168 Sec 510 metadata captured cleanly; inspect Detail Drawer for SFT/Proceeding breakdown.
+                      </div>
+                    )}
+                    {f168 && (
+                      <div className="px-4 py-3 bg-slate-50/70 dark:bg-slate-950/40 border-t border-slate-200 dark:border-slate-800 text-[11px] text-slate-700 dark:text-slate-300 space-y-1.5">
+                        <div className="flex flex-wrap gap-4">
+                          <span>TCS Rows: <strong>{f168.tcsRows.length}</strong> ({formatFinancialValue(f168.totalTcsCollected)})</span>
+                          <span>Adv/SA Tax Challans: <strong>{f168.taxesPaidRows.length}</strong> ({formatFinancialValue(f168.totalAdvanceSelfTax)})</span>
+                          <span>Regular Assessment Tax: <strong>{f168.regularAssessmentTaxes?.length || 0}</strong></span>
+                          <span>SFT Items: <strong>{f168.sftRows.length}</strong></span>
+                          <span>Demands / Refunds: <strong>{f168.demandsRefundsRows.length}</strong></span>
+                          <span>Pending Proceedings: <strong>{f168.pendingProceedings?.length || 0}</strong></span>
+                          <span>Completed Proceedings: <strong>{f168.completedProceedings?.length || 0}</strong></span>
+                          <span>Feedback: <strong>{f168.feedbackStatus || 'Not Available'}</strong></span>
+                        </div>
+                        {f168.duplicateAlerts && f168.duplicateAlerts.length > 0 && (
+                          <div className="text-rose-700 dark:text-rose-400 font-semibold">
+                            Duplicate Alerts: {f168.duplicateAlerts.join(' · ')}
+                          </div>
+                        )}
+                        {f168.missingInformationFlags && f168.missingInformationFlags.length > 0 && (
+                          <div className="text-amber-700 dark:text-amber-400 font-semibold">
+                            Missing Info Flags: {f168.missingInformationFlags.join(' · ')}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 );
               })
             )}
@@ -1851,6 +2594,20 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
             defaultFy={defaultFy}
           />
         )}
+
+        {/* SUB-VIEW 5: CLIENT DOCUMENT COMPLETENESS & REQUESTS */}
+        {subView === 'completeness' && (
+          <ClientDocumentCompletenessPanel
+            state={state}
+            actorName={actorName}
+            initialClientCode={selectedClientCode || synthesisClientOverride}
+            onMutateState={onMutateState}
+            onTriggerUploadForClient={(code) => {
+              setUploadClientScope(code);
+              fileInputRef.current?.click();
+            }}
+          />
+        )}
       </div>
 
       {/* LEGACY HISTORICAL ARCHIVE DRAWER (ZERO DATA LOSS PRESERVATION) */}
@@ -1937,16 +2694,43 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
                   <button
                     type="button"
                     onClick={() => onOpenItrFiling(activeDoc.clientCode)}
-                    className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 font-semibold cursor-pointer"
+                    className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 font-semibold cursor-pointer whitespace-nowrap"
                   >
                     Open ITR Tracker
+                  </button>
+                )}
+                {onOpenMasterWorkbook && activeDoc.clientCode !== 'UNMAPPED' && activeDoc.clientCode !== 'PAN_MISMATCH_REVIEW' && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenMasterWorkbook(activeDoc.clientCode)}
+                    className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 font-semibold cursor-pointer whitespace-nowrap"
+                  >
+                    Open Workbook
+                  </button>
+                )}
+                {onOpenFormStudio && activeDoc.clientCode !== 'UNMAPPED' && activeDoc.clientCode !== 'PAN_MISMATCH_REVIEW' && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenFormStudio(activeDoc.clientCode, activeDoc.itrExtract?.formType || undefined)}
+                    className="px-3 py-1.5 rounded-lg bg-[#881337] text-white font-semibold cursor-pointer whitespace-nowrap"
+                  >
+                    Open Form Studio
+                  </button>
+                )}
+                {onOpenClientVault && activeDoc.clientCode !== 'UNMAPPED' && activeDoc.clientCode !== 'PAN_MISMATCH_REVIEW' && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenClientVault(activeDoc.clientCode)}
+                    className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 font-semibold cursor-pointer whitespace-nowrap"
+                  >
+                    Open Vault
                   </button>
                 )}
                 {onOpenTaxEngine && activeDoc.clientCode !== 'UNMAPPED' && activeDoc.clientCode !== 'PAN_MISMATCH_REVIEW' && (
                   <button
                     type="button"
                     onClick={() => onOpenTaxEngine(activeDoc.clientCode)}
-                    className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 font-semibold cursor-pointer"
+                    className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 font-semibold cursor-pointer whitespace-nowrap"
                   >
                     Open Tax Engine
                   </button>
@@ -1954,7 +2738,7 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
                 <button
                   type="button"
                   onClick={() => handleDownloadJsonSummary(activeDoc)}
-                  className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 font-semibold inline-flex items-center gap-1 cursor-pointer"
+                  className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>JSON Summary</span>
@@ -1990,6 +2774,9 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
                         fileName={activeDoc.originalFileName}
                         mimeType={activeDoc.mimeType}
                         fallbackText={activeDoc.rawJsonString || activeDoc.rawTextSnippet}
+                        initialPage={viewerJumpTarget?.page}
+                        initialSheetName={viewerJumpTarget?.sheetName}
+                        highlightCellRef={viewerJumpTarget?.cellRef}
                         maxHeightClass="h-[380px]"
                       />
                     ) : activeDoc.previewDataUrl && activeDoc.mimeType.startsWith('image/') ? (
@@ -2057,6 +2844,56 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
                         Return Auto-Commit Blocked: {activeDoc.qualityReport.autoPostBlockedReasons.join(' · ')}
                       </div>
                     )}
+                    {typeof activeDoc.dlpRedactionsCount === 'number' && activeDoc.dlpRedactionsCount > 0 && (
+                      <div className="pt-1 text-[11px] font-semibold text-sky-800 dark:text-sky-300">
+                        Security / DLP Protection: {activeDoc.dlpRedactionsCount} plaintext credential token(s) scrubbed prior to archiving.
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* 5-Layer Verification Summary Card */}
+                {activeDoc.verification5Layer && (
+                  <div className="border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 space-y-2 text-[11px] bg-white dark:bg-slate-900">
+                    <div className="font-bold text-slate-900 dark:text-slate-100 flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5">
+                        <ShieldCheck className="w-3.5 h-3.5 text-[#0f2145] dark:text-[#d4af37]" />
+                        <span>5-Layer Document Verification Gate</span>
+                      </span>
+                      <span className="font-mono text-[10px] text-slate-500">
+                        Stage: {activeDoc.processingStage16 || resolve16StageProcessingStatus(activeDoc)}
+                      </span>
+                    </div>
+                    <div className="space-y-1.5">
+                      {activeDoc.verification5Layer.layers.map((layer) => (
+                        <div
+                          key={layer.layerNumber}
+                          className="flex items-start justify-between gap-2 py-1 border-b border-slate-100 dark:border-slate-800 last:border-b-0"
+                        >
+                          <div className="min-w-0">
+                            <div className="font-semibold text-slate-800 dark:text-slate-200">
+                              L{layer.layerNumber}: {layer.layerName}
+                            </div>
+                            {layer.findings[0] && (
+                              <div className="text-[10.5px] text-slate-500 dark:text-slate-400 truncate" title={layer.findings.join(' · ')}>
+                                {layer.findings[0]}
+                              </div>
+                            )}
+                          </div>
+                          <span
+                            className={`px-1.5 py-0.5 rounded border text-[10px] font-bold font-mono shrink-0 ${
+                              layer.status === 'Passed' || layer.status === 'Approved'
+                                ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
+                                : layer.status === 'Failed'
+                                ? 'border-rose-300 bg-rose-50 text-rose-800 dark:bg-rose-950/40 dark:text-rose-300'
+                                : 'border-amber-300 bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300'
+                            }`}
+                          >
+                            {layer.status} ({layer.checksPassed}/{layer.checksTotal})
+                          </span>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
 
@@ -2152,6 +2989,7 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
                   {[
                     { id: 'extracted' as const, label: 'Extracted Result' },
                     { id: 'transactions' as const, label: `Transactions (${activeDoc.interpretedTransactions?.length || 0})` },
+                    { id: 'mappings' as const, label: `Destination Mapping (${activeDoc.destinationMappings?.length || 0})` },
                     { id: 'edit' as const, label: `Manual Correction (${activeDoc.manualCorrections.length})` },
                     { id: 'history' as const, label: `Audit & Versions (${activeDoc.auditHistory.length})` },
                   ].map((t) => (
@@ -2215,44 +3053,98 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
                       </div>
                     </div>
 
-                    {/* Extracted Financial Summary Table (Null strictly shows "Not Available") */}
+                    {/* Stage Timings + Client Identification & Contact Details */}
+                    {(activeDoc.stageTimingsMs || activeDoc.clientContact) && (
+                      <div className="border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 space-y-2.5 text-[11px]">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-bold text-slate-900 dark:text-slate-100">
+                            Client Identification &amp; Contact Extract
+                          </span>
+                          {activeDoc.stageTimingsMs && (
+                            <span className="font-mono text-[10.5px] text-slate-500 dark:text-slate-400">
+                              Timings: Rec {activeDoc.stageTimingsMs.recognitionMs}ms · Ext {activeDoc.stageTimingsMs.extractionMs}ms · Val {activeDoc.stageTimingsMs.validationMs}ms · Total {activeDoc.stageTimingsMs.totalMs}ms
+                            </span>
+                          )}
+                        </div>
+                        {activeDoc.clientContact && (
+                          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                            <div><span className="text-slate-500">Constitution:</span> <span className="font-semibold">{activeDoc.clientContact.constitution || 'Not Available'}</span></div>
+                            <div><span className="text-slate-500">DOB / DOI:</span> <span className="font-mono">{activeDoc.clientContact.dobOrIncorp || 'Not Available'}</span></div>
+                            <div><span className="text-slate-500">Aadhaar (Masked):</span> <span className="font-mono">{activeDoc.clientContact.aadhaarMasked || 'Not Available'}</span></div>
+                            <div><span className="text-slate-500">Email:</span> <span className="font-mono break-all">{activeDoc.clientContact.email || 'Not Available'}</span></div>
+                            <div><span className="text-slate-500">Mobile / Phone:</span> <span className="font-mono">{activeDoc.clientContact.mobile || activeDoc.clientContact.phone || 'Not Available'}</span></div>
+                            <div><span className="text-slate-500">Signatory / Ref:</span> <span className="font-semibold">{activeDoc.clientContact.authorisedSignatory || activeDoc.clientContact.ackOrRefNo || 'Not Available'}</span></div>
+                            {activeDoc.clientContact.address && (
+                              <div className="col-span-2 sm:col-span-3">
+                                <span className="text-slate-500">Address:</span>{' '}
+                                <span className="text-slate-800 dark:text-slate-200">{activeDoc.clientContact.address}</span>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Extracted Financial Summary Table (Null strictly shows "Not Available" + 6-Color Provenance Badges) */}
                     <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
-                      <div className="px-3.5 py-2 bg-slate-100 dark:bg-slate-800 font-bold text-slate-800 dark:text-slate-100 flex items-center justify-between">
-                        <span>Extracted Financial Values (Missing Fields Show &quot;Not Available&quot;)</span>
+                      <div className="px-3.5 py-2 bg-slate-100 dark:bg-slate-800 font-bold text-slate-800 dark:text-slate-100 flex flex-wrap items-center justify-between gap-2">
+                        <span>Extracted Financial Values (Click Source Tag to Inspect Cell / Page)</span>
                         <span className="font-mono text-[11px]">Confidence: {activeDoc.confidenceLevel}</span>
                       </div>
+                      <div className="px-3.5 py-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/50">
+                        <FieldProvenanceLegendBar />
+                      </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:gap-x-4 p-3.5">
-                        {[
-                          ['Salary Income', activeDoc.extractedFinancials.salaryIncome],
-                          ['House Property Income', activeDoc.extractedFinancials.housePropertyIncome],
-                          ['Business Income', activeDoc.extractedFinancials.businessIncome],
-                          ['Capital Gains Income', activeDoc.extractedFinancials.capitalGainsIncome],
-                          ['Other Sources Income', activeDoc.extractedFinancials.otherSourcesIncome],
-                          ['Interest Income', activeDoc.extractedFinancials.interestIncome],
-                          ['Dividend Income', activeDoc.extractedFinancials.dividendIncome],
-                          ['Gross Total Income', activeDoc.extractedFinancials.grossTotalIncome],
-                          ['Chapter VI-A Deductions', activeDoc.extractedFinancials.chapterViaDeductions],
-                          ['Taxable Income', activeDoc.extractedFinancials.taxableIncome],
-                          ['TDS Credit / Deposited', activeDoc.extractedFinancials.tdsAmount],
-                          ['TCS Collected', activeDoc.extractedFinancials.tcsAmount],
-                          ['Advance / Self-Assessment Tax', activeDoc.extractedFinancials.advanceSelfTax],
-                          ['Total Tax Liability', activeDoc.extractedFinancials.totalTaxLiability],
-                          ['Bank Statement Credits', activeDoc.extractedFinancials.bankCreditsTotal],
-                          ['Bank Statement Debits', activeDoc.extractedFinancials.bankDebitsTotal],
-                        ].map(([label, val]) => (
-                          <div key={String(label)} className="flex items-center justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
-                            <span className="text-slate-600 dark:text-slate-400">{label}</span>
-                            <span
-                              className={`font-mono tabular-nums font-bold ${
-                                val === null || val === undefined
-                                  ? 'text-slate-400 dark:text-slate-500 font-normal'
-                                  : 'text-slate-900 dark:text-slate-100'
-                              }`}
-                            >
-                              {formatFinancialValue(val as NullableFinancial)}
-                            </span>
-                          </div>
-                        ))}
+                        {([
+                          ['salaryIncome', 'Salary Income', activeDoc.extractedFinancials.salaryIncome],
+                          ['housePropertyIncome', 'House Property Income', activeDoc.extractedFinancials.housePropertyIncome],
+                          ['businessIncome', 'Business Income', activeDoc.extractedFinancials.businessIncome],
+                          ['capitalGainsIncome', 'Capital Gains Income', activeDoc.extractedFinancials.capitalGainsIncome],
+                          ['otherSourcesIncome', 'Other Sources Income', activeDoc.extractedFinancials.otherSourcesIncome],
+                          ['interestIncome', 'Interest Income', activeDoc.extractedFinancials.interestIncome],
+                          ['dividendIncome', 'Dividend Income', activeDoc.extractedFinancials.dividendIncome],
+                          ['grossTotalIncome', 'Gross Total Income', activeDoc.extractedFinancials.grossTotalIncome],
+                          ['chapterViaDeductions', 'Chapter VI-A Deductions', activeDoc.extractedFinancials.chapterViaDeductions],
+                          ['taxableIncome', 'Taxable Income', activeDoc.extractedFinancials.taxableIncome],
+                          ['tdsAmount', 'TDS Credit / Deposited', activeDoc.extractedFinancials.tdsAmount],
+                          ['tcsAmount', 'TCS Collected', activeDoc.extractedFinancials.tcsAmount],
+                          ['advanceSelfTax', 'Advance / Self-Assessment Tax', activeDoc.extractedFinancials.advanceSelfTax],
+                          ['totalTaxLiability', 'Total Tax Liability', activeDoc.extractedFinancials.totalTaxLiability],
+                          ['bankCreditsTotal', 'Bank Statement Credits', activeDoc.extractedFinancials.bankCreditsTotal],
+                          ['bankDebitsTotal', 'Bank Statement Debits', activeDoc.extractedFinancials.bankDebitsTotal],
+                        ] as Array<[string, string, NullableFinancial]>).map(([fieldKey, label, val]) => {
+                          const prov = activeDoc.fieldProvenance?.[fieldKey];
+                          const fallbackCode =
+                            activeDoc.panMismatch
+                              ? 'RED'
+                              : val === null || val === undefined
+                              ? 'GREY'
+                              : activeDoc.extractionStatus === 'OCR / Review Required'
+                              ? 'ORANGE'
+                              : 'BLUE';
+                          return (
+                            <div key={fieldKey} className="flex items-center justify-between gap-2 py-1.5 border-b border-slate-100 dark:border-slate-800">
+                              <span className="text-slate-600 dark:text-slate-400 truncate">{label}</span>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <ProvenanceFieldBadge
+                                  provenance={prov}
+                                  fallbackCode={fallbackCode}
+                                  compact
+                                  onInspect={(p) => setInspectedProvenance(p)}
+                                />
+                                <span
+                                  className={`font-mono tabular-nums font-bold ${
+                                    val === null || val === undefined
+                                      ? 'text-slate-400 dark:text-slate-500 font-normal'
+                                      : 'text-slate-900 dark:text-slate-100'
+                                  }`}
+                                >
+                                  {formatFinancialValue(val)}
+                                </span>
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
 
@@ -2701,6 +3593,63 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
                   </div>
                 )}
 
+                {detailRightTab === 'mappings' && (
+                  <div className="space-y-3">
+                    <div className="text-[11px] text-slate-600 dark:text-slate-400">
+                      Explicit field-level mapping preview comparing raw document values/descriptions against standardized system destination fields prior to commitment.
+                    </div>
+                    {(!activeDoc.destinationMappings || activeDoc.destinationMappings.length === 0) ? (
+                      <div className="p-6 text-center text-slate-500 border border-slate-200 dark:border-slate-800 rounded-xl">
+                        No structured destination field mappings generated for this file yet.
+                      </div>
+                    ) : (
+                      <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto">
+                        <table className="w-full text-left border-collapse text-[11px]">
+                          <thead className="bg-slate-100 dark:bg-slate-800 font-bold">
+                            <tr>
+                              <th className="py-2 px-2.5">Source Field</th>
+                              <th className="py-2 px-2.5">Original vs Standardized</th>
+                              <th className="py-2 px-2.5">Target Suite &amp; Field</th>
+                              <th className="py-2 px-2.5">Proposed Value</th>
+                              <th className="py-2 px-2.5 text-right">Status</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                            {activeDoc.destinationMappings.map((m) => (
+                              <tr key={m.id}>
+                                <td className="py-2 px-2.5 font-semibold text-slate-900 dark:text-slate-100">{m.sourceField}</td>
+                                <td className="py-2 px-2.5">
+                                  <div className="font-mono text-[10.5px] text-slate-500">{m.originalDescription}</div>
+                                  <div className="font-semibold text-slate-800 dark:text-slate-200">→ {m.standardizedDescription}</div>
+                                </td>
+                                <td className="py-2 px-2.5">
+                                  <div className="font-semibold">{m.targetSuite}</div>
+                                  <div className="font-mono text-[10.5px] text-slate-500">{m.targetModuleField}</div>
+                                </td>
+                                <td className="py-2 px-2.5 font-mono font-bold">{m.proposedValue}</td>
+                                <td className="py-2 px-2.5 text-right whitespace-nowrap">
+                                  <span
+                                    className={`inline-block px-2 py-0.5 rounded border text-[10px] font-bold ${
+                                      m.mappingStatus === 'Mapped'
+                                        ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
+                                        : m.mappingStatus === 'Conflict'
+                                        ? 'border-rose-300 bg-rose-50 text-rose-800 dark:bg-rose-950/40 dark:text-rose-300'
+                                        : 'border-amber-300 bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300'
+                                    }`}
+                                  >
+                                    {m.mappingStatus}
+                                  </span>
+                                  {m.notes && <div className="text-[10px] text-slate-500 mt-0.5">{m.notes}</div>}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {detailRightTab === 'transactions' && (
                   <div className="space-y-3">
                     {(!activeDoc.interpretedTransactions || activeDoc.interpretedTransactions.length === 0) ? (
@@ -3020,6 +3969,39 @@ export const DocumentIntelligenceHub: React.FC<DocumentIntelligenceHubProps> = (
           </div>
         </div>
       )}
+
+      <DocumentScannerCaptureModal
+        open={scannerOpen}
+        onClose={() => setScannerOpen(false)}
+        onSubmitScannedFiles={(files: File[]) => {
+          void handleIngestFiles(files);
+        }}
+      />
+
+      <ProvenanceInspectorModal
+        provenance={inspectedProvenance}
+        onClose={() => setInspectedProvenance(null)}
+        onJumpToSource={(prov) => {
+          if (prov.originalDocId) setActiveDocId(prov.originalDocId);
+          setViewerJumpTarget({
+            page: prov.pageNumber,
+            sheetName: prov.sheetName,
+            cellRef: prov.cellRef,
+          });
+        }}
+      />
+
+      <MasterIntelligenceReportModal
+        open={reportModalOpen}
+        onClose={() => setReportModalOpen(false)}
+        clientCode={
+          selectedClientCode ||
+          synthesisClientOverride ||
+          (filterClient !== 'ALL' ? filterClient : 'ALL')
+        }
+        state={state}
+        actorName={actorName}
+      />
     </div>
   );
 };

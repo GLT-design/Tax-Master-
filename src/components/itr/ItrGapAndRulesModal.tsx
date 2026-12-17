@@ -23,6 +23,13 @@ interface ItrGapAndRulesModalProps {
   uploadedSchemas?: Record<string, UploadedOfficialSchemaPack>;
   onClose: () => void;
   onUploadSchemaPack: (pack: UploadedOfficialSchemaPack) => void;
+  onRegisterUploadedFile?: (payload: {
+    fileName: string;
+    mimeType?: string;
+    bytes: Uint8Array;
+    sha256Hash?: string;
+    sourceUploader: string;
+  }) => void;
 }
 
 export const ItrGapAndRulesModal: React.FC<ItrGapAndRulesModalProps> = ({
@@ -34,6 +41,7 @@ export const ItrGapAndRulesModal: React.FC<ItrGapAndRulesModalProps> = ({
   uploadedSchemas,
   onClose,
   onUploadSchemaPack,
+  onRegisterUploadedFile,
 }) => {
   const [tab, setTab] = useState<'rules' | 'gaps' | 'audit'>(initialTab);
   const [catFilter, setCatFilter] = useState<'ALL' | 'A' | 'B' | 'D'>('ALL');
@@ -72,6 +80,13 @@ export const ItrGapAndRulesModal: React.FC<ItrGapAndRulesModalProps> = ({
         schemaJson: parsed,
       };
       onUploadSchemaPack(pack);
+      onRegisterUploadedFile?.({
+        fileName: file.name,
+        mimeType: file.type || 'application/json',
+        bytes: new Uint8Array(buf),
+        sha256Hash: sha,
+        sourceUploader: `ITR Official Schema Upload (${schemaForm})`,
+      });
     } catch (e: any) {
       setSchemaUploadError(e?.message || 'Uploaded file is not a valid Draft-04 JSON Schema.');
     }

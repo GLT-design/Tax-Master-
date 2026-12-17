@@ -176,7 +176,7 @@ function parseSimpleCsvRows(text: string): Array<Record<string, string | number>
   const sep = lines[0].includes('\t') ? '\t' : ',';
   const headers = lines[0].split(sep).map((h) => h.replace(/^"|"$/g, '').trim() || 'Col');
   const out: Array<Record<string, string | number>> = [];
-  for (let i = 1; i < Math.min(lines.length, 500); i++) {
+  for (let i = 1; i < lines.length; i++) {
     const cells = lines[i].split(sep).map((c) => c.replace(/^"|"$/g, '').trim());
     if (cells.every((c) => !c)) continue;
     const row: Record<string, string | number> = {};

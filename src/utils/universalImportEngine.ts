@@ -58,6 +58,7 @@ import {
   parseZohoBooksPayload,
 } from './accountingEngine';
 import { resolveOrAutoCreateClientForUpload } from './clientAutoProvision';
+import { registerRecognizedUploadIntoState } from './documentRepositoryEngine';
 import { clientToDeductor, deriveClientId, syncClientsAndDeductors } from './masterSync';
 import { QK, ayOf, is2025Act, nextCode, okGstin, okPan, okTan, todayISO, tyOf, uid } from './tds';
 
@@ -2581,7 +2582,7 @@ export function applyUniversalImportCommit(
     notes: `${batch.summary} [Batch ${batchId}]`,
   };
 
-  const nextState: AppState = {
+  const baseCommittedState: AppState = {
     ...prev,
     accountGroups,
     ledgerAccounts,
@@ -2627,10 +2628,55 @@ export function applyUniversalImportCommit(
     ].slice(0, 200),
   };
 
+  const hintPan =
+    session.itParsed?.clientProfile?.pan || session.itParsed?.importLog?.pan || undefined;
+  const hintTan = session.fvuParsed?.tan || undefined;
+  const hintGstin = session.gstParsed?.importRecord?.gstin || undefined;
+  const hintEntityName =
+    session.xmlReport?.companyName || session.itParsed?.clientProfile?.name || undefined;
+
+  const centralReg = registerRecognizedUploadIntoState(baseCommittedState, {
+    fileName: session.fileName,
+    mimeType:
+      session.sourceFormat === 'JSON'
+        ? 'application/json'
+        : session.sourceFormat === 'XML'
+        ? 'application/xml'
+        : 'application/octet-stream',
+    fileSizeBytes: session.fileSizeBytes,
+    textSample: session.rawTextPreview,
+    originSuiteId: destination.suiteId,
+    sourceUploader: 'Universal Data Importer',
+    clientCodeHint: resolvedClientCode !== 'GENERAL' ? resolvedClientCode : undefined,
+    fyHint: effectiveFy,
+    linkedLegacyDocId: docId,
+    actorName: actor,
+    hints: {
+      pan: hintPan,
+      tan: hintTan,
+      gstin: hintGstin,
+      entityName: hintEntityName,
+    },
+  });
+
+  const nextState: AppState = {
+    ...centralReg.nextState,
+    ui: {
+      ...centralReg.nextState.ui,
+      client:
+        resolvedClientCode && resolvedClientCode !== 'GENERAL'
+          ? resolvedClientCode
+          : centralReg.resolvedClient.code,
+    },
+  };
+
   return {
     nextState,
     batch,
-    destination,
+    destination: {
+      ...destination,
+      clientCode: destination.clientCode || centralReg.resolvedClient.code,
+    },
     reconciliation: {
       totalRowsInFile: session.rows.length,
       selectedRows: selectedRows.length,

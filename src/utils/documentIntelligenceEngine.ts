@@ -1,4 +1,3 @@
-import * as XLSX from 'xlsx';
 import JSZip from 'jszip';
 import {
   AppState,
@@ -6,44 +5,64 @@ import {
   ClientMaster,
   ComplianceDocument,
   ConfidenceLevel,
+  DocumentAccountingExtract,
   DocumentAisCategoryLine,
   DocumentAisExtract,
+  DocumentAuditCorpExtract,
   DocumentBankStatementExtract,
   DocumentBatchRecord,
+  DocumentClientContactExtract,
+  DocumentDestinationMappingItem,
   DocumentExtractedFinancialSummary,
   DocumentExtractedTable,
   DocumentExtractionQualityReport,
+  DocumentForeignTaxExtract,
   DocumentForm16AExtract,
   DocumentForm16Extract,
   DocumentForm168Extract,
   DocumentForm26AsExtract,
   DocumentForm26AsPartARow,
   DocumentForm26AsPartCRow,
+  DocumentGstExtract,
   DocumentIntelligenceCategory,
   DocumentIntelligenceRecord,
   DocumentInterpretedTransaction,
   DocumentItrExtract,
   DocumentManualCorrection,
   DocumentPanExtract,
+  DocumentPayrollExtract,
   DocumentProcessingErrorEntry,
   DocumentReconciliationItem,
+  DocumentStageTimingsMs,
   DocumentSupportingExtract,
+  DocumentTdsExtract,
   DocumentTisExtract,
+  FieldProvenanceSource,
+  HeadOfIncomeSchedules,
   ItImportedRecord,
   ItrFilingRecord,
   ItrFormType,
+  ManagedSuiteId,
   NullableFinancial,
   TaxChallan280Record,
   TaxComputationRecord,
+  TdsReconRecord,
 } from '../types';
 import { ayOf, is2025Act, todayISO, tyOf, uid } from './tds';
 import { parseIncomeTaxImportFile } from './parsers';
 import {
+  buildReturnReconciliation,
   computeCanonicalReturnTaxSummary,
   createEmptyCanonicalItrReturn,
   inspectItrFileStructure,
+  mapRawItrJsonToCanonicalReturn,
 } from './itrPrefillPipeline';
-import { computeOldVsNewTax } from './practiceSuites';
+import { computeOldVsNewTax, createDefaultHeadSchedules } from './practiceSuites';
+import { syncClientsAndDeductors } from './masterSync';
+import {
+  registerRecognizedUploadIntoState,
+  syncSuiteDocToCentralRepo,
+} from './documentRepositoryEngine';
 import { decodeUploadedTextBuffer } from './xmlFinancialEngine';
 import {
   detectTrueFormatSignature,
@@ -56,6 +75,7 @@ import {
   buildInterpretedTransactionsFromExtracts,
   buildQualityReportForDocument,
   classifyDocumentCategoryAdaptive,
+  extractClientContactDetails,
   extractStructuredXmlContent,
   parseAisAdaptive,
   parseDelimitedGrid,
@@ -66,8 +86,25 @@ import {
   parseSupportingDocumentAdaptive,
   parseTisAdaptive,
 } from './documentProfileParsers';
+import {
+  inspectExcelWorkbookComprehensive,
+  scrubSensitiveCredentialsFromText,
+} from './excelWorkbookInspector';
+import {
+  buildDocumentFieldProvenanceMap,
+  buildExtendedCrossDomainReconciliations,
+  parseDomainAccountingExtract,
+  parseDomainAuditCorpExtract,
+  parseDomainForeignTaxExtract,
+  parseDomainGstExtract,
+  parseDomainPayrollExtract,
+  parseDomainTdsExtract,
+  resolve16StageProcessingStatus,
+  run5LayerDocumentVerification,
+} from './documentDomainVerificationEngine';
+import { runWithConcurrency } from './suiteUploadKit';
 
-export const DOC_INTEL_PARSER_VERSION = 'DI-2026.12.2';
+export const DOC_INTEL_PARSER_VERSION = 'DI-2026.12.4';
 
 const PAN_REGEX = /\b([A-Z]{5}[0-9]{4}[A-Z])\b/g;
 const TAN_REGEX = /\b([A-Z]{4}[0-9]{5}[A-Z])\b/g;
@@ -92,6 +129,12 @@ export interface BatchProcessOptions {
   clients?: ClientMaster[];
   existingRecords?: DocumentIntelligenceRecord[];
   passwordsByFile?: Record<string, string>;
+  concurrency?: number;
+  onFileProgress?: (progress: {
+    completed: number;
+    total: number;
+    record: DocumentIntelligenceRecord;
+  }) => void;
   ocrFallback?: (params: {
     fileName: string;
     mimeType: string;
@@ -104,6 +147,8 @@ export interface BatchProcessOptions {
     detectedPan?: string;
     detectedTan?: string;
     detectedPeriod?: string;
+    ocrQualityMetrics?: DocumentIntelligenceRecord['ocrQualityMetrics'];
+    semanticDisambiguations?: DocumentIntelligenceRecord['semanticDisambiguations'];
   } | null>;
 }
 
@@ -112,6 +157,101 @@ export interface BatchProcessOutput {
   newRecords: DocumentIntelligenceRecord[];
   errorEntries: DocumentProcessingErrorEntry[];
   reconciliations: DocumentReconciliationItem[];
+}
+
+function buildDestinationMappingPreview(params: {
+  category: DocumentIntelligenceCategory;
+  pan: string | null;
+  tan: string | null;
+  ay: string | null;
+  fy: string | null;
+  clientCode: string;
+  panMismatch: boolean;
+  financials: DocumentExtractedFinancialSummary;
+  clientContact: DocumentClientContactExtract;
+  form168Extract?: DocumentForm168Extract;
+}): DocumentDestinationMappingItem[] {
+  const { category, pan, tan, ay, fy, clientCode, panMismatch, financials, clientContact, form168Extract } = params;
+  const items: DocumentDestinationMappingItem[] = [];
+  const blockedNote = panMismatch ? 'Blocked: PAN Mismatch vs selected Client Master' : undefined;
+  const unmappedClient = clientCode === 'UNMAPPED' || clientCode === 'PAN_MISMATCH_REVIEW';
+
+  const statusFor = (hasVal: boolean): DocumentDestinationMappingItem['mappingStatus'] =>
+    panMismatch ? 'Conflict' : !hasVal ? 'Unmapped' : unmappedClient ? 'Needs Review' : 'Mapped';
+
+  items.push({
+    id: `map-pan-${uid()}`,
+    sourceField: 'Taxpayer Identity (PAN / Name)',
+    originalDescription: clientContact.taxpayerName || pan || 'Not detected',
+    standardizedDescription: `Client Master Identity (${clientCode})`,
+    targetSuite: 'Client Master & Direct Tax',
+    targetModuleField: 'ClientMaster.pan / name',
+    proposedValue: pan ? `${pan}${clientContact.taxpayerName ? ` · ${clientContact.taxpayerName}` : ''}` : 'Not Available',
+    mappingStatus: statusFor(Boolean(pan)),
+    notes: blockedNote || (unmappedClient && pan ? 'Ready for Create Client & Sync' : undefined),
+  });
+
+  if (clientContact.email || clientContact.mobile || clientContact.address) {
+    items.push({
+      id: `map-contact-${uid()}`,
+      sourceField: 'Contact & Address Details',
+      originalDescription: [clientContact.email, clientContact.mobile, clientContact.address].filter(Boolean).join(' | '),
+      standardizedDescription: 'Client Master Profile Section C (Contact & Address)',
+      targetSuite: 'Client Master',
+      targetModuleField: 'ClientMaster.email / phone / address',
+      proposedValue: [clientContact.email, clientContact.mobile].filter(Boolean).join(' · ') || clientContact.address || 'Not Available',
+      mappingStatus: statusFor(true),
+      notes: blockedNote,
+    });
+  }
+
+  items.push({
+    id: `map-period-${uid()}`,
+    sourceField: category === 'Form168' ? 'Tax Year (Sec 510 / Rule 245)' : 'Assessment / Financial Year',
+    originalDescription: form168Extract?.taxYear || ay || fy || 'Not detected',
+    standardizedDescription: category === 'Form168' ? `Tax Year ${form168Extract?.taxYear || fy || 'N/A'} (Income-tax Act, 2025)` : `AY ${ay || 'N/A'} / FY ${fy || 'N/A'}`,
+    targetSuite: 'Direct Tax & Return Workbench',
+    targetModuleField: 'TaxComputation.ay / fy',
+    proposedValue: ay ? `AY ${ay} (FY ${fy || 'N/A'})` : 'Not Available',
+    mappingStatus: statusFor(Boolean(ay || fy)),
+    notes: blockedNote,
+  });
+
+  const numericBindings: Array<{
+    key: string;
+    label: string;
+    std: string;
+    suite: string;
+    field: string;
+    val: NullableFinancial;
+  }> = [
+    { key: 'sal', label: 'Salary / Employer Remuneration', std: 'Income from Salaries (Sec 15/17)', suite: 'Tax Computation & ITR', field: 'TaxComputationRecord.salaryIncome', val: financials.salaryIncome },
+    { key: 'int', label: 'Interest Credited / Accrued', std: 'Income from Other Sources - Interest', suite: 'Tax Computation & ITR', field: 'TaxComputationRecord.otherSources', val: financials.interestIncome },
+    { key: 'div', label: 'Dividend Declared / Received', std: 'Income from Other Sources - Dividend', suite: 'Tax Computation & ITR', field: 'TaxComputationRecord.otherSources', val: financials.dividendIncome },
+    { key: 'cg', label: 'Capital Gains Consideration / Gain', std: 'Capital Gains Schedule (STCG / LTCG)', suite: 'Tax Computation & ITR', field: 'TaxComputationRecord.capitalGains', val: financials.capitalGainsIncome },
+    { key: 'tds', label: 'TDS Deducted / Deposited', std: category === 'Form168' ? 'Form 168 Sec 510 Tax Credit' : 'Schedule TDS Credit (Form 26AS / 16 / 16A)', suite: 'Tax Engine & TDS Suite', field: 'TaxComputationRecord.tdsCredit', val: financials.tdsAmount },
+    { key: 'tcs', label: 'TCS Collected', std: 'Schedule TCS Credit', suite: 'Tax Engine & TDS Suite', field: 'TaxComputationRecord.tcsCredit', val: financials.tcsAmount },
+    { key: 'adv', label: 'Advance / Self-Assessment / Regular Tax', std: 'Schedule IT Challan 280 Credits', suite: 'Tax Engine & Challans', field: 'TaxChallan280Record.amount', val: financials.advanceSelfTax },
+    { key: 'bank', label: 'Bank Statement Credits / Debits', std: 'Banking Summary & Reconciliation', suite: 'Accounting & Tax Recon', field: 'Ledger / Bank Summary', val: financials.bankCreditsTotal },
+  ];
+
+  numericBindings.forEach((b) => {
+    if (b.val !== null && b.val !== undefined) {
+      items.push({
+        id: `map-${b.key}-${uid()}`,
+        sourceField: b.label,
+        originalDescription: `${category} (${tan || pan || 'Source'}) -> ${b.label}`,
+        standardizedDescription: b.std,
+        targetSuite: b.suite,
+        targetModuleField: b.field,
+        proposedValue: formatFinancialValue(b.val),
+        mappingStatus: statusFor(true),
+        notes: blockedNote,
+      });
+    }
+  });
+
+  return items;
 }
 
 export function formatFinancialValue(value: NullableFinancial | undefined): string {
@@ -518,7 +658,14 @@ function classifyDocumentCategoryFromHints(params: {
     if (obj.gstin && (obj.b2b || obj.gstr1 || obj.gstr2b || obj.gstr3b)) {
       return { category: 'GSTStatement', confidence: 'High' };
     }
-    if (obj.pan && (obj.salary !== undefined || obj.totalIncome !== undefined || obj.grossTotalIncome !== undefined || obj.form)) {
+    if (
+      obj.pan &&
+      !lowerName.includes('ais') &&
+      !lowerName.includes('tis') &&
+      !lowerName.includes('26as') &&
+      !lowerName.includes('168') &&
+      (obj.salary !== undefined || obj.totalIncome !== undefined || obj.grossTotalIncome !== undefined || obj.form)
+    ) {
       return { category: 'PrefilledITR', confidence: 'Medium' };
     }
   }
@@ -1285,7 +1432,7 @@ function parseBankStatementSpreadsheetOrText(params: {
           hasDebit = true;
         }
 
-        if (txns.length < 30 && (dateVal || narration || dr !== null || cr !== null)) {
+        if (dateVal || narration || dr !== null || cr !== null) {
           txns.push({
             date: dateVal,
             narration: narration || 'Bank Transaction',
@@ -1473,6 +1620,7 @@ async function processSingleFileItem(params: {
   errorEntry?: DocumentProcessingErrorEntry;
 }> {
   const { input, batchId, options } = params;
+  const startedAtMs = Date.now();
   const now = new Date().toISOString();
   const docId = `doc-${uid()}`;
   const ext = getExt(input.fileName);
@@ -1558,6 +1706,7 @@ async function processSingleFileItem(params: {
       versionHistory: [],
       retryCount: 0,
       updatedAt: now,
+      stageTimingsMs: { recognitionMs: 1, extractionMs: 0, validationMs: 0, totalMs: Math.max(1, Date.now() - startedAtMs) },
     };
     return {
       record: failedRec,
@@ -1605,6 +1754,7 @@ async function processSingleFileItem(params: {
           buffer: input.buffer,
         })
       : { detectedFormat: 'UNKNOWN' as const, signatureLabel: 'Empty File (0 Bytes)' };
+  const afterRecognitionMs = Date.now();
 
   let detectedFormat: DocumentIntelligenceRecord['detectedFormat'] = formatSig.detectedFormat;
   let isScannedOrImage = false;
@@ -1631,6 +1781,14 @@ async function processSingleFileItem(params: {
   let bankExtract: DocumentBankStatementExtract | undefined;
   let panCardExtract: DocumentPanExtract | undefined;
   let supportingExtract: DocumentSupportingExtract | undefined;
+  let gstExtract: DocumentGstExtract | undefined;
+  let tdsExtract: DocumentTdsExtract | undefined;
+  let accountingExtract: DocumentAccountingExtract | undefined;
+  let payrollExtract: DocumentPayrollExtract | undefined;
+  let auditCorpExtract: DocumentAuditCorpExtract | undefined;
+  let foreignTaxExtract: DocumentForeignTaxExtract | undefined;
+  let ocrQualityMetrics: DocumentIntelligenceRecord['ocrQualityMetrics'] | undefined;
+  let semanticDisambiguations: DocumentIntelligenceRecord['semanticDisambiguations'] | undefined;
 
   let extractedPan: string | null = null;
   let extractedTan: string | null = null;
@@ -1847,6 +2005,98 @@ async function processSingleFileItem(params: {
       }
       confidenceLevel = financials.grossTotalIncome !== null || extractedPan ? 'Medium' : 'Low';
     }
+
+    // Domain B - G Universal Cross-Suite Extraction (never overwrites primary Income Tax profiles unless missing)
+    const domainGst = parseDomainGstExtract({
+      fileName: input.fileName,
+      text: txt,
+      jsonObj,
+      tables,
+      category: targetCat,
+    });
+    if (domainGst) {
+      gstExtract = domainGst;
+      extractedGstin = domainGst.gstin || extractedGstin;
+      extractedName = domainGst.legalName || extractedName;
+      if (domainGst.gstin && !extractedPan && domainGst.gstin.length === 15) {
+        extractedPan = domainGst.gstin.slice(2, 12);
+      }
+      // Preserve gstExtract.taxableTurnover cleanly without overwriting net profit blindly
+      confidenceLevel = domainGst.gstin || domainGst.invoices.length > 0 || domainGst.taxableTurnover !== null ? 'High' : confidenceLevel;
+    }
+
+    const domainTds = parseDomainTdsExtract({
+      fileName: input.fileName,
+      text: txt,
+      tables,
+      category: targetCat,
+    });
+    if (domainTds) {
+      tdsExtract = domainTds;
+      extractedTan = domainTds.tan || extractedTan;
+      if (financials.tdsAmount === null && domainTds.totalTdsDeposited !== null) {
+        financials.tdsAmount = domainTds.totalTdsDeposited;
+        financials.totalTaxPaidOrCredit = domainTds.totalTdsDeposited;
+      }
+      if (domainTds.deducteeCount > 0 || domainTds.tan) confidenceLevel = 'High';
+    }
+
+    const domainAcc = parseDomainAccountingExtract({
+      fileName: input.fileName,
+      text: txt,
+      tables,
+      category: targetCat,
+    });
+    if (domainAcc) {
+      accountingExtract = domainAcc;
+      if (financials.businessIncome === null && domainAcc.netProfitOrLoss !== null) {
+        financials.businessIncome = domainAcc.netProfitOrLoss;
+      }
+      if (domainAcc.isBalanced === false) {
+        validationWarnings.push('Accounting Trial Balance Debits & Credits show a variance.');
+      }
+      confidenceLevel = domainAcc.totalDebits !== null || domainAcc.netProfitOrLoss !== null ? 'High' : confidenceLevel;
+    }
+
+    const domainPay = parseDomainPayrollExtract({
+      text: txt,
+      tables,
+      category: targetCat,
+    });
+    if (domainPay) {
+      payrollExtract = domainPay;
+      if (financials.salaryIncome === null && domainPay.grossPayTotal !== null) {
+        financials.salaryIncome = domainPay.grossPayTotal;
+      }
+      if (financials.tdsAmount === null && domainPay.tdsSalaryTotal !== null) {
+        financials.tdsAmount = domainPay.tdsSalaryTotal;
+      }
+    }
+
+    const domainAudit = parseDomainAuditCorpExtract({
+      fileName: input.fileName,
+      text: txt,
+      category: targetCat,
+    });
+    if (domainAudit) {
+      auditCorpExtract = domainAudit;
+      if (targetCat === 'Audit3CD' && domainAudit.totalDisallowance43B_40a !== null && financials.businessIncome === null) {
+        // Keep audit disallowance cleanly in auditCorpExtract without overwriting net profit blindly
+      }
+    }
+
+    const domainForeign = parseDomainForeignTaxExtract({
+      text: txt,
+      category: targetCat,
+    });
+    if (domainForeign) {
+      foreignTaxExtract = domainForeign;
+      if (domainForeign.fxRateApplied === null && domainForeign.grossForeignAmount !== null) {
+        validationWarnings.push(
+          `Foreign currency ${domainForeign.originalCurrency} ${domainForeign.grossForeignAmount.toLocaleString()} preserved; INR conversion not applied until explicit SBI TT Buying Rate is provided.`
+        );
+      }
+    }
   };
 
   try {
@@ -1868,10 +2118,10 @@ async function processSingleFileItem(params: {
         errorCategory = 'Corrupt File';
         throw new Error(`Malformed JSON syntax: ${jsonErr?.message || 'Unable to parse JSON'}`);
       }
-      textContent = decoded.slice(0, 6000);
+      textContent = decoded;
       const cls = classifyDocumentCategoryAdaptive({
         fileName: input.fileName,
-        text: textContent,
+        text: decoded.slice(0, 24000),
         jsonObj,
         categoryOverride: options.categoryOverride,
       });
@@ -2086,6 +2336,30 @@ async function processSingleFileItem(params: {
           }
           throw itrErr;
         }
+      } else if (
+        category === 'GSTR1' ||
+        category === 'GSTR2B' ||
+        category === 'GSTR3B' ||
+        category === 'GSTR9' ||
+        category === 'GSTStatement' ||
+        category === 'EInvoice'
+      ) {
+        parserProfileUsed = `${category}-JSON-Extractor-v1`;
+        const domainGst = parseDomainGstExtract({
+          fileName: input.fileName,
+          text: decoded,
+          jsonObj: currentJson,
+          tables: extractedTables,
+          category,
+        });
+        gstExtract = domainGst;
+        extractedGstin = domainGst?.gstin || currentJson.gstin || extractGstinFromText(decoded) || null;
+        extractedPan = extractedGstin && extractedGstin.length === 15 ? extractedGstin.slice(2, 12) : extractPanFromText(decoded);
+        extractedName = domainGst?.legalName || currentJson.lgnm || currentJson.legalName || null;
+        const yp = normalizeYearPair(null, currentJson.fy || null);
+        extractedAy = yp.ay;
+        extractedFy = yp.fy;
+        confidenceLevel = domainGst?.gstin || (domainGst?.invoices?.length || 0) > 0 ? 'High' : 'Medium';
       } else if (category === 'BankStatement') {
         const b = parseBankStatementSpreadsheetOrText({ text: decoded });
         bankExtract = b.bankExtract;
@@ -2142,6 +2416,23 @@ async function processSingleFileItem(params: {
         if (pdfjsRes.text.trim().length > 0 && bestEffort.text.trim().length > pdfjsRes.text.trim().length * 1.4) {
           textContent = bestEffort.text.trim();
         }
+        if (Array.isArray(pdfjsRes.pages) && pdfjsRes.pages.length > 0) {
+          pdfjsRes.pages.forEach((pg) => {
+            if (pg.text.trim().length > 0) {
+              extractedTables.push({
+                id: `tbl-pdf-pg-${pg.pageNumber}-${uid()}`,
+                sheetOrSectionName: `Page ${pg.pageNumber}`,
+                pageNumber: pg.pageNumber,
+                headers: ['Page', 'Extracted Line Content'],
+                rows: pg.text
+                  .split(/\r?\n/)
+                  .filter((l) => l.trim().length > 0)
+                  .map((l) => [`P.${pg.pageNumber}`, l.trim()]),
+                totalRowCount: pg.text.split(/\r?\n/).filter((l) => l.trim().length > 0).length,
+              });
+            }
+          });
+        }
         isScannedOrImage = textContent.trim().length < 20;
 
         // AI OCR fallback for scanned / image-based PDFs
@@ -2153,6 +2444,8 @@ async function processSingleFileItem(params: {
               buffer: input.buffer,
               textHint: textContent,
             });
+            if (ocrRes?.ocrQualityMetrics) ocrQualityMetrics = ocrRes.ocrQualityMetrics;
+            if (Array.isArray(ocrRes?.semanticDisambiguations)) semanticDisambiguations = ocrRes.semanticDisambiguations;
             const ocrCombined = [
               ocrRes?.text || '',
               ocrRes?.summary || '',
@@ -2189,6 +2482,16 @@ async function processSingleFileItem(params: {
           extractionStatus = 'OCR / Review Required';
           confidenceLevel = 'Low';
           doubtfulFields.push('Scanned PDF Text Layer');
+          if (!ocrQualityMetrics) {
+            ocrQualityMetrics = {
+              isLowQualityScan: true,
+              rotationHintDeg: 0,
+              handwritingDetected: false,
+              stampOrSignatureDetected: false,
+              ocrMethod: 'PDF Text Layer Inspection',
+              qualityNotes: ['Minimal selectable text layer; scanned/image PDF requires OCR verification or human review.'],
+            };
+          }
           validationWarnings.push(
             'Scanned / image-based PDF detected with minimal selectable text. OCR extraction or manual verification required before applying to tax return.'
           );
@@ -2197,63 +2500,36 @@ async function processSingleFileItem(params: {
         }
       }
     } else if (detectedFormat === 'XLSX' || detectedFormat === 'XLSM') {
-      extractionMethod = 'Multi-Sheet OOXML Workbook Parser';
-      let wb: XLSX.WorkBook;
+      extractionMethod = 'ExcelJS Complete Multi-Sheet Formula & Value Inspector';
+      let inspected: Awaited<ReturnType<typeof inspectExcelWorkbookComprehensive>>;
       try {
-        wb = XLSX.read(new Uint8Array(input.buffer), { type: 'array' });
+        inspected = await inspectExcelWorkbookComprehensive(input.buffer);
       } catch (xlErr: any) {
         errorCategory = 'Corrupt File';
         throw new Error(`Unable to read ${ext.toUpperCase()} workbook: ${xlErr?.message || 'Corrupt file'}`);
       }
-      if (!wb.SheetNames || wb.SheetNames.length === 0) {
+      if (!inspected.sheetNames || inspected.sheetNames.length === 0) {
         errorCategory = 'Empty Extraction';
         throw new Error('Spreadsheet contains zero worksheets.');
       }
 
-      pagesOrSheetsProcessed = wb.SheetNames.length;
-      sheetOrSectionNames = [...wb.SheetNames];
-      const allSheetTexts: string[] = [];
-
-      for (const sName of wb.SheetNames) {
-        const rawGrid = XLSX.utils.sheet_to_json(wb.Sheets[sName], { header: 1, defval: '' }) as any[][];
-        const nonEmptyRows = rawGrid.filter((r) => Array.isArray(r) && r.some((c) => String(c ?? '').trim() !== ''));
-        if (nonEmptyRows.length === 0) continue;
-        if (!sheetRows) sheetRows = nonEmptyRows;
-
-        // Locate probable header row inside first 15 rows for structured table display
-        let hdrIdx = 0;
-        for (let i = 0; i < Math.min(12, nonEmptyRows.length); i++) {
-          const filledCells = nonEmptyRows[i].filter((c) => String(c ?? '').trim() !== '').length;
-          if (filledCells >= 3) {
-            hdrIdx = i;
-            break;
-          }
-        }
-        const headers = nonEmptyRows[hdrIdx].map((c, idx) => String(c ?? '').trim() || `Col_${idx + 1}`);
-        const dataRows = nonEmptyRows.slice(hdrIdx + 1, hdrIdx + 201).map((r) =>
-          headers.map((_, cIdx) => String(r[cIdx] ?? '').trim())
-        );
-        extractedTables.push({
-          id: `tbl-xl-${uid()}`,
-          sheetOrSectionName: sName,
-          headers,
-          rows: dataRows,
-          totalRowCount: Math.max(0, nonEmptyRows.length - hdrIdx - 1),
-        });
-
-        allSheetTexts.push(
-          `--- Sheet: ${sName} ---\n` +
-            nonEmptyRows
-              .slice(0, 120)
-              .map((r) => r.map((c) => String(c ?? '').trim()).filter(Boolean).join(' | '))
-              .join('\n')
-        );
+      pagesOrSheetsProcessed = inspected.sheetNames.length;
+      sheetOrSectionNames = [...inspected.sheetNames];
+      extractedTables.push(...inspected.tables);
+      if (inspected.worksheets.length > 0 && inspected.worksheets[0].rows.length > 0) {
+        sheetRows = [inspected.worksheets[0].headers, ...inspected.worksheets[0].rows];
+      }
+      if (inspected.warnings.length > 0) {
+        validationWarnings.push(...inspected.warnings);
+      }
+      if (inspected.totalFormulasCount > 0) {
+        parserProfileUsed = `${inspected.engine}-Formulas(${inspected.totalFormulasCount})`;
       }
 
-      textContent = allSheetTexts.join('\n\n');
+      textContent = inspected.combinedText;
       const cls = classifyDocumentCategoryAdaptive({
         fileName: input.fileName,
-        text: textContent,
+        text: textContent.slice(0, 32000),
         tables: extractedTables,
         categoryOverride: options.categoryOverride,
       });
@@ -2278,19 +2554,20 @@ async function processSingleFileItem(params: {
         }
       }
       const headers = parsedGrid[hdrIdx].map((h, i) => h || `Col_${i + 1}`);
+      const allDataRows = parsedGrid.slice(hdrIdx + 1);
       extractedTables.push({
         id: `tbl-delim-${uid()}`,
         sheetOrSectionName: `${detectedFormat} Data`,
         headers,
-        rows: parsedGrid.slice(hdrIdx + 1, hdrIdx + 250),
-        totalRowCount: Math.max(0, parsedGrid.length - hdrIdx - 1),
+        rows: allDataRows,
+        totalRowCount: allDataRows.length,
       });
       sheetOrSectionNames = [`${detectedFormat} Table`];
-      textContent = parsedGrid.slice(0, 120).map((r) => r.join(' | ')).join('\n');
+      textContent = parsedGrid.map((r) => r.join(' | ')).join('\n');
 
       const cls = classifyDocumentCategoryAdaptive({
         fileName: input.fileName,
-        text: textContent,
+        text: textContent.slice(0, 32000),
         tables: extractedTables,
         categoryOverride: options.categoryOverride,
       });
@@ -2352,7 +2629,7 @@ async function processSingleFileItem(params: {
         throw new Error('Blocked potentially unsafe XML DOCTYPE / ENTITY (XXE protection).');
       }
       const xmlParsed = extractStructuredXmlContent(xmlText);
-      textContent = xmlParsed.text || xmlText.slice(0, 6000);
+      textContent = xmlParsed.text || xmlText;
       extractedTables.push(...xmlParsed.tables);
       sheetOrSectionNames = xmlParsed.tables.map((t) => t.sheetOrSectionName);
       if (xmlParsed.tables.length > 0) {
@@ -2398,6 +2675,8 @@ async function processSingleFileItem(params: {
             mimeType,
             buffer: input.buffer,
           });
+          if (ocrRes?.ocrQualityMetrics) ocrQualityMetrics = ocrRes.ocrQualityMetrics;
+          if (Array.isArray(ocrRes?.semanticDisambiguations)) semanticDisambiguations = ocrRes.semanticDisambiguations;
           const ocrCombined = [
             ocrRes?.text || '',
             ocrRes?.summary || '',
@@ -2536,6 +2815,7 @@ async function processSingleFileItem(params: {
     };
   }
 
+  const afterExtractionMs = Date.now();
   // Year & Act resolution (strictly derived from file if present)
   const normYears = normalizeYearPair(extractedAy, extractedFy);
   const resolvedAy = normYears.ay;
@@ -2622,7 +2902,86 @@ async function processSingleFileItem(params: {
     form16Extract,
   });
 
-  const record: DocumentIntelligenceRecord = {
+  const clientContact = extractClientContactDetails({
+    text: textContent,
+    jsonObj,
+    pan: extractedPan,
+    tan: extractedTan,
+    gstin: extractedGstin,
+    taxpayerName: extractedName || clientRes.clientName,
+  });
+
+  const destinationMappings = buildDestinationMappingPreview({
+    category,
+    pan: extractedPan,
+    tan: extractedTan,
+    ay: resolvedAy,
+    fy: resolvedFy,
+    clientCode: clientRes.clientCode,
+    panMismatch: clientRes.panMismatch,
+    financials,
+    clientContact,
+    form168Extract,
+  });
+
+  const dlpText = scrubSensitiveCredentialsFromText(textContent);
+  const dlpJson = rawJsonString ? scrubSensitiveCredentialsFromText(rawJsonString) : { sanitized: undefined, redactionsCount: 0 };
+  const dlpRedactionsCount = dlpText.redactionsCount + dlpJson.redactionsCount;
+  const sanitizedTextSnippet = dlpText.sanitized.slice(0, 48000) || undefined;
+  const sanitizedJsonString = dlpJson.sanitized;
+
+  const linkedSuites: ManagedSuiteId[] = ['incometax'];
+  if (gstExtract || extractedGstin || category.startsWith('GST') || category.startsWith('GSTR') || category === 'EInvoice' || category === 'EWayBill') {
+    linkedSuites.push('gst');
+  }
+  if (tdsExtract || extractedTan || form16Extract || form16AExtract || form26AsExtract || category.startsWith('Tds')) {
+    linkedSuites.push('tds');
+  }
+  if (bankExtract || category === 'BankStatement') {
+    linkedSuites.push('banking', 'accounting');
+  }
+  if (accountingExtract) linkedSuites.push('accounting');
+  if (payrollExtract) linkedSuites.push('payroll');
+  if (auditCorpExtract) {
+    if (auditCorpExtract.subType === 'McaRocFiling' || auditCorpExtract.subType === 'ShareholdingPattern') {
+      linkedSuites.push('company_tax');
+    } else {
+      linkedSuites.push('audit');
+    }
+  }
+  if (foreignTaxExtract || category === 'ForeignIncomeFTC') linkedSuites.push('global_tax');
+  const uniqueLinkedSuites = Array.from(new Set(linkedSuites));
+
+  const fieldProvenance = buildDocumentFieldProvenanceMap({
+    docId,
+    originalFileName: input.fileName,
+    uploadedAt: now,
+    financials,
+    tables: extractedTables,
+    pan: extractedPan,
+    ay: resolvedAy,
+    fy: resolvedFy,
+    gstin: extractedGstin,
+    tan: extractedTan,
+    confidenceLevel,
+    extractionStatus,
+    panMismatch: clientRes.panMismatch,
+    validationErrors,
+    validationWarnings,
+    manualCorrections: [],
+    reviewStatus,
+    mathBalanced: qualityReport.mathValidationResult,
+  });
+
+  const finishedMs = Date.now();
+  const stageTimingsMs: DocumentStageTimingsMs = {
+    recognitionMs: Math.max(0, afterRecognitionMs - startedAtMs),
+    extractionMs: Math.max(0, afterExtractionMs - afterRecognitionMs),
+    validationMs: Math.max(0, finishedMs - afterExtractionMs),
+    totalMs: Math.max(1, finishedMs - startedAtMs),
+  };
+
+  const baseRecord: DocumentIntelligenceRecord = {
     docId,
     batchId,
     originalFileName: input.fileName,
@@ -2660,6 +3019,15 @@ async function processSingleFileItem(params: {
     validationStatus,
     reviewStatus,
     confidenceLevel,
+    processingStage16: resolve16StageProcessingStatus({
+      uploadStatus: isDuplicateBytes ? 'Duplicate Detected' : 'Uploaded',
+      extractionStatus,
+      validationStatus,
+      reviewStatus,
+      missingFields,
+      panMismatch: clientRes.panMismatch,
+      isEncryptedPdf,
+    }),
     extractedFinancials: financials,
     aisExtract,
     tisExtract,
@@ -2671,15 +3039,29 @@ async function processSingleFileItem(params: {
     bankExtract,
     panCardExtract,
     supportingExtract,
+    gstExtract,
+    tdsExtract,
+    accountingExtract,
+    payrollExtract,
+    auditCorpExtract,
+    foreignTaxExtract,
+    ocrQualityMetrics,
+    semanticDisambiguations,
+    fieldProvenance,
+    linkedSuites: uniqueLinkedSuites,
+    dlpRedactionsCount,
+    clientContact,
     interpretedTransactions,
+    destinationMappings,
     extractedTables: extractedTables.length > 0 ? extractedTables : undefined,
     qualityReport,
+    stageTimingsMs,
     missingFields,
     unmappedKeys,
     validationWarnings,
     validationErrors,
-    rawTextSnippet: textContent.slice(0, 8000) || undefined,
-    rawJsonString,
+    rawTextSnippet: sanitizedTextSnippet,
+    rawJsonString: sanitizedJsonString,
     previewDataUrl: input.previewDataUrl,
     parentArchiveDocId: params.parentArchiveDocId,
     archiveEntryPath: params.archiveEntryPath,
@@ -2690,7 +3072,7 @@ async function processSingleFileItem(params: {
         timestamp: now,
         stage: 'Extract',
         actor: options.uploaderName,
-        summary: `Extracted "${input.fileName}" (${detectedFormat} -> ${category}) · PAN: ${extractedPan || 'Not Available'} · AY: ${resolvedAy || 'Not Available'} · Txns: ${interpretedTransactions.length}`,
+        summary: `Extracted "${input.fileName}" (${detectedFormat} -> ${category}) · PAN: ${extractedPan || 'Not Available'} · AY: ${resolvedAy || 'Not Available'} · Txns: ${interpretedTransactions.length}${dlpRedactionsCount > 0 ? ` · DLP redacted ${dlpRedactionsCount} secret(s)` : ''}`,
       },
     ],
     reviewerComments: '',
@@ -2709,6 +3091,12 @@ async function processSingleFileItem(params: {
     isDuplicateOfDocId: existingHashMatch?.docId || existingSameNameSameBatch,
     retryCount: 0,
     updatedAt: now,
+  };
+
+  const verification5Layer = run5LayerDocumentVerification(baseRecord);
+  const record: DocumentIntelligenceRecord = {
+    ...baseRecord,
+    verification5Layer,
   };
 
   let errorEntry: DocumentProcessingErrorEntry | undefined;
@@ -2778,7 +3166,7 @@ async function processSingleFileItem(params: {
 }
 
 /**
- * Main entry point for processing 1 to N uploaded files in an isolated, fault-tolerant batch.
+ * Main entry point for processing 1 to N uploaded files in an isolated, fault-tolerant parallel batch.
  * Never allows one failing file to abort or overwrite sibling files.
  */
 export async function processMultiFileDocumentBatch(
@@ -2791,6 +3179,16 @@ export async function processMultiFileDocumentBatch(
   const seenHashes = new Map<string, string>();
   const newRecords: DocumentIntelligenceRecord[] = [];
   const errorEntries: DocumentProcessingErrorEntry[] = [];
+  const concurrency = Math.max(1, Math.min(8, options.concurrency ?? 4));
+
+  // Pre-expand any ZIP archives cleanly while preserving Zip-Slip traversal protection,
+  // then run all independent file tasks with bounded concurrency + streaming progress callbacks.
+  interface QueuedDocItem {
+    input: UploadedRawFileInput;
+    parentArchiveDocId?: string;
+    archiveEntryPath?: string;
+  }
+  const expandedQueue: QueuedDocItem[] = [];
 
   for (const rawInput of inputs) {
     const ext = getExt(rawInput.fileName);
@@ -2798,7 +3196,6 @@ export async function processMultiFileDocumentBatch(
     if (ext === 'zip' || rawInput.mimeType === 'application/zip') {
       const archiveDocId = `zip-${uid()}`;
       try {
-        // Pre-scan raw ZIP Local & Central Directory headers before JSZip normalizes `../` paths
         const rawBytes = new Uint8Array(rawInput.buffer);
         const view = new DataView(rawInput.buffer, 0, rawInput.buffer.byteLength);
         const dec = new TextDecoder('utf-8', { fatal: false });
@@ -2863,8 +3260,27 @@ export async function processMultiFileDocumentBatch(
           });
           continue;
         }
+        const MAX_ARCHIVE_ENTRIES = 150;
+        const MAX_ARCHIVE_UNCOMPRESSED_BYTES = 50 * 1024 * 1024; // 50 MB ZIP-bomb guard
+        if (entries.length > MAX_ARCHIVE_ENTRIES) {
+          errorEntries.push({
+            id: `derr-${uid()}`,
+            docId: archiveDocId,
+            batchId,
+            originalFileName: rawInput.fileName,
+            stage: 'Security',
+            errorCategory: 'Security Blocked',
+            errorDescription: `Blocked ZIP archive "${rawInput.fileName}": contains ${entries.length} files (exceeds safe limit of ${MAX_ARCHIVE_ENTRIES}).`,
+            timestamp: now,
+            retryCount: 0,
+            parserVersion: DOC_INTEL_PARSER_VERSION,
+            userAction: 'Split archive into smaller batches',
+            finalStatus: 'Open',
+          });
+          continue;
+        }
+        let cumulativeArchiveBytes = 0;
         for (const entry of entries) {
-          // Zip-Slip path traversal protection (both normalized and JSZip-stripped leaf guard)
           const normPath = entry.name.replace(/\\/g, '/');
           if (normPath.startsWith('/') || normPath.split('/').some((seg) => seg === '..')) {
             if (!blockedRawPaths.has(normPath)) {
@@ -2890,21 +3306,33 @@ export async function processMultiFileDocumentBatch(
           }
           const leafName = normPath.split('/').pop() || normPath;
           const entryBuf = await entry.async('arraybuffer');
-          const res = await processSingleFileItem({
+          cumulativeArchiveBytes += entryBuf.byteLength;
+          if (cumulativeArchiveBytes > MAX_ARCHIVE_UNCOMPRESSED_BYTES) {
+            errorEntries.push({
+              id: `derr-${uid()}`,
+              docId: archiveDocId,
+              batchId,
+              originalFileName: `${rawInput.fileName}::${leafName}`,
+              stage: 'Security',
+              errorCategory: 'Security Blocked',
+              errorDescription: `Blocked ZIP archive expansion "${rawInput.fileName}": uncompressed size exceeded 50 MB safety ceiling (ZIP-bomb protection).`,
+              timestamp: now,
+              retryCount: 0,
+              parserVersion: DOC_INTEL_PARSER_VERSION,
+              userAction: 'Aborted remaining oversized archive entries',
+              finalStatus: 'Open',
+            });
+            break;
+          }
+          expandedQueue.push({
             input: {
               fileName: leafName,
               buffer: entryBuf,
               sizeBytes: entryBuf.byteLength,
             },
-            batchId,
-            options,
-            seenHashesInBatch: seenHashes,
-            existingRecords: [...existingRecords, ...newRecords],
             parentArchiveDocId: archiveDocId,
             archiveEntryPath: normPath,
           });
-          newRecords.push(res.record);
-          if (res.errorEntry) errorEntries.push(res.errorEntry);
         }
       } catch (zipErr: any) {
         errorEntries.push({
@@ -2925,13 +3353,36 @@ export async function processMultiFileDocumentBatch(
       continue;
     }
 
-    const res = await processSingleFileItem({
-      input: rawInput,
-      batchId,
-      options,
-      seenHashesInBatch: seenHashes,
-      existingRecords: [...existingRecords, ...newRecords],
-    });
+    expandedQueue.push({ input: rawInput });
+  }
+
+  let completedCount = 0;
+  const totalCount = expandedQueue.length;
+
+  const taskResults = await runWithConcurrency(
+    expandedQueue,
+    concurrency,
+    async (item) => {
+      const res = await processSingleFileItem({
+        input: item.input,
+        batchId,
+        options,
+        seenHashesInBatch: seenHashes,
+        existingRecords,
+        parentArchiveDocId: item.parentArchiveDocId,
+        archiveEntryPath: item.archiveEntryPath,
+      });
+      completedCount += 1;
+      options.onFileProgress?.({
+        completed: completedCount,
+        total: totalCount,
+        record: res.record,
+      });
+      return res;
+    }
+  );
+
+  for (const res of taskResults) {
     newRecords.push(res.record);
     if (res.errorEntry) errorEntries.push(res.errorEntry);
   }
@@ -3123,7 +3574,8 @@ export function buildDocumentReconciliations(
     }
   }
 
-  return out;
+  const extended = buildExtendedCrossDomainReconciliations(records, taxComputations, out);
+  return extended;
 }
 
 /**
@@ -3292,6 +3744,29 @@ export function applyManualCorrectionToDocRecord(params: {
     next.extractionStatus = 'Extracted';
     next.confidenceLevel = 'Medium';
   }
+
+  next.fieldProvenance = buildDocumentFieldProvenanceMap({
+    docId: next.docId,
+    originalFileName: next.originalFileName,
+    uploadedAt: next.uploadedAt,
+    financials: next.extractedFinancials,
+    tables: next.extractedTables,
+    pan: next.pan,
+    ay: next.ay,
+    fy: next.fy,
+    gstin: next.gstin,
+    tan: next.tan,
+    confidenceLevel: next.confidenceLevel,
+    extractionStatus: next.extractionStatus,
+    panMismatch: next.panMismatch,
+    validationErrors: next.validationErrors,
+    validationWarnings: next.validationWarnings,
+    manualCorrections: next.manualCorrections,
+    reviewStatus: next.reviewStatus,
+    mathBalanced: next.qualityReport?.mathValidationResult || 'Not Verifiable',
+  });
+  next.processingStage16 = resolve16StageProcessingStatus(next);
+  next.verification5Layer = run5LayerDocumentVerification(next);
 
   return next;
 }
@@ -3520,6 +3995,53 @@ function nextGeneratedClientCode(clients: ClientMaster[]): string {
   return `CL${String(maxNum + 1).padStart(3, '0')}`;
 }
 
+function inferStateFromAddressOrPin(address?: string | null, pinCode?: string | null): { stateName: string; stateCode: string; city: string } {
+  const txt = (address || '').toUpperCase();
+  const pin = (pinCode || txt.match(/\b([1-9][0-9]{5})\b/)?.[1] || '').trim();
+  const rules: Array<{ re: RegExp; pinPrefix?: RegExp; stateName: string; stateCode: string; city: string }> = [
+    { re: /\b(DELHI|NEW DELHI)\b/, pinPrefix: /^11/, stateName: 'Delhi', stateCode: '09', city: 'New Delhi' },
+    { re: /\b(HARYANA|GURUGRAM|GURGAON|FARIDABAD)\b/, pinPrefix: /^12|^13/, stateName: 'Haryana', stateCode: '12', city: 'Gurugram' },
+    { re: /\b(PUNJAB|LUDHIANA|AMRITSAR|CHANDIGARH)\b/, pinPrefix: /^14|^15/, stateName: 'Punjab', stateCode: '26', city: 'Ludhiana' },
+    { re: /\b(UTTAR PRADESH|NOIDA|LUCKNOW|KANPUR|GHAZIABAD)\b/, pinPrefix: /^2[0-8]/, stateName: 'Uttar Pradesh', stateCode: '31', city: 'Lucknow' },
+    { re: /\b(RAJASTHAN|JAIPUR|UDAIPUR|JODHPUR)\b/, pinPrefix: /^3[0-4]/, stateName: 'Rajasthan', stateCode: '27', city: 'Jaipur' },
+    { re: /\b(GUJARAT|AHMEDABAD|SURAT|VADODARA|RAJKOT)\b/, pinPrefix: /^3[6-9]/, stateName: 'Gujarat', stateCode: '11', city: 'Ahmedabad' },
+    { re: /\b(MAHARASHTRA|MUMBAI|PUNE|NAGPUR|THANE|NASHIK)\b/, pinPrefix: /^4[0-4]/, stateName: 'Maharashtra', stateCode: '19', city: 'Mumbai' },
+    { re: /\b(MADHYA PRADESH|INDORE|BHOPAL)\b/, pinPrefix: /^4[5-8]/, stateName: 'Madhya Pradesh', stateCode: '18', city: 'Indore' },
+    { re: /\b(TELANGANA|HYDERABAD)\b/, pinPrefix: /^50/, stateName: 'Telangana', stateCode: '36', city: 'Hyderabad' },
+    { re: /\b(ANDHRA PRADESH|VIJAYAWADA|VISAKHAPATNAM)\b/, pinPrefix: /^5[1-3]/, stateName: 'Andhra Pradesh', stateCode: '02', city: 'Visakhapatnam' },
+    { re: /\b(KARNATAKA|BENGALURU|BANGALORE|MYSURU)\b/, pinPrefix: /^5[6-9]/, stateName: 'Karnataka', stateCode: '15', city: 'Bengaluru' },
+    { re: /\b(TAMIL NADU|CHENNAI|COIMBATORE|MADURAI)\b/, pinPrefix: /^6[0-4]/, stateName: 'Tamil Nadu', stateCode: '29', city: 'Chennai' },
+    { re: /\b(KERALA|KOCHI|TRIVANDRUM|KOZHIKODE)\b/, pinPrefix: /^6[7-9]/, stateName: 'Kerala', stateCode: '16', city: 'Kochi' },
+    { re: /\b(WEST BENGAL|KOLKATA|HOWRAH)\b/, pinPrefix: /^7[0-4]/, stateName: 'West Bengal', stateCode: '32', city: 'Kolkata' },
+    { re: /\b(ODISHA|BHUBANESWAR|CUTTACK)\b/, pinPrefix: /^7[5-7]/, stateName: 'Odisha', stateCode: '24', city: 'Bhubaneswar' },
+    { re: /\b(BIHAR|PATNA)\b/, pinPrefix: /^8[0-5]/, stateName: 'Bihar', stateCode: '05', city: 'Patna' },
+  ];
+  for (const r of rules) {
+    if (r.re.test(txt)) {
+      const mCity = r.re.exec(txt)?.[1] || r.city;
+      const cityPretty = mCity.charAt(0) + mCity.slice(1).toLowerCase();
+      return { stateName: r.stateName, stateCode: r.stateCode, city: cityPretty === r.stateName ? r.city : cityPretty };
+    }
+  }
+  if (pin) {
+    for (const r of rules) {
+      if (r.pinPrefix && r.pinPrefix.test(pin)) {
+        return { stateName: r.stateName, stateCode: r.stateCode, city: r.city };
+      }
+    }
+  }
+  return { stateName: '', stateCode: '19', city: '' };
+}
+
+function resolveDocIntelProvenanceSource(cat: DocumentIntelligenceCategory): FieldProvenanceSource {
+  if (cat === 'Form26AS') return 'form_26as';
+  if (cat === 'AIS' || cat === 'TIS' || cat === 'Form168') return 'ais';
+  if (cat === 'PrefilledITR' || cat === 'FiledITR') return 'portal_prefill';
+  if (cat === 'Audit3CD' || cat === 'BankStatement' || cat === 'GSTStatement') return 'books';
+  if (cat === 'CapitalGainsStatement' || cat === 'ForeignIncomeFTC') return 'imported_schedule';
+  return 'ais';
+}
+
 function inferClientFromPanOrRecord(
   record: DocumentIntelligenceRecord,
   code: string
@@ -3535,7 +4057,8 @@ function inferClientFromPanOrRecord(
       ? 'Trust / AOP'
       : 'Individual / HUF';
   const constitution =
-    pan4 === 'C'
+    record.clientContact?.constitution ||
+    (pan4 === 'C'
       ? 'Private Limited Company'
       : pan4 === 'F'
       ? 'Partnership Firm'
@@ -3543,13 +4066,21 @@ function inferClientFromPanOrRecord(
       ? 'HUF'
       : pan4 === 'T'
       ? 'Trust'
-      : 'Individual';
+      : 'Individual');
   const displayName =
     (record.extractedTaxpayerName || '').trim() ||
     (record.clientName && !record.clientName.startsWith('PAN ') && record.clientName !== 'Unlinked Taxpayer'
       ? record.clientName
       : '') ||
     `Taxpayer (${pan})`;
+  const contact = record.clientContact;
+  const rawAddr = contact?.address || '';
+  const geoSource = rawAddr || record.rawTextSnippet || '';
+  const extractedPin =
+    rawAddr.match(/\b([1-9][0-9]{5})\b/)?.[1] ||
+    geoSource.match(/\b([1-9][0-9]{5})\b/)?.[1] ||
+    '';
+  const inferredGeo = inferStateFromAddressOrPin(geoSource, extractedPin);
 
   return {
     clientId: code,
@@ -3557,31 +4088,79 @@ function inferClientFromPanOrRecord(
     name: displayName,
     tradeName: displayName,
     pan,
-    tan: record.tan || '',
-    gstin: record.gstin || '',
+    tan: record.tan || contact?.tan || '',
+    gstin: record.gstin || contact?.gstin || '',
     category,
     constitution,
-    address: '',
-    state: 'Maharashtra',
-    pinCode: '',
-    contactPerson: displayName,
-    mobile: '',
-    email: '',
-    dateOfIncorporation: '',
+    address: rawAddr,
+    state: inferredGeo.stateName || 'Maharashtra',
+    pinCode: extractedPin,
+    contactPerson: contact?.authorisedSignatory || displayName,
+    mobile: contact?.mobile || contact?.phone || '',
+    email: contact?.email || '',
+    dateOfIncorporation: contact?.dobOrIncorp || '',
     active: true,
     archived: false,
     suitesActive: {
-      gst: Boolean(record.gstin),
+      gst: Boolean(record.gstin || contact?.gstin || record.documentCategory === 'GSTStatement'),
       incometax: true,
-      tds: Boolean(record.tan),
+      tds: Boolean(record.tan || contact?.tan),
       payroll: false,
       accounting: false,
-      audit: false,
-      banking: false,
+      audit: record.documentCategory === 'Audit3CD',
+      banking: record.documentCategory === 'BankStatement',
       company_tax: pan4 === 'C',
-      global_tax: false,
+      global_tax: record.documentCategory === 'ForeignIncomeFTC',
     },
     updatedAt: new Date().toISOString(),
+  };
+}
+
+function enrichClientFromDocRecord(
+  existing: ClientMaster,
+  record: DocumentIntelligenceRecord,
+  now: string
+): ClientMaster {
+  const contact = record.clientContact;
+  const candidateName = (record.extractedTaxpayerName || '').trim();
+  const isGenericName = /^Taxpayer\s*\(/i.test(existing.name || '') || !existing.name;
+  const rawAddr = contact?.address || '';
+  const extractedPin = rawAddr.match(/\b([1-9][0-9]{5})\b/)?.[1] || '';
+  const inferredGeo = inferStateFromAddressOrPin(rawAddr || existing.address, extractedPin || existing.pinCode);
+
+  return {
+    ...existing,
+    name: isGenericName && candidateName ? candidateName : existing.name,
+    tradeName: isGenericName && candidateName ? candidateName : existing.tradeName,
+    pan: existing.pan || (record.pan || '').toUpperCase(),
+    tan: existing.tan || record.tan || contact?.tan || '',
+    gstin: existing.gstin || record.gstin || contact?.gstin || '',
+    address: existing.address || rawAddr,
+    state: existing.address ? existing.state : inferredGeo.stateName || existing.state,
+    pinCode: existing.pinCode || extractedPin,
+    mobile: existing.mobile || contact?.mobile || contact?.phone || '',
+    email: existing.email || contact?.email || '',
+    dateOfIncorporation: existing.dateOfIncorporation || contact?.dobOrIncorp || '',
+    suitesActive: {
+      ...(existing.suitesActive || {
+        gst: false,
+        incometax: true,
+        tds: false,
+        payroll: false,
+        accounting: false,
+        audit: false,
+        banking: false,
+        company_tax: false,
+        global_tax: false,
+      }),
+      incometax: true,
+      gst: existing.suitesActive?.gst || Boolean(record.gstin || contact?.gstin || record.documentCategory === 'GSTStatement'),
+      tds: existing.suitesActive?.tds || Boolean(record.tan || contact?.tan),
+      audit: existing.suitesActive?.audit || record.documentCategory === 'Audit3CD',
+      banking: existing.suitesActive?.banking || record.documentCategory === 'BankStatement',
+      global_tax: existing.suitesActive?.global_tax || record.documentCategory === 'ForeignIncomeFTC',
+    },
+    updatedAt: now,
   };
 }
 
@@ -3597,7 +4176,15 @@ function computeCompCategoryFromClient(client?: ClientMaster, pan?: string | nul
 
 function normalizeItrFormForClient(
   doc: DocumentIntelligenceRecord,
-  client?: ClientMaster
+  client?: ClientMaster,
+  accumulated?: {
+    bizIncome?: number;
+    cgIncome?: number;
+    totalIncome?: number;
+    foreignTaxCredit?: number;
+    housePropertiesCount?: number;
+    existingForm?: ItrFormType;
+  }
 ): ItrFormType {
   const candidate = doc.itrExtract?.formType;
   if (
@@ -3616,8 +4203,27 @@ function normalizeItrFormForClient(
   if (pan4 === 'C' || client?.category === 'Corporate') return 'ITR-6';
   if (pan4 === 'F' || client?.category === 'Firm / LLP') return 'ITR-5';
   if (pan4 === 'T' || client?.category === 'Trust / AOP') return 'ITR-7';
-  if ((doc.extractedFinancials.businessIncome || 0) > 0) return 'ITR-3';
-  if ((doc.extractedFinancials.capitalGainsIncome || 0) > 0) return 'ITR-2';
+
+  const hasBiz =
+    (doc.extractedFinancials.businessIncome || 0) !== 0 ||
+    (accumulated?.bizIncome || 0) !== 0 ||
+    doc.documentCategory === 'Audit3CD' ||
+    accumulated?.existingForm === 'ITR-3';
+  if (hasBiz) return 'ITR-3';
+
+  if (accumulated?.existingForm === 'ITR-4') return 'ITR-4';
+
+  const hasCgOrForeign =
+    (doc.extractedFinancials.capitalGainsIncome || 0) !== 0 ||
+    (accumulated?.cgIncome || 0) !== 0 ||
+    doc.documentCategory === 'CapitalGainsStatement' ||
+    doc.documentCategory === 'ForeignIncomeFTC' ||
+    (accumulated?.foreignTaxCredit || 0) > 0 ||
+    (accumulated?.totalIncome || 0) > 5000000 ||
+    (accumulated?.housePropertiesCount || 0) > 2 ||
+    accumulated?.existingForm === 'ITR-2';
+  if (hasCgOrForeign) return 'ITR-2';
+
   return 'ITR-1';
 }
 
@@ -3649,10 +4255,46 @@ function mapDocIntelCatToComplianceDocCategory(cat: DocumentIntelligenceCategory
   }
 }
 
+function deriveInvestmentViaSplit(target: DocumentIntelligenceRecord): {
+  sec80C: number;
+  sec80CCD1B: number;
+  sec80CCD2: number;
+  sec80D: number;
+  sec80E: number;
+  sec80G: number;
+  otherVia: number;
+} {
+  const txt = `${target.originalFileName} ${target.rawTextSnippet || ''}`.toUpperCase();
+  const amt = Math.max(
+    0,
+    Math.round(target.supportingExtract?.exemptOrDeductionAmount ?? target.extractedFinancials.chapterViaDeductions ?? 0)
+  );
+  if (amt <= 0) {
+    return { sec80C: 0, sec80CCD1B: 0, sec80CCD2: 0, sec80D: 0, sec80E: 0, sec80G: 0, otherVia: 0 };
+  }
+  if (target.supportingExtract?.subType === 'Donation80G' || /\b80G\b|DONATION/i.test(txt)) {
+    return { sec80C: 0, sec80CCD1B: 0, sec80CCD2: 0, sec80D: 0, sec80E: 0, sec80G: amt, otherVia: 0 };
+  }
+  if (/\b80D\b|MEDICLAIM|HEALTH\s*INSURANCE|MEDICAL\s*INSURANCE/i.test(txt)) {
+    return { sec80C: 0, sec80CCD1B: 0, sec80CCD2: 0, sec80D: amt, sec80E: 0, sec80G: 0, otherVia: 0 };
+  }
+  if (/\b80CCD\(2\)|EMPLOYER\s*NPS/i.test(txt)) {
+    return { sec80C: 0, sec80CCD1B: 0, sec80CCD2: amt, sec80D: 0, sec80E: 0, sec80G: 0, otherVia: 0 };
+  }
+  if (/\b80CCD|NPS\b/i.test(txt)) {
+    return { sec80C: 0, sec80CCD1B: amt, sec80CCD2: 0, sec80D: 0, sec80E: 0, sec80G: 0, otherVia: 0 };
+  }
+  if (/\b80E\b|EDUCATION\s*LOAN/i.test(txt)) {
+    return { sec80C: 0, sec80CCD1B: 0, sec80CCD2: 0, sec80D: 0, sec80E: amt, sec80G: 0, otherVia: 0 };
+  }
+  return { sec80C: amt, sec80CCD1B: 0, sec80CCD2: 0, sec80D: 0, sec80E: 0, sec80G: 0, otherVia: 0 };
+}
+
 /**
  * Synchronizes a verified, non-mismatched Document Intelligence record across all
- * Direct Tax stores (`clients`, `taxComputations`, `itrFilings`, `canonicalItrReturns`,
- * `itChallans280`, `documents`, `itImports`) while strictly isolating other clients' data.
+ * Direct Tax stores (`clients`, `deductors`, `taxComputations` incl. `headSchedules`,
+ * `itrFilings`, `canonicalItrReturns`, `itChallans280`, `reconItems`, `documents`,
+ * `centralDocuments`, `documentAuditLogs`, `itImports`) while strictly isolating other clients' data.
  */
 export function syncDocumentIntelligenceRecordToPracticeState(params: {
   state: AppState;
@@ -3661,6 +4303,7 @@ export function syncDocumentIntelligenceRecordToPracticeState(params: {
   markApproved?: boolean;
   comments?: string;
   createClientIfMissing?: boolean;
+  vaultOnlyForUnverified?: boolean;
 }): {
   nextState: AppState;
   applied: boolean;
@@ -3668,7 +4311,7 @@ export function syncDocumentIntelligenceRecordToPracticeState(params: {
   syncedClientCode?: string;
   createdClient?: ClientMaster;
 } {
-  const { state, docId, actorName, markApproved, comments, createClientIfMissing } = params;
+  const { state, docId, actorName, markApproved, comments, createClientIfMissing, vaultOnlyForUnverified } = params;
   const now = new Date().toISOString();
   const records = state.documentIntelligenceRecords || [];
   const target = records.find((r) => r.docId === docId);
@@ -3687,6 +4330,7 @@ export function syncDocumentIntelligenceRecordToPracticeState(params: {
 
   let updatedClients = [...(state.clients || [])];
   let createdClient: ClientMaster | undefined;
+  let clientsMutated = false;
   let resolvedClientCode = target.clientCode;
   let resolvedClientName = target.clientName;
 
@@ -3700,14 +4344,26 @@ export function syncDocumentIntelligenceRecordToPracticeState(params: {
       (c) => String(c.pan || '').trim().toUpperCase() === target.pan!.toUpperCase()
     );
     if (existingByPan) {
-      resolvedClientCode = existingByPan.code;
-      resolvedClientName = existingByPan.name;
+      const enriched = enrichClientFromDocRecord(existingByPan, target, now);
+      updatedClients = updatedClients.map((c) => (c.code === existingByPan.code ? enriched : c));
+      clientsMutated = true;
+      resolvedClientCode = enriched.code;
+      resolvedClientName = enriched.name;
     } else {
       const genCode = nextGeneratedClientCode(updatedClients);
       createdClient = inferClientFromPanOrRecord(target, genCode);
       updatedClients = [...updatedClients, createdClient];
+      clientsMutated = true;
       resolvedClientCode = createdClient.code;
       resolvedClientName = createdClient.name;
+    }
+  } else if (resolvedClientCode && resolvedClientCode !== 'UNMAPPED' && resolvedClientCode !== 'PAN_MISMATCH_REVIEW') {
+    const existingIdx = updatedClients.findIndex((c) => c.code === resolvedClientCode);
+    if (existingIdx >= 0) {
+      const enriched = enrichClientFromDocRecord(updatedClients[existingIdx], target, now);
+      updatedClients[existingIdx] = enriched;
+      clientsMutated = true;
+      resolvedClientName = enriched.name;
     }
   }
 
@@ -3718,6 +4374,11 @@ export function syncDocumentIntelligenceRecordToPracticeState(params: {
       blockedReason: 'Assign or create a verified Client Code before syncing to Direct Tax modules.',
     };
   }
+
+  const syncedRoster = clientsMutated
+    ? syncClientsAndDeductors(state.deductors || [], updatedClients)
+    : { deductors: state.deductors || [], clients: updatedClients };
+  const updatedDeductors = syncedRoster.deductors;
 
   const clientObj = updatedClients.find((c) => c.code === resolvedClientCode);
   if (clientObj && !resolvedClientName) resolvedClientName = clientObj.name;
@@ -3730,11 +4391,19 @@ export function syncDocumentIntelligenceRecordToPracticeState(params: {
     target.documentCategory === 'TIS' ||
     target.documentCategory === 'Form16' ||
     target.documentCategory === 'Form16A' ||
+    target.documentCategory === 'Form130' ||
+    target.documentCategory === 'Form131' ||
+    target.documentCategory === 'Form132' ||
+    target.documentCategory === 'Form133' ||
     target.documentCategory === 'Form26AS' ||
+    target.documentCategory === 'Form168' ||
     target.documentCategory === 'InterestCertificate' ||
     target.documentCategory === 'CapitalGainsStatement' ||
+    target.documentCategory === 'InvestmentProof' ||
     target.documentCategory === 'TaxChallan' ||
     target.documentCategory === 'SalarySlip' ||
+    target.documentCategory === 'BankStatement' ||
+    target.documentCategory === 'Audit3CD' ||
     target.documentCategory === 'ForeignIncomeFTC';
 
   const hasFinancialData =
@@ -3757,44 +4426,235 @@ export function syncDocumentIntelligenceRecordToPracticeState(params: {
   let updatedItrs = [...(state.itrFilings || [])];
   const updatedCanonical = { ...(state.canonicalItrReturns || {}) };
   let updatedChallans = [...(state.itChallans280 || [])];
+  let updatedReconItems = [...(state.reconItems || [])];
   let updatedDocs = [...(state.documents || [])];
   let updatedItImports = [...(state.itImports || [])];
   let appliedToId: string | undefined = target.appliedToReturnId;
 
-  if (hasFinancialData || isItrDoc || isIncomeSupportDoc) {
-    // 1. Sync Tax Computations
+  const commitFinancialModules = !vaultOnlyForUnverified && (hasFinancialData || isItrDoc || isIncomeSupportDoc);
+
+  if (commitFinancialModules) {
+    // 1. Sync Tax Computations + Full HeadOfIncomeSchedules
     const compIdx = updatedComps.findIndex(
       (c) => c.code === resolvedClientCode && c.fy === targetFy
     );
     const compCat = computeCompCategoryFromClient(clientObj, target.pan);
     const existingComp = compIdx >= 0 ? updatedComps[compIdx] : undefined;
+    const prevHs = createDefaultHeadSchedules(existingComp?.headSchedules);
 
-    const sal = fin.salaryIncome ?? existingComp?.salaryIncome ?? 0;
+    // Reconstruct gross salary before Sec 16(ia) standard deduction if Form 16 / 130 provided
+    const f16 = target.form16Extract;
+    let sal = existingComp?.salaryIncome ?? 0;
+    const nextSalarySched = { ...prevHs.salary! };
+    if (f16 && (f16.grossSalarySec17_1 !== null || fin.salaryIncome !== null)) {
+      const perq = Math.max(0, Math.round(f16.perquisitesSec17_2 || 0));
+      const profLieu = Math.max(0, Math.round(f16.profitsInLieuSec17_3 || 0));
+      const exempt10 = Math.max(0, Math.round(f16.exemptAllowancesSec10 || 0));
+      const pt16iii = Math.max(0, Math.round(f16.professionalTax16iii || 0));
+      const gross17_1 =
+        f16.grossSalarySec17_1 !== null
+          ? Math.max(0, Math.round(f16.grossSalarySec17_1))
+          : Math.max(
+              0,
+              Math.round(
+                (fin.salaryIncome || 0) +
+                  (f16.standardDeduction16ia || 0) +
+                  pt16iii +
+                  exempt10 -
+                  perq -
+                  profLieu
+              )
+            );
+      nextSalarySched.basicAndAllowances = Math.max(0, gross17_1 + profLieu);
+      nextSalarySched.perquisitesAndProfits = perq;
+      nextSalarySched.exemptAllowancesSec10 = exempt10;
+      nextSalarySched.professionalTax16iii = pt16iii;
+      sal = Math.max(0, gross17_1 + profLieu + perq - exempt10 - pt16iii);
+    } else if (fin.salaryIncome !== null) {
+      sal = Math.max(0, Math.round(fin.salaryIncome));
+      nextSalarySched.basicAndAllowances = sal;
+    }
+
+    // House property
     const hp = fin.housePropertyIncome ?? existingComp?.housePropertyIncome ?? 0;
+    const nextHpSched = { ...prevHs.houseProperty! };
+    if (target.supportingExtract?.housingLoanInterest24b) {
+      nextHpSched.propertyType = 'Self-Occupied';
+      nextHpSched.interestBorrowedCapital24b = Math.abs(Math.round(target.supportingExtract.housingLoanInterest24b));
+    } else if (fin.housePropertyIncome !== null) {
+      if (fin.housePropertyIncome < 0) {
+        nextHpSched.propertyType = 'Self-Occupied';
+        nextHpSched.interestBorrowedCapital24b = Math.abs(Math.round(fin.housePropertyIncome));
+        nextHpSched.grossRentReceived = 0;
+      } else if (fin.housePropertyIncome > 0) {
+        nextHpSched.propertyType = 'Let-Out';
+        nextHpSched.grossRentReceived = Math.round(fin.housePropertyIncome / 0.7);
+        nextHpSched.interestBorrowedCapital24b = 0;
+      }
+    }
+
+    // Business / PGBP
     const biz = fin.businessIncome ?? existingComp?.businessIncome ?? 0;
+    const nextPgbpSched = { ...prevHs.pgbp! };
+    if (fin.businessIncome !== null) {
+      nextPgbpSched.netProfitAsPerBooks = Math.round(fin.businessIncome);
+    }
+
+    // Capital Gains (split STCG / LTCG)
+    const nextCgSched = { ...prevHs.capitalGains! };
+    const sup = target.supportingExtract;
+    const hasCgSplit =
+      target.documentCategory === 'CapitalGainsStatement' &&
+      sup &&
+      (sup.stcgAmount !== null || sup.ltcgAmount !== null);
+    if (hasCgSplit && sup) {
+      const isEquityOrMf =
+        sup.subType === 'ShareTradingPnL' ||
+        sup.subType === 'MutualFundStatement' ||
+        sup.subType === 'DematStatement';
+      if (sup.stcgAmount !== null && sup.stcgAmount !== undefined) {
+        if (isEquityOrMf) nextCgSched.stcg111A = Math.round(sup.stcgAmount);
+        else nextCgSched.stcgOthers = Math.round(sup.stcgAmount);
+      }
+      if (sup.ltcgAmount !== null && sup.ltcgAmount !== undefined) {
+        if (isEquityOrMf) nextCgSched.ltcg112A = Math.round(sup.ltcgAmount);
+        else nextCgSched.ltcgOthers = Math.round(sup.ltcgAmount);
+      }
+    } else if (fin.capitalGainsIncome !== null) {
+      nextCgSched.stcgOthers = Math.round(fin.capitalGainsIncome);
+    }
     const cg = fin.capitalGainsIncome ?? existingComp?.capitalGains ?? 0;
+
+    // Other Sources split (Savings vs FD/Bonds vs Dividend vs Misc)
+    const nextOsSched = { ...prevHs.otherSources! };
+    if (fin.interestIncome !== null) {
+      if (sup?.subType === 'SavingsInterest') {
+        nextOsSched.savingsInterest = Math.max(0, Math.round(fin.interestIncome));
+      } else {
+        nextOsSched.fdAndBondsInterest = Math.max(0, Math.round(fin.interestIncome));
+      }
+    }
+    if (fin.dividendIncome !== null) {
+      nextOsSched.dividendIncome = Math.max(0, Math.round(fin.dividendIncome));
+    }
+    if (fin.otherSourcesIncome !== null) {
+      const knownIntDiv = (fin.interestIncome || 0) + (fin.dividendIncome || 0);
+      const residual = Math.max(0, Math.round(fin.otherSourcesIncome - knownIntDiv));
+      if (fin.interestIncome === null && fin.dividendIncome === null) {
+        nextOsSched.otherMiscIncome = Math.max(0, Math.round(fin.otherSourcesIncome));
+      } else if (residual > 0) {
+        nextOsSched.otherMiscIncome = residual;
+      }
+    }
     const inferredOsFromIntDiv =
       fin.interestIncome !== null || fin.dividendIncome !== null
         ? (fin.interestIncome || 0) + (fin.dividendIncome || 0)
         : null;
     const os = fin.otherSourcesIncome ?? inferredOsFromIntDiv ?? existingComp?.otherSources ?? 0;
-    const ded80C = target.itrExtract?.deductionsBreakdown?.sec80C ?? existingComp?.deductions80C ?? 0;
-    const ded80D = target.itrExtract?.deductionsBreakdown?.sec80D ?? existingComp?.deductions80D ?? 0;
+
+    // Deductions Chapter VI-A (ITR JSON breakdown OR InvestmentProof OR Savings 80TTA OR existing)
+    const nextViaSched = { ...prevHs.chapVIA! };
+    const itrDed = target.itrExtract?.deductionsBreakdown;
+    const invSplit =
+      target.documentCategory === 'InvestmentProof' ? deriveInvestmentViaSplit(target) : null;
+
+    if (itrDed) {
+      if (itrDed.sec80C) nextViaSched.sec80C = itrDed.sec80C;
+      if (itrDed.sec80D) nextViaSched.sec80D = itrDed.sec80D;
+      if (itrDed.sec80CCD) nextViaSched.sec80CCD1B = itrDed.sec80CCD;
+      if (itrDed.sec80G) nextViaSched.sec80G = itrDed.sec80G;
+      if (itrDed.other) nextViaSched.otherVia = itrDed.other;
+    } else if (invSplit) {
+      if (invSplit.sec80C > 0) nextViaSched.sec80C = (nextViaSched.sec80C || 0) + invSplit.sec80C;
+      if (invSplit.sec80D > 0) nextViaSched.sec80D = (nextViaSched.sec80D || 0) + invSplit.sec80D;
+      if (invSplit.sec80CCD1B > 0) nextViaSched.sec80CCD1B = (nextViaSched.sec80CCD1B || 0) + invSplit.sec80CCD1B;
+      if (invSplit.sec80CCD2 > 0) nextViaSched.sec80CCD2 = (nextViaSched.sec80CCD2 || 0) + invSplit.sec80CCD2;
+      if (invSplit.sec80E > 0) nextViaSched.sec80E = (nextViaSched.sec80E || 0) + invSplit.sec80E;
+      if (invSplit.sec80G > 0) nextViaSched.sec80G = (nextViaSched.sec80G || 0) + invSplit.sec80G;
+      if (invSplit.otherVia > 0) nextViaSched.otherVia = (nextViaSched.otherVia || 0) + invSplit.otherVia;
+    }
+    if (sup?.subType === 'SavingsInterest' && (fin.interestIncome || 0) > 0 && !nextViaSched.sec80TTA_TTB) {
+      nextViaSched.sec80TTA_TTB = Math.min(10000, Math.round(fin.interestIncome || 0));
+    }
+
+    const ded80C =
+      itrDed?.sec80C ??
+      (invSplit ? nextViaSched.sec80C : existingComp?.deductions80C ?? 0);
+    const ded80D =
+      itrDed?.sec80D ??
+      (invSplit ? nextViaSched.sec80D : existingComp?.deductions80D ?? 0);
     const dedViaSum = ded80C + ded80D;
     const dedOther =
-      target.itrExtract?.deductionsBreakdown?.other !== undefined || target.itrExtract?.deductionsBreakdown?.sec80CCD !== undefined || target.itrExtract?.deductionsBreakdown?.sec80G !== undefined
-        ? (target.itrExtract?.deductionsBreakdown?.sec80CCD || 0) +
-          (target.itrExtract?.deductionsBreakdown?.sec80G || 0) +
-          (target.itrExtract?.deductionsBreakdown?.other || 0)
+      itrDed &&
+      (itrDed.other !== undefined || itrDed.sec80CCD !== undefined || itrDed.sec80G !== undefined)
+        ? (itrDed.sec80CCD || 0) + (itrDed.sec80G || 0) + (itrDed.other || 0)
+        : invSplit
+        ? (nextViaSched.sec80CCD1B || 0) +
+          (nextViaSched.sec80CCD2 || 0) +
+          (nextViaSched.sec80E || 0) +
+          (nextViaSched.sec80G || 0) +
+          (nextViaSched.sec80TTA_TTB || 0) +
+          (nextViaSched.otherVia || 0)
         : fin.chapterViaDeductions !== null
         ? Math.max(0, fin.chapterViaDeductions - dedViaSum)
         : existingComp?.deductionsOther ?? 0;
 
+    // Split Credits cleanly: TDS, TCS, Advance Tax, Self-Assessment Tax, FTC
+    const partCRows =
+      target.form26AsExtract?.partCChallanRows || target.form168Extract?.taxesPaidRows || [];
+    let partCAdvance = 0;
+    let partCSelfAssess = 0;
+    for (const ch of partCRows) {
+      const amt = Math.round(ch.amountDeposited || 0);
+      if (amt <= 0) continue;
+      if (/300|self/i.test(ch.minorHead)) partCSelfAssess += amt;
+      else partCAdvance += amt;
+    }
+
+    const advPaid =
+      partCRows.length > 0
+        ? partCAdvance
+        : target.documentCategory === 'TaxChallan'
+        ? sup?.subType === 'SelfAssessmentChallan'
+          ? existingComp?.advanceTaxPaid ?? 0
+          : fin.advanceSelfTax ?? existingComp?.advanceTaxPaid ?? 0
+        : fin.advanceSelfTax ?? existingComp?.advanceTaxPaid ?? 0;
+
+    const saPaid =
+      partCRows.length > 0
+        ? partCSelfAssess
+        : target.documentCategory === 'TaxChallan' && sup?.subType === 'SelfAssessmentChallan'
+        ? fin.advanceSelfTax ?? existingComp?.selfAssessmentTax ?? 0
+        : existingComp?.selfAssessmentTax ?? 0;
+
+    const tcsCollected =
+      fin.tcsAmount !== null
+        ? Math.max(0, Math.round(fin.tcsAmount))
+        : existingComp?.tcsCollected ?? 0;
+
+    const foreignTaxCredit =
+      target.documentCategory === 'ForeignIncomeFTC'
+        ? Math.max(0, Math.round(sup?.foreignTaxPaid ?? sup?.taxDeductedOrPaid ?? fin.totalTaxPaidOrCredit ?? 0))
+        : existingComp?.foreignTaxCredit ?? 0;
+
+    const tdsVal = fin.tdsAmount ?? (existingComp ? Math.max(0, (existingComp.tdsAndAdvanceTax || 0) - (existingComp.advanceTaxPaid || 0) - (existingComp.selfAssessmentTax || 0) - (existingComp.tcsCollected || 0) - (existingComp.foreignTaxCredit || 0)) : 0);
+
     const totalTaxCredit =
-      fin.totalTaxPaidOrCredit ??
-      ((fin.tdsAmount || 0) + (fin.tcsAmount || 0) + (fin.advanceSelfTax || 0) > 0
-        ? (fin.tdsAmount || 0) + (fin.tcsAmount || 0) + (fin.advanceSelfTax || 0)
-        : existingComp?.tdsAndAdvanceTax ?? 0);
+      fin.totalTaxPaidOrCredit !== null
+        ? Math.max(fin.totalTaxPaidOrCredit, tdsVal + tcsCollected + advPaid + saPaid + foreignTaxCredit)
+        : tdsVal + tcsCollected + advPaid + saPaid + foreignTaxCredit > 0
+        ? tdsVal + tcsCollected + advPaid + saPaid + foreignTaxCredit
+        : existingComp?.tdsAndAdvanceTax ?? 0;
+
+    const nextHeadSchedules: HeadOfIncomeSchedules = {
+      ...prevHs,
+      salary: nextSalarySched,
+      houseProperty: nextHpSched,
+      pgbp: nextPgbpSched,
+      capitalGains: nextCgSched,
+      otherSources: nextOsSched,
+      chapVIA: nextViaSched,
+    };
 
     const taxCompRes = computeOldVsNewTax({
       category: compCat,
@@ -3806,6 +4666,7 @@ export function syncDocumentIntelligenceRecordToPracticeState(params: {
       deductions80C: ded80C,
       deductions80D: ded80D,
       deductionsOther: dedOther,
+      headSchedules: nextHeadSchedules,
     });
 
     const newCompRec: TaxComputationRecord = {
@@ -3815,21 +4676,32 @@ export function syncDocumentIntelligenceRecordToPracticeState(params: {
       assesseeName: clientObj?.name || resolvedClientName,
       pan: target.pan || existingComp?.pan || clientObj?.pan || '',
       category: compCat,
-      salaryIncome: sal,
-      housePropertyIncome: hp,
-      businessIncome: biz,
-      capitalGains: cg,
-      otherSources: os,
-      deductions80C: ded80C,
-      deductions80D: ded80D,
-      deductionsOther: dedOther,
+      salaryIncome: Math.round(sal),
+      housePropertyIncome: Math.round(hp),
+      businessIncome: Math.round(biz),
+      capitalGains: Math.round(cg),
+      otherSources: Math.round(os),
+      deductions80C: Math.round(ded80C),
+      deductions80D: Math.round(ded80D),
+      deductionsOther: Math.round(dedOther),
       tdsAndAdvanceTax: Math.round(totalTaxCredit),
-      advanceTaxPaid: fin.advanceSelfTax ?? existingComp?.advanceTaxPaid ?? 0,
-      selfAssessmentTax: existingComp?.selfAssessmentTax ?? 0,
-      oldRegimeTax: fin.totalTaxLiability !== null && target.itrExtract?.regime?.includes('Old') ? fin.totalTaxLiability : taxCompRes.oldTotalTax,
-      newRegimeTax: fin.totalTaxLiability !== null && !target.itrExtract?.regime?.includes('Old') ? fin.totalTaxLiability : taxCompRes.newTotalTax,
+      advanceTaxPaid: Math.round(advPaid),
+      selfAssessmentTax: Math.round(saPaid),
+      tcsCollected: Math.round(tcsCollected),
+      foreignTaxCredit: Math.round(foreignTaxCredit),
+      oldRegimeTax:
+        fin.totalTaxLiability !== null && target.itrExtract?.regime?.includes('Old')
+          ? Math.round(fin.totalTaxLiability)
+          : taxCompRes.oldTotalTax,
+      newRegimeTax:
+        fin.totalTaxLiability !== null && !target.itrExtract?.regime?.includes('Old')
+          ? Math.round(fin.totalTaxLiability)
+          : taxCompRes.newTotalTax,
       recommendedRegime: taxCompRes.recommended,
-      notes: `${existingComp?.notes ? `${existingComp.notes} · ` : ''}Synced from ${target.documentCategory} (${target.originalFileName})`,
+      headSchedules: nextHeadSchedules,
+      notes: existingComp?.notes?.includes(target.originalFileName)
+        ? existingComp.notes
+        : `${existingComp?.notes ? `${existingComp.notes} · ` : ''}Synced from ${target.documentCategory} (${target.originalFileName})`,
       updatedAt: now,
     };
 
@@ -3840,13 +4712,9 @@ export function syncDocumentIntelligenceRecordToPracticeState(params: {
       updatedComps = [newCompRec, ...updatedComps];
     }
 
-    // 2. Sync ITR Filings Register
-    const itrForm = normalizeItrFormForClient(target, clientObj);
+    // 2. Sync ITR Filings Register (with intelligent Multi-File ITR-1 -> ITR-2 -> ITR-3 escalation)
     const itrIdx = updatedItrs.findIndex(
-      (r) =>
-        r.code === resolvedClientCode &&
-        r.fy === targetFy &&
-        (isItrDoc ? r.itrForm === itrForm : true)
+      (r) => r.code === resolvedClientCode && r.fy === targetFy
     );
     const existingItr = itrIdx >= 0 ? updatedItrs[itrIdx] : undefined;
     const computedGti = sal + hp + biz + cg + os;
@@ -3854,6 +4722,19 @@ export function syncDocumentIntelligenceRecordToPracticeState(params: {
     const derivedTotalIncome =
       fin.taxableIncome ??
       (computedGti > 0 ? Math.max(0, computedGti - totalDed) : existingItr?.totalIncome ?? 0);
+
+    const existingCanonHpCount = existingItr
+      ? (updatedCanonical[`${resolvedClientCode}|${targetAy}|${existingItr.itrForm}`]?.houseProperties?.length || 0)
+      : 0;
+    const itrForm = normalizeItrFormForClient(target, clientObj, {
+      bizIncome: biz,
+      cgIncome: cg,
+      totalIncome: derivedTotalIncome,
+      foreignTaxCredit,
+      housePropertiesCount: existingCanonHpCount,
+      existingForm: existingItr?.itrForm,
+    });
+
     const activeTax =
       fin.totalTaxLiability ??
       (taxCompRes.recommended === 'Old' ? newCompRec.oldRegimeTax : newCompRec.newRegimeTax);
@@ -3864,15 +4745,32 @@ export function syncDocumentIntelligenceRecordToPracticeState(params: {
 
     const ackNo = target.itrExtract?.ackNo || existingItr?.ackNo || '';
     const filedDate = target.itrExtract?.filingDate || existingItr?.filedDate || '';
+    const lockedFiledForm =
+      existingItr &&
+      (existingItr.status === 'Filed (Pending e-Verify)' ||
+        existingItr.status === 'e-Verified' ||
+        existingItr.status === 'Processed u/s 143(1)') &&
+      !isItrDoc
+        ? existingItr.itrForm
+        : itrForm;
+
     const nextItrRecord: ItrFilingRecord = {
       id: existingItr?.id || `itr-${uid()}`,
       code: resolvedClientCode,
       fy: targetFy,
       applicableAct: target.governingAct === 'ACT_2025' ? '2025' : '1961',
       pan: target.pan || existingItr?.pan || clientObj?.pan || '',
-      itrForm: isItrDoc ? itrForm : existingItr?.itrForm || itrForm,
-      regime: target.itrExtract?.regime === 'Old Regime' ? 'Old Regime' : existingItr?.regime || regimeLabel,
-      auditRequired: existingItr?.auditRequired ?? (itrForm === 'ITR-5' || itrForm === 'ITR-6' || itrForm === 'ITR-7'),
+      itrForm: lockedFiledForm,
+      regime:
+        target.itrExtract?.regime === 'Old Regime'
+          ? 'Old Regime'
+          : existingItr?.regime || regimeLabel,
+      auditRequired:
+        existingItr?.auditRequired ||
+        target.documentCategory === 'Audit3CD' ||
+        lockedFiledForm === 'ITR-5' ||
+        lockedFiledForm === 'ITR-6' ||
+        lockedFiledForm === 'ITR-7',
       totalIncome: Math.round(derivedTotalIncome),
       taxPayable: Math.round(activeTax),
       tdsAdvancePaid: Math.round(totalTaxCredit),
@@ -3898,11 +4796,28 @@ export function syncDocumentIntelligenceRecordToPracticeState(params: {
       updatedItrs = [nextItrRecord, ...updatedItrs];
     }
 
-    // 3. Sync Canonical Form-Wise ITR Return Studio (ITR-1..7 / ITR-U)
+    // 3. Sync Canonical Form-Wise ITR Return Studio (ITR-1..7 / ITR-U) with FULL schedules + Provenance + Escalation Merge
     const canonForm = (nextItrRecord.itrForm || 'ITR-1') as CanonicalItrFormId;
     const canonKey = `${resolvedClientCode}|${targetAy}|${canonForm}`;
-    const baseCanon = updatedCanonical[canonKey]
+    const candidatePriorForms: CanonicalItrFormId[] = ['ITR-1', 'ITR-4', 'ITR-2', 'ITR-3'];
+    let priorCanonForUpgrade: typeof updatedCanonical[string] | undefined;
+    if (!updatedCanonical[canonKey]) {
+      for (const pf of candidatePriorForms) {
+        if (pf !== canonForm && updatedCanonical[`${resolvedClientCode}|${targetAy}|${pf}`]) {
+          priorCanonForUpgrade = updatedCanonical[`${resolvedClientCode}|${targetAy}|${pf}`];
+          break;
+        }
+      }
+    }
+
+    let baseCanon = updatedCanonical[canonKey]
       ? (JSON.parse(JSON.stringify(updatedCanonical[canonKey])) as typeof updatedCanonical[string])
+      : priorCanonForUpgrade
+      ? {
+          ...(JSON.parse(JSON.stringify(priorCanonForUpgrade)) as typeof updatedCanonical[string]),
+          id: canonKey,
+          formType: canonForm,
+        }
       : createEmptyCanonicalItrReturn({
           clientCode: resolvedClientCode,
           formType: canonForm,
@@ -3911,26 +4826,264 @@ export function syncDocumentIntelligenceRecordToPracticeState(params: {
           client: clientObj,
         });
 
-    if (target.pan) baseCanon.personalInfo.pan = target.pan;
+    const docProvSource = resolveDocIntelProvenanceSource(target.documentCategory);
+    const stampProv = (
+      path: string,
+      label: string,
+      value: string | number | boolean | null,
+      overrideSrc?: FieldProvenanceSource
+    ) => {
+      const existing = baseCanon.fieldProvenance[path];
+      if (existing?.source === 'portal_prefill' && overrideSrc !== 'portal_prefill' && docProvSource !== 'portal_prefill') {
+        return;
+      }
+      baseCanon.fieldProvenance[path] = {
+        path,
+        label,
+        source: overrideSrc || docProvSource,
+        originalPrefillValue: existing?.originalPrefillValue,
+        currentValue: value,
+        fileName: target.originalFileName,
+        importedAt: now,
+      };
+    };
+
+    // If an official CBDT ITR JSON was uploaded, execute full-schedule CBDT mapping synchronously first!
+    if (isItrDoc && target.rawJsonString) {
+      try {
+        const parsedJson = JSON.parse(target.rawJsonString);
+        const hasOfficialWrapper =
+          Boolean(parsedJson?.ITR) ||
+          Boolean(parsedJson?.Form_ITR1) ||
+          Boolean(parsedJson?.Form_ITR2) ||
+          Boolean(parsedJson?.Form_ITR3) ||
+          Boolean(parsedJson?.Form_ITR4) ||
+          Boolean(parsedJson?.Form_ITR5) ||
+          Boolean(parsedJson?.Form_ITR6) ||
+          Boolean(parsedJson?.Form_ITR7);
+        if (hasOfficialWrapper) {
+          const fullMapped = mapRawItrJsonToCanonicalReturn({
+            rawJson: parsedJson,
+            sha256: target.sha256Hash,
+            fileName: target.originalFileName,
+            fileSizeBytes: target.fileSizeBytes,
+            uploader: actorName,
+            currentReturn: baseCanon,
+            client: clientObj,
+            overrideSourceTag: 'portal_prefill',
+          });
+          baseCanon = fullMapped.record;
+          baseCanon.clientCode = resolvedClientCode;
+          baseCanon.ay = targetAy;
+          baseCanon.fy = targetFy;
+          baseCanon.id = canonKey;
+        } else {
+          baseCanon.preservedRootJson = parsedJson;
+        }
+      } catch {
+        // Fallback to flat extraction fields below
+      }
+    }
+
+    if (target.pan) {
+      baseCanon.personalInfo.pan = target.pan;
+      baseCanon.verification.verifierPan = target.pan;
+      stampProv('personalInfo.pan', 'PAN', target.pan);
+      stampProv('verification.verifierPan', 'Verifier PAN', target.pan);
+    }
     if (target.extractedTaxpayerName) {
       const parts = target.extractedTaxpayerName.trim().split(/\s+/).filter(Boolean);
       if (parts.length > 1) {
         baseCanon.personalInfo.firstName = parts[0];
         baseCanon.personalInfo.surNameOrOrgName = parts.slice(1).join(' ');
+        stampProv('personalInfo.firstName', 'First Name', parts[0]);
       } else if (parts.length === 1) {
         baseCanon.personalInfo.surNameOrOrgName = parts[0];
       }
+      stampProv('personalInfo.surNameOrOrgName', 'Last Name / Organisation Name', baseCanon.personalInfo.surNameOrOrgName);
+      baseCanon.verification.assesseeFullName = target.extractedTaxpayerName.trim();
+      stampProv('verification.assesseeFullName', 'Signatory Full Name', baseCanon.verification.assesseeFullName);
     }
+
+    // Contact & address details enrichment onto PersonalInfo
+    if (target.clientContact) {
+      const cc = target.clientContact;
+      if (cc.dobOrIncorp) {
+        baseCanon.personalInfo.dobOrDoi = cc.dobOrIncorp;
+        stampProv('personalInfo.dobOrDoi', 'DOB / DOI', cc.dobOrIncorp);
+      }
+      if (cc.aadhaarMasked) {
+        baseCanon.personalInfo.aadhaarNo = cc.aadhaarMasked;
+        stampProv('personalInfo.aadhaarNo', 'Aadhaar No.', cc.aadhaarMasked);
+      }
+      if (cc.mobile || cc.phone) {
+        baseCanon.personalInfo.mobile = cc.mobile || cc.phone || baseCanon.personalInfo.mobile;
+        stampProv('personalInfo.mobile', 'Mobile Number', baseCanon.personalInfo.mobile);
+      }
+      if (cc.email) {
+        baseCanon.personalInfo.email = cc.email;
+        stampProv('personalInfo.email', 'Email Address', cc.email);
+      }
+      if (cc.address) {
+        baseCanon.personalInfo.flatDoorBuilding = cc.address;
+        stampProv('personalInfo.flatDoorBuilding', 'Flat / Door / Building', cc.address);
+        const pin = cc.address.match(/\b([1-9][0-9]{5})\b/)?.[1];
+        if (pin) {
+          baseCanon.personalInfo.pinCode = pin;
+          stampProv('personalInfo.pinCode', 'PIN Code', pin);
+        }
+        const geo = inferStateFromAddressOrPin(cc.address, pin);
+        if (geo.stateCode) {
+          baseCanon.personalInfo.stateCode = geo.stateCode;
+          stampProv('personalInfo.stateCode', 'State Code', geo.stateCode);
+        }
+        if (geo.city && !baseCanon.personalInfo.townCity) {
+          baseCanon.personalInfo.townCity = geo.city;
+          stampProv('personalInfo.townCity', 'Town / City', geo.city);
+        }
+      }
+    }
+
     baseCanon.personalInfo.regimeOpted = nextItrRecord.regime === 'Old Regime' ? 'Old' : 'New';
-    if (fin.salaryIncome !== null) baseCanon.salary.salary17_1 = Math.max(0, Math.round(fin.salaryIncome));
-    if (fin.businessIncome !== null) baseCanon.pgbp.netProfitBooks = Math.round(fin.businessIncome);
-    if (fin.capitalGainsIncome !== null) baseCanon.capitalGains.stcgOthers = Math.round(fin.capitalGainsIncome);
-    if (fin.interestIncome !== null) baseCanon.otherSources.fdInterest = Math.max(0, Math.round(fin.interestIncome));
-    if (fin.dividendIncome !== null) baseCanon.otherSources.dividendIncome = Math.max(0, Math.round(fin.dividendIncome));
-    if (fin.otherSourcesIncome !== null && fin.interestIncome === null && fin.dividendIncome === null) {
-      baseCanon.otherSources.otherMisc = Math.max(0, Math.round(fin.otherSourcesIncome));
+    stampProv('personalInfo.regimeOpted', 'Tax Regime Opted', baseCanon.personalInfo.regimeOpted);
+    if (!baseCanon.verification.place) {
+      const derivedPlace = baseCanon.personalInfo.townCity || clientObj?.state || '';
+      if (derivedPlace) {
+        baseCanon.verification.place = derivedPlace;
+        stampProv('verification.place', 'Place of Verification', derivedPlace);
+      }
     }
-    if (fin.housePropertyIncome !== null && baseCanon.houseProperties.length === 0 && fin.housePropertyIncome !== 0) {
+
+    // Full Salary schedule (without double standard deduction)
+    if (f16 && (f16.grossSalarySec17_1 !== null || fin.salaryIncome !== null)) {
+      baseCanon.salary.salary17_1 = Math.max(0, Math.round(f16.grossSalarySec17_1 ?? nextSalarySched.basicAndAllowances));
+      stampProv('salary.salary17_1', 'Salary u/s 17(1)', baseCanon.salary.salary17_1);
+      if (f16.perquisitesSec17_2 !== null && f16.perquisitesSec17_2 !== undefined) {
+        baseCanon.salary.perquisites17_2 = Math.max(0, Math.round(f16.perquisitesSec17_2));
+        stampProv('salary.perquisites17_2', 'Perquisites u/s 17(2)', baseCanon.salary.perquisites17_2);
+      }
+      if (f16.profitsInLieuSec17_3 !== null && f16.profitsInLieuSec17_3 !== undefined) {
+        baseCanon.salary.profitsInLieu17_3 = Math.max(0, Math.round(f16.profitsInLieuSec17_3));
+        stampProv('salary.profitsInLieu17_3', 'Profits in lieu u/s 17(3)', baseCanon.salary.profitsInLieu17_3);
+      }
+      if (f16.exemptAllowancesSec10 !== null && f16.exemptAllowancesSec10 !== undefined) {
+        baseCanon.salary.otherExempt10 = Math.max(0, Math.round(f16.exemptAllowancesSec10));
+        stampProv('salary.otherExempt10', 'Other Sec 10 Exempt Allowances', baseCanon.salary.otherExempt10);
+      }
+      if (f16.professionalTax16iii !== null && f16.professionalTax16iii !== undefined) {
+        baseCanon.salary.professionalTax16iii = Math.max(0, Math.round(f16.professionalTax16iii));
+        stampProv('salary.professionalTax16iii', 'Professional Tax u/s 16(iii)', baseCanon.salary.professionalTax16iii);
+      }
+    } else if (fin.salaryIncome !== null) {
+      baseCanon.salary.salary17_1 = Math.max(0, Math.round(fin.salaryIncome));
+      stampProv('salary.salary17_1', 'Salary u/s 17(1)', baseCanon.salary.salary17_1);
+    }
+
+    // PGBP & Form 3CD Audit extraction sync
+    if (fin.businessIncome !== null) {
+      baseCanon.pgbp.netProfitBooks = Math.round(fin.businessIncome);
+      stampProv('pgbp.netProfitBooks', 'Net Profit as per P&L Books', baseCanon.pgbp.netProfitBooks);
+    }
+    if (target.documentCategory === 'Audit3CD') {
+      baseCanon.auditDetails.liable44AB = true;
+      baseCanon.auditDetails.auditForm = clientObj?.category === 'Corporate' ? '3CA-3CD' : '3CB-3CD';
+      stampProv('auditDetails.liable44AB', 'Liable u/s 44AB', true, 'books');
+      if (sup?.grossAmount) {
+        baseCanon.pgbp.turnoverGross = Math.round(sup.grossAmount);
+        stampProv('pgbp.turnoverGross', 'Gross Turnover / Receipts', baseCanon.pgbp.turnoverGross, 'books');
+      }
+      if (sup?.taxableAmount) {
+        baseCanon.pgbp.disallowances40a_37 = Math.round(sup.taxableAmount);
+        stampProv('pgbp.disallowances40a_37', 'Sec 40(a)/37 Disallowances', baseCanon.pgbp.disallowances40a_37, 'books');
+      }
+    } else if (sup?.grossAmount && fin.businessIncome !== null) {
+      baseCanon.pgbp.turnoverGross = Math.round(sup.grossAmount);
+      stampProv('pgbp.turnoverGross', 'Gross Turnover / Receipts', baseCanon.pgbp.turnoverGross);
+    }
+
+    // Capital Gains split & loss carry-forward check
+    if (hasCgSplit && sup) {
+      const isEquityOrMf =
+        sup.subType === 'ShareTradingPnL' ||
+        sup.subType === 'MutualFundStatement' ||
+        sup.subType === 'DematStatement';
+      if (sup.stcgAmount !== null && sup.stcgAmount !== undefined) {
+        if (isEquityOrMf) {
+          baseCanon.capitalGains.stcg111A = Math.round(sup.stcgAmount);
+          stampProv('capitalGains.stcg111A', 'STCG u/s 111A', baseCanon.capitalGains.stcg111A);
+        } else {
+          baseCanon.capitalGains.stcgOthers = Math.round(sup.stcgAmount);
+          stampProv('capitalGains.stcgOthers', 'STCG Other Assets', baseCanon.capitalGains.stcgOthers);
+        }
+      }
+      if (sup.ltcgAmount !== null && sup.ltcgAmount !== undefined) {
+        if (isEquityOrMf) {
+          baseCanon.capitalGains.ltcg112A_computed = Math.round(sup.ltcgAmount);
+          stampProv('capitalGains.ltcg112A_computed', 'LTCG u/s 112A', baseCanon.capitalGains.ltcg112A_computed);
+        } else {
+          baseCanon.capitalGains.ltcg112_125pct = Math.round(sup.ltcgAmount);
+          stampProv('capitalGains.ltcg112_125pct', 'LTCG u/s 112 @ 12.5%', baseCanon.capitalGains.ltcg112_125pct);
+        }
+      }
+    } else if (fin.capitalGainsIncome !== null) {
+      baseCanon.capitalGains.stcgOthers = Math.round(fin.capitalGainsIncome);
+      stampProv('capitalGains.stcgOthers', 'STCG Other Assets', baseCanon.capitalGains.stcgOthers);
+    }
+    if ((fin.capitalGainsIncome ?? 0) < 0) {
+      baseCanon.losses.cflCarryForward = Math.max(
+        baseCanon.losses.cflCarryForward || 0,
+        Math.abs(Math.round(fin.capitalGainsIncome || 0))
+      );
+      stampProv('losses.cflCarryForward', 'CFL Losses Carried Forward', baseCanon.losses.cflCarryForward);
+    }
+
+    // Other Sources split + Exempt Income
+    if (fin.interestIncome !== null) {
+      if (sup?.subType === 'SavingsInterest') {
+        baseCanon.otherSources.savingsInterest = Math.max(0, Math.round(fin.interestIncome));
+        stampProv('otherSources.savingsInterest', 'Savings Bank Interest', baseCanon.otherSources.savingsInterest);
+      } else {
+        baseCanon.otherSources.fdInterest = Math.max(0, Math.round(fin.interestIncome));
+        stampProv('otherSources.fdInterest', 'FD / Bond Interest', baseCanon.otherSources.fdInterest);
+      }
+    }
+    if (fin.dividendIncome !== null) {
+      baseCanon.otherSources.dividendIncome = Math.max(0, Math.round(fin.dividendIncome));
+      stampProv('otherSources.dividendIncome', 'Dividend Income', baseCanon.otherSources.dividendIncome);
+    }
+    if (target.documentCategory === 'ForeignIncomeFTC' && sup?.grossAmount) {
+      baseCanon.corporateAndTrust.foreignIncomeFsi = Math.max(0, Math.round(sup.grossAmount));
+      baseCanon.otherSources.otherMisc = Math.max(0, Math.round(sup.grossAmount));
+      stampProv('corporateAndTrust.foreignIncomeFsi', 'Foreign Income (FSI)', baseCanon.corporateAndTrust.foreignIncomeFsi);
+      stampProv('otherSources.otherMisc', 'Other Misc Receipts', baseCanon.otherSources.otherMisc);
+    } else if (fin.otherSourcesIncome !== null && fin.interestIncome === null && fin.dividendIncome === null) {
+      baseCanon.otherSources.otherMisc = Math.max(0, Math.round(fin.otherSourcesIncome));
+      stampProv('otherSources.otherMisc', 'Other Misc Receipts', baseCanon.otherSources.otherMisc);
+    }
+    if (sup?.exemptOrDeductionAmount && target.documentCategory !== 'InvestmentProof') {
+      baseCanon.otherSources.exemptIncomeTotal = Math.max(
+        baseCanon.otherSources.exemptIncomeTotal || 0,
+        Math.round(sup.exemptOrDeductionAmount)
+      );
+      stampProv('otherSources.exemptIncomeTotal', 'Exempt Income (Schedule EI)', baseCanon.otherSources.exemptIncomeTotal);
+    }
+
+    // House property
+    if (sup?.housingLoanInterest24b) {
+      baseCanon.houseProperties = [
+        {
+          id: baseCanon.houseProperties[0]?.id || `hp-${uid()}`,
+          address: clientObj?.address || 'Self-Occupied Property',
+          pinCode: clientObj?.pinCode || '',
+          ownershipType: 'Self-Occupied',
+          grossRentReceived: 0,
+          unrealizedRent: 0,
+          municipalTaxPaid: 0,
+          interestBorrowed24b: Math.abs(Math.round(sup.housingLoanInterest24b)),
+          arrearsReceived25A: 0,
+        },
+      ];
+    } else if (fin.housePropertyIncome !== null && baseCanon.houseProperties.length === 0 && fin.housePropertyIncome !== 0) {
       baseCanon.houseProperties = [
         {
           id: `hp-${uid()}`,
@@ -3945,64 +5098,279 @@ export function syncDocumentIntelligenceRecordToPracticeState(params: {
         },
       ];
     }
-    if (ded80C > 0) baseCanon.deductionsVia.sec80C = ded80C;
-    if (ded80D > 0) baseCanon.deductionsVia.sec80D = ded80D;
-    if (target.itrExtract?.deductionsBreakdown?.sec80CCD) {
-      baseCanon.deductionsVia.sec80CCD1B = target.itrExtract.deductionsBreakdown.sec80CCD;
+
+    // Chapter VI-A Deductions onto Canonical Return with Provenance
+    if (ded80C > 0) {
+      baseCanon.deductionsVia.sec80C = ded80C;
+      stampProv('deductionsVia.sec80C', 'Sec 80C Deduction', ded80C);
     }
-    if (target.itrExtract?.deductionsBreakdown?.sec80G) {
-      baseCanon.deductionsVia.sec80G = target.itrExtract.deductionsBreakdown.sec80G;
+    if (ded80D > 0) {
+      baseCanon.deductionsVia.sec80D = ded80D;
+      stampProv('deductionsVia.sec80D', 'Sec 80D Deduction', ded80D);
     }
+    if (nextViaSched.sec80CCD1B) {
+      baseCanon.deductionsVia.sec80CCD1B = nextViaSched.sec80CCD1B;
+      stampProv('deductionsVia.sec80CCD1B', 'Sec 80CCD(1B) NPS', nextViaSched.sec80CCD1B);
+    }
+    if (nextViaSched.sec80CCD2) {
+      baseCanon.deductionsVia.sec80CCD2 = nextViaSched.sec80CCD2;
+      stampProv('deductionsVia.sec80CCD2', 'Sec 80CCD(2) Employer NPS', nextViaSched.sec80CCD2);
+    }
+    if (nextViaSched.sec80E) {
+      baseCanon.deductionsVia.sec80E = nextViaSched.sec80E;
+      stampProv('deductionsVia.sec80E', 'Sec 80E Education Loan', nextViaSched.sec80E);
+    }
+    if (nextViaSched.sec80G) {
+      baseCanon.deductionsVia.sec80G = nextViaSched.sec80G;
+      stampProv('deductionsVia.sec80G', 'Sec 80G Donations', nextViaSched.sec80G);
+    }
+    if (nextViaSched.sec80TTA_TTB) {
+      baseCanon.deductionsVia.sec80TTA = nextViaSched.sec80TTA_TTB;
+      stampProv('deductionsVia.sec80TTA', 'Sec 80TTA Savings Int.', nextViaSched.sec80TTA_TTB);
+    }
+
+    if (foreignTaxCredit > 0) {
+      baseCanon.fieldProvenance['foreignTaxCredit'] = {
+        path: 'foreignTaxCredit',
+        label: `Form 67 FTC (${sup?.foreignCountry || 'Overseas'})`,
+        source: 'imported_schedule',
+        currentValue: foreignTaxCredit,
+        fileName: target.originalFileName,
+        importedAt: now,
+      };
+    }
+
+    // TDS Rows propagation across ALL TDS certificate & statement types
+    const pushCanonicalTds = (row: {
+      tan: string;
+      deductorName: string;
+      section: string;
+      headOfIncome: string;
+      grossReceipt: number;
+      tdsDeducted: number;
+      tdsClaimedThisYear: number;
+      source: FieldProvenanceSource;
+    }) => {
+      if (row.tdsDeducted <= 0 && row.tdsClaimedThisYear <= 0 && row.grossReceipt <= 0) return;
+      const dup = baseCanon.tdsRows.some(
+        (x) =>
+          x.tan === row.tan &&
+          x.deductorName === row.deductorName &&
+          Math.abs((x.tdsClaimedThisYear || 0) - row.tdsClaimedThisYear) <= 1 &&
+          Math.abs((x.grossReceipt || 0) - row.grossReceipt) <= 1
+      );
+      if (!dup) {
+        baseCanon.tdsRows.push({
+          id: `tds-${uid()}`,
+          tan: row.tan || 'UNKNOWNTAN',
+          deductorName: row.deductorName || 'Deductor',
+          section: row.section || '194',
+          headOfIncome: row.headOfIncome,
+          grossReceipt: Math.round(row.grossReceipt),
+          tdsDeducted: Math.round(row.tdsDeducted),
+          tdsClaimedThisYear: Math.round(row.tdsClaimedThisYear),
+          unclaimedBroughtForward: 0,
+          source: row.source,
+        });
+      }
+    };
+
+    const pushCanonicalTcs = (row: {
+      tan: string;
+      collectorName: string;
+      section?: string;
+      grossReceipt: number;
+      tcsCollected: number;
+      tcsClaimedThisYear: number;
+      source: FieldProvenanceSource;
+    }) => {
+      if (row.tcsCollected <= 0 && row.tcsClaimedThisYear <= 0) return;
+      const dup = baseCanon.tcsRows.some(
+        (x) =>
+          x.tan === row.tan &&
+          Math.abs((x.tcsClaimedThisYear || 0) - row.tcsClaimedThisYear) <= 1
+      );
+      if (!dup) {
+        baseCanon.tcsRows.push({
+          id: `tcs-${uid()}`,
+          tan: row.tan || 'UNKNOWNTAN',
+          collectorName: row.collectorName || 'Collector',
+          section: row.section || '206C',
+          grossCollection: Math.round(row.grossReceipt),
+          tcsCollected: Math.round(row.tcsCollected),
+          tcsClaimedThisYear: Math.round(row.tcsClaimedThisYear),
+          source: row.source,
+        });
+      }
+    };
+
     if (target.itrExtract?.tdsSchedule && target.itrExtract.tdsSchedule.length > 0) {
       for (const row of target.itrExtract.tdsSchedule) {
-        if (!baseCanon.tdsRows.some((x) => x.tan === row.tan && x.deductorName === row.deductorName && x.tdsClaimedThisYear === row.tdsAmount)) {
-          baseCanon.tdsRows.push({
-            id: `tds-${uid()}`,
-            tan: row.tan || 'UNKNOWNTAN',
-            deductorName: row.deductorName,
-            section: row.section || '194',
-            headOfIncome: 'Total Income',
-            grossReceipt: row.grossAmount,
-            tdsDeducted: row.tdsAmount,
-            tdsClaimedThisYear: row.tdsAmount,
-            unclaimedBroughtForward: 0,
-            source: 'portal_prefill',
-          });
-        }
+        pushCanonicalTds({
+          tan: row.tan || 'UNKNOWNTAN',
+          deductorName: row.deductorName,
+          section: row.section || '194',
+          headOfIncome: 'Total Income',
+          grossReceipt: row.grossAmount,
+          tdsDeducted: row.tdsAmount,
+          tdsClaimedThisYear: row.tdsAmount,
+          source: 'portal_prefill',
+        });
       }
-    } else if (target.form26AsExtract?.partARows && target.form26AsExtract.partARows.length > 0) {
+    }
+    if (target.form26AsExtract) {
       for (const row of target.form26AsExtract.partARows) {
         const amt = row.tdsDeposited ?? row.taxDeducted ?? 0;
-        if (!baseCanon.tdsRows.some((x) => x.tan === row.deductorTan && x.tdsClaimedThisYear === amt)) {
-          baseCanon.tdsRows.push({
-            id: `tds-${uid()}`,
-            tan: row.deductorTan || 'UNKNOWNTAN',
-            deductorName: row.deductorName,
-            section: row.sectionCode || '194',
-            headOfIncome: 'Form 26AS Credit',
-            grossReceipt: row.amountPaidCredited || 0,
-            tdsDeducted: row.taxDeducted || amt,
-            tdsClaimedThisYear: amt,
-            unclaimedBroughtForward: 0,
-            source: 'form_26as',
+        pushCanonicalTds({
+          tan: row.deductorTan || 'UNKNOWNTAN',
+          deductorName: row.deductorName,
+          section: row.sectionCode || '194',
+          headOfIncome: 'Form 26AS Credit',
+          grossReceipt: row.amountPaidCredited || 0,
+          tdsDeducted: row.taxDeducted || amt,
+          tdsClaimedThisYear: amt,
+          source: 'form_26as',
+        });
+      }
+      for (const tcs of target.form26AsExtract.partBCollectorRows) {
+        const amt = tcs.tdsDeposited ?? tcs.taxDeducted ?? 0;
+        pushCanonicalTcs({
+          tan: tcs.deductorTan || 'UNKNOWNTAN',
+          collectorName: tcs.deductorName || 'TCS Collector',
+          section: tcs.sectionCode || '206C',
+          grossReceipt: tcs.amountPaidCredited || 0,
+          tcsCollected: amt,
+          tcsClaimedThisYear: amt,
+          source: 'form_26as',
+        });
+      }
+    }
+    if (target.form168Extract) {
+      for (const row of target.form168Extract.tdsRows) {
+        const amt = row.tdsDeposited ?? row.taxDeducted ?? 0;
+        pushCanonicalTds({
+          tan: row.deductorTan || 'UNKNOWNTAN',
+          deductorName: row.deductorName,
+          section: row.sectionCode || '392/194',
+          headOfIncome: 'Form 168 (Act 2025)',
+          grossReceipt: row.amountPaidCredited || 0,
+          tdsDeducted: row.taxDeducted || amt,
+          tdsClaimedThisYear: amt,
+          source: 'ais',
+        });
+      }
+      for (const tcs of target.form168Extract.tcsRows) {
+        const amt = tcs.tdsDeposited ?? tcs.taxDeducted ?? 0;
+        pushCanonicalTcs({
+          tan: tcs.deductorTan || 'UNKNOWNTAN',
+          collectorName: tcs.deductorName || 'Form 168 Collector',
+          section: tcs.sectionCode || '206C',
+          grossReceipt: tcs.amountPaidCredited || 0,
+          tcsCollected: amt,
+          tcsClaimedThisYear: amt,
+          source: 'ais',
+        });
+      }
+    }
+    if (target.form16Extract && (target.form16Extract.totalTaxDeducted || target.form16Extract.totalTdsDeposited)) {
+      const f16Tds = target.form16Extract.totalTdsDeposited ?? target.form16Extract.totalTaxDeducted ?? 0;
+      pushCanonicalTds({
+        tan: target.form16Extract.employerTan || target.tan || 'UNKNOWNTAN',
+        deductorName: target.form16Extract.employerName || 'Employer (Form 16)',
+        section: '192',
+        headOfIncome: 'Salaries',
+        grossReceipt: sal,
+        tdsDeducted: target.form16Extract.totalTaxDeducted ?? f16Tds,
+        tdsClaimedThisYear: f16Tds,
+        source: 'manual',
+      });
+    }
+    if (target.form16AExtract) {
+      const f16a = target.form16AExtract;
+      if (target.documentCategory === 'Form133') {
+        const tcsAmt = f16a.totalTdsDeposited ?? f16a.totalTdsDeducted ?? 0;
+        pushCanonicalTcs({
+          tan: f16a.deductorTan || target.tan || 'UNKNOWNTAN',
+          collectorName: f16a.deductorName || 'Form 133 Collector',
+          grossReceipt: f16a.totalAmountPaidCredited || 0,
+          tcsCollected: tcsAmt,
+          tcsClaimedThisYear: tcsAmt,
+          source: 'manual',
+        });
+      } else {
+        const f16aTds = f16a.totalTdsDeposited ?? f16a.totalTdsDeducted ?? 0;
+        pushCanonicalTds({
+          tan: f16a.deductorTan || target.tan || 'UNKNOWNTAN',
+          deductorName: f16a.deductorName || `Deductor (${target.documentCategory})`,
+          section: f16a.sectionCode || '194J',
+          headOfIncome: 'Other Sources / Business',
+          grossReceipt: f16a.totalAmountPaidCredited || 0,
+          tdsDeducted: f16a.totalTdsDeducted ?? f16aTds,
+          tdsClaimedThisYear: f16aTds,
+          source: 'manual',
+        });
+      }
+    }
+    if (target.aisExtract?.lines && target.aisExtract.lines.length > 0) {
+      for (const l of target.aisExtract.lines) {
+        if ((l.tdsOrTcsAmount || 0) > 0) {
+          pushCanonicalTds({
+            tan: (l.sourceTanOrPan && /^[A-Z]{4}[0-9]{5}[A-Z]$/.test(l.sourceTanOrPan)) ? l.sourceTanOrPan : 'UNKNOWNTAN',
+            deductorName: l.sourceName || l.description || 'AIS Reporting Entity',
+            section: l.informationCode || '194',
+            headOfIncome: l.category || 'AIS Reported',
+            grossReceipt: l.reportedAmount || 0,
+            tdsDeducted: l.tdsOrTcsAmount || 0,
+            tdsClaimedThisYear: l.tdsOrTcsAmount || 0,
+            source: 'ais',
           });
         }
       }
     }
-    if (target.itrExtract?.challans && target.itrExtract.challans.length > 0) {
-      for (const ch of target.itrExtract.challans) {
-        if (!baseCanon.advanceAndSelfTaxRows.some((x) => x.bsrCode === ch.bsrCode && x.challanSerialNo === ch.challanSerialNo && x.amount === ch.amount)) {
-          baseCanon.advanceAndSelfTaxRows.push({
-            id: `it-${uid()}`,
-            bsrCode: ch.bsrCode,
-            dateOfDeposit: ch.dateOfDeposit || todayISO(),
-            challanSerialNo: ch.challanSerialNo,
-            amount: ch.amount,
-            source: 'portal_prefill',
-          });
-        }
+
+    // Challans onto Canonical Return
+    const pushCanonicalChallan = (bsrCode: string, dateOfDeposit: string, challanSerialNo: string, amount: number, source: FieldProvenanceSource) => {
+      if (amount <= 0) return;
+      const dup = baseCanon.advanceAndSelfTaxRows.some(
+        (x) =>
+          x.bsrCode === bsrCode &&
+          x.challanSerialNo === challanSerialNo &&
+          Math.abs((x.amount || 0) - amount) <= 1
+      );
+      if (!dup) {
+        baseCanon.advanceAndSelfTaxRows.push({
+          id: `it-${uid()}`,
+          bsrCode: bsrCode || '0000000',
+          dateOfDeposit: dateOfDeposit || todayISO(),
+          challanSerialNo: challanSerialNo || '00001',
+          amount: Math.round(amount),
+          source,
+        });
       }
+    };
+    for (const ch of target.itrExtract?.challans || []) {
+      pushCanonicalChallan(ch.bsrCode, ch.dateOfDeposit || todayISO(), ch.challanSerialNo, ch.amount, 'portal_prefill');
     }
+    for (const ch of target.form26AsExtract?.partCChallanRows || []) {
+      pushCanonicalChallan(ch.bsrCode, ch.challanDate || todayISO(), ch.challanSerialNo, ch.amountDeposited || 0, 'form_26as');
+    }
+    for (const ch of target.form168Extract?.taxesPaidRows || []) {
+      pushCanonicalChallan(ch.bsrCode, ch.challanDate || todayISO(), ch.challanSerialNo, ch.amountDeposited || 0, 'ais');
+    }
+    for (const ch of target.form168Extract?.regularAssessmentTaxes || []) {
+      pushCanonicalChallan(ch.bsrCode, ch.challanDate || todayISO(), ch.challanSerialNo, ch.amountDeposited || 0, 'ais');
+    }
+    if (target.documentCategory === 'TaxChallan' && sup && (sup.taxDeductedOrPaid || sup.grossAmount)) {
+      pushCanonicalChallan(
+        sup.bsrCode || '0000000',
+        sup.challanDate || todayISO(),
+        sup.challanSerialNo || '00001',
+        sup.taxDeductedOrPaid || sup.grossAmount || 0,
+        'manual'
+      );
+    }
+
+    // Bank Accounts onto Canonical Return
     if (target.itrExtract?.bankAccounts && target.itrExtract.bankAccounts.length > 0) {
       for (const bk of target.itrExtract.bankAccounts) {
         if (!baseCanon.bankAccounts.some((x) => x.accountNumber === bk.accountNo && x.ifsc === bk.ifsc)) {
@@ -4018,19 +5386,26 @@ export function syncDocumentIntelligenceRecordToPracticeState(params: {
         }
       }
     }
-    if (target.rawJsonString && isItrDoc) {
-      try {
-        const parsed = JSON.parse(target.rawJsonString);
-        if (parsed?.ITR) baseCanon.preservedRootJson = parsed;
-      } catch {
-        // ignore invalid json
+    if (target.bankExtract?.accountNumberMasked && target.bankExtract.ifscCode) {
+      if (!baseCanon.bankAccounts.some((x) => x.accountNumber === target.bankExtract!.accountNumberMasked && x.ifsc === target.bankExtract!.ifscCode)) {
+        baseCanon.bankAccounts.push({
+          id: `bk-${uid()}`,
+          bankName: target.bankExtract.bankName || 'Bank Account',
+          ifsc: target.bankExtract.ifscCode,
+          accountNumber: target.bankExtract.accountNumberMasked,
+          accountType: 'Savings',
+          useForRefund: baseCanon.bankAccounts.length === 0,
+          source: 'manual',
+        });
       }
     }
+
     baseCanon.lastSavedAt = now;
     computeCanonicalReturnTaxSummary(baseCanon);
+    baseCanon.reconciliationItems = buildReturnReconciliation(baseCanon);
     updatedCanonical[canonKey] = baseCanon;
 
-    // 4. Sync Challan 280 Register from Schedule IT / Form 26AS Part C
+    // 4. Sync Challan 280 Register from Schedule IT / Form 26AS Part C / Form 168 / TaxChallan
     const incomingChallans: TaxChallan280Record[] = [];
     for (const ch of target.itrExtract?.challans || []) {
       if (ch.amount > 0) {
@@ -4074,6 +5449,49 @@ export function syncDocumentIntelligenceRecordToPracticeState(params: {
         });
       }
     }
+    for (const pC of target.form168Extract?.taxesPaidRows || []) {
+      if ((pC.amountDeposited || 0) > 0) {
+        incomingChallans.push({
+          id: `ch280-${uid()}`,
+          code: resolvedClientCode,
+          fy: targetFy,
+          pan: target.pan || clientObj?.pan || '',
+          paymentType: /300|self/i.test(pC.minorHead) ? 'Self-Assessment Tax (300)' : 'Advance Tax Q4',
+          bsrCode: pC.bsrCode || '0000000',
+          challanNo: pC.challanSerialNo || '00001',
+          depositDate: pC.challanDate || todayISO(),
+          taxAmount: Math.round(pC.amountDeposited || 0),
+          surcharge: 0,
+          cess: 0,
+          interest: 0,
+          totalAmount: Math.round(pC.amountDeposited || 0),
+          status: 'Verified',
+          remarks: `Extracted from Form 168 (${target.originalFileName})`,
+        });
+      }
+    }
+    if (target.documentCategory === 'TaxChallan' && sup && (sup.taxDeductedOrPaid || sup.grossAmount)) {
+      const chAmt = Math.round(sup.taxDeductedOrPaid || sup.grossAmount || 0);
+      if (chAmt > 0) {
+        incomingChallans.push({
+          id: `ch280-${uid()}`,
+          code: resolvedClientCode,
+          fy: targetFy,
+          pan: target.pan || clientObj?.pan || '',
+          paymentType: sup.subType === 'SelfAssessmentChallan' ? 'Self-Assessment Tax (300)' : 'Advance Tax Q4',
+          bsrCode: sup.bsrCode || '0000000',
+          challanNo: sup.challanSerialNo || '00001',
+          depositDate: sup.challanDate || todayISO(),
+          taxAmount: chAmt,
+          surcharge: 0,
+          cess: 0,
+          interest: 0,
+          totalAmount: chAmt,
+          status: 'Verified',
+          remarks: `Extracted from Tax Challan (${target.originalFileName})`,
+        });
+      }
+    }
     for (const ch of incomingChallans) {
       const dup = updatedChallans.some(
         (existing) =>
@@ -4085,10 +5503,78 @@ export function syncDocumentIntelligenceRecordToPracticeState(params: {
       );
       if (!dup) updatedChallans = [ch, ...updatedChallans];
     }
+
+    // 4B. Sync TdsReconRecord items for 26AS / Form 168 Credits Recon workspace
+    const incomingReconRows: TdsReconRecord[] = [];
+    for (const r of target.form26AsExtract?.partARows || []) {
+      const amt = Math.round(r.tdsDeposited ?? r.taxDeducted ?? 0);
+      const gross = Math.round(r.amountPaidCredited || 0);
+      if (amt <= 0) continue;
+      incomingReconRows.push({
+        id: `recon-${uid()}`,
+        code: resolvedClientCode,
+        fy: targetFy,
+        q: 'Q4',
+        partyName: r.deductorName || 'Deductor',
+        pan: target.pan || clientObj?.pan || '',
+        section: r.sectionCode || '194',
+        invoiceRef: r.deductorTan || target.originalFileName,
+        booksGross: gross,
+        tracesGross: gross,
+        booksTds: Math.round(r.taxDeducted || amt),
+        tracesTds: amt,
+        status: Math.abs((r.taxDeducted || amt) - amt) <= 1 ? 'Matched' : 'Amount Difference',
+        actionTaken: 'Auto-synced from Document Intelligence',
+        remarks: `26AS Sync (${r.deductorTan || 'TAN N/A'} · ${target.originalFileName})`,
+        updatedAt: now,
+      });
+    }
+    for (const r of target.form168Extract?.tdsRows || []) {
+      const amt = Math.round(r.tdsDeposited ?? r.taxDeducted ?? 0);
+      const gross = Math.round(r.amountPaidCredited || 0);
+      if (amt <= 0) continue;
+      incomingReconRows.push({
+        id: `recon-${uid()}`,
+        code: resolvedClientCode,
+        fy: targetFy,
+        q: 'Q4',
+        partyName: r.deductorName || 'Form 168 Deductor',
+        pan: target.pan || clientObj?.pan || '',
+        section: r.sectionCode || '392/194',
+        invoiceRef: r.deductorTan || target.originalFileName,
+        booksGross: gross,
+        tracesGross: gross,
+        booksTds: Math.round(r.taxDeducted || amt),
+        tracesTds: amt,
+        status: Math.abs((r.taxDeducted || amt) - amt) <= 1 ? 'Matched' : 'Amount Difference',
+        actionTaken: 'Auto-synced from Document Intelligence',
+        remarks: `Form 168 Sync (${r.deductorTan || 'TAN N/A'} · ${target.originalFileName})`,
+        updatedAt: now,
+      });
+    }
+    for (const rc of incomingReconRows) {
+      const dup = updatedReconItems.some(
+        (ex) =>
+          ex.code === rc.code &&
+          ex.fy === rc.fy &&
+          ex.partyName === rc.partyName &&
+          ex.section === rc.section &&
+          ex.tracesTds === rc.tracesTds
+      );
+      if (!dup) updatedReconItems = [rc, ...updatedReconItems];
+    }
   }
 
-  // 5. Upsert Direct Tax Repository Document (`documents`)
+  // 5. Upsert Direct Tax Repository Document (`documents`) + Central Document Vault (`centralDocuments`)
   const vaultDocId = `docint-${target.docId}`;
+  const docMetricsSummary = [
+    fin.grossTotalIncome !== null ? `GTI ₹${Math.round(fin.grossTotalIncome).toLocaleString('en-IN')}` : '',
+    fin.tdsAmount !== null ? `TDS ₹${Math.round(fin.tdsAmount).toLocaleString('en-IN')}` : '',
+    fin.taxableIncome !== null ? `Taxable ₹${Math.round(fin.taxableIncome).toLocaleString('en-IN')}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
   const vaultEntry: ComplianceDocument = {
     id: vaultDocId,
     code: resolvedClientCode,
@@ -4104,47 +5590,60 @@ export function syncDocumentIntelligenceRecordToPracticeState(params: {
     fileSize: `${(target.fileSizeBytes / 1024).toFixed(1)} KB`,
     version: target.versionNumber,
     status: markApproved ? 'Verified' : 'Pending Review',
-    remarks: `${target.documentCategory} · AY ${targetAy} · PAN ${target.pan || 'N/A'}`,
+    remarks: `${target.documentCategory} · AY ${targetAy} · PAN ${target.pan || 'N/A'}${docMetricsSummary ? ` · ${docMetricsSummary}` : ''}`,
     updatedAt: now,
     linkedImportId: `di-${target.docId}`,
+    sha256Hash: target.sha256Hash,
+    fileSizeBytes: target.fileSizeBytes,
+    mimeType: target.mimeType,
+    analysisSummary: `${target.documentCategory} (${target.detectedFormat}) · AY ${targetAy} · ${docMetricsSummary || target.extractionStatus}`,
+    detectedIdentifiers: {
+      pan: target.pan || undefined,
+      tan: target.tan || undefined,
+      gstin: target.gstin || undefined,
+      fy: targetFy,
+      docType: `${target.documentCategory} (AY ${targetAy})`,
+    },
   };
   const docIdx = updatedDocs.findIndex((d) => d.id === vaultDocId);
   if (docIdx >= 0) updatedDocs[docIdx] = vaultEntry;
   else updatedDocs = [vaultEntry, ...updatedDocs];
 
-  // 6. Upsert Historical IT Import Log (`itImports`) for compatibility with legacy counters
-  const legacyType: ItImportedRecord['docType'] =
-    target.documentCategory === 'AIS'
-      ? 'AIS'
-      : target.documentCategory === 'TIS'
-      ? 'TIS'
-      : target.documentCategory === 'Form26AS'
-      ? 'Form26AS'
-      : 'PrefilledITR';
-  const legacyId = `di-${target.docId}`;
-  const legacyEntry: ItImportedRecord = {
-    id: legacyId,
-    timestamp: target.uploadedAt,
-    docType: legacyType,
-    fileName: target.originalFileName,
-    code: resolvedClientCode,
-    pan: target.pan || '',
-    ay: targetAy,
-    fy: targetFy,
-    mappedFieldsCount: Object.values(fin).filter((v) => v !== null && v !== undefined).length,
-    summary: `${target.documentCategory} synced (${resolvedClientCode} · PAN ${target.pan || 'N/A'} · AY ${targetAy})`,
-    mappedSummary: [
-      { field: 'Gross Total Income', target: 'Computation', value: formatFinancialValue(fin.grossTotalIncome) },
-      { field: 'Taxable Income', target: 'ITR Filing', value: formatFinancialValue(fin.taxableIncome) },
-      { field: 'TDS Credit', target: '26AS / Computation', value: formatFinancialValue(fin.tdsAmount) },
-    ],
-    unmappedData: target.unmappedKeys.slice(0, 40).map((k) => ({ keyPath: k, valuePreview: 'Preserved' })),
-    linkedDocumentId: vaultDocId,
-    linkedCompId: appliedToId,
-  };
-  const impIdx = updatedItImports.findIndex((i) => i.id === legacyId);
-  if (impIdx >= 0) updatedItImports[impIdx] = legacyEntry;
-  else updatedItImports = [legacyEntry, ...updatedItImports];
+  // 6. Upsert Historical IT Import Log (`itImports`) when financial sync occurred
+  if (!vaultOnlyForUnverified) {
+    const legacyType: ItImportedRecord['docType'] =
+      target.documentCategory === 'AIS'
+        ? 'AIS'
+        : target.documentCategory === 'TIS'
+        ? 'TIS'
+        : target.documentCategory === 'Form26AS'
+        ? 'Form26AS'
+        : 'PrefilledITR';
+    const legacyId = `di-${target.docId}`;
+    const legacyEntry: ItImportedRecord = {
+      id: legacyId,
+      timestamp: target.uploadedAt,
+      docType: legacyType,
+      fileName: target.originalFileName,
+      code: resolvedClientCode,
+      pan: target.pan || '',
+      ay: targetAy,
+      fy: targetFy,
+      mappedFieldsCount: Object.values(fin).filter((v) => v !== null && v !== undefined).length,
+      summary: `${target.documentCategory} synced (${resolvedClientCode} · PAN ${target.pan || 'N/A'} · AY ${targetAy})`,
+      mappedSummary: [
+        { field: 'Gross Total Income', target: 'Computation', value: formatFinancialValue(fin.grossTotalIncome) },
+        { field: 'Taxable Income', target: 'ITR Filing', value: formatFinancialValue(fin.taxableIncome) },
+        { field: 'TDS Credit', target: '26AS / Computation', value: formatFinancialValue(fin.tdsAmount) },
+      ],
+      unmappedData: target.unmappedKeys.slice(0, 40).map((k) => ({ keyPath: k, valuePreview: 'Preserved' })),
+      linkedDocumentId: vaultDocId,
+      linkedCompId: appliedToId,
+    };
+    const impIdx = updatedItImports.findIndex((i) => i.id === legacyId);
+    if (impIdx >= 0) updatedItImports[impIdx] = legacyEntry;
+    else updatedItImports = [legacyEntry, ...updatedItImports];
+  }
 
   const nextRecords = records.map((r) =>
     r.docId === docId
@@ -4152,25 +5651,29 @@ export function syncDocumentIntelligenceRecordToPracticeState(params: {
           ...r,
           clientCode: resolvedClientCode,
           clientName: resolvedClientName,
-          reviewStatus: (markApproved
+          reviewStatus: (vaultOnlyForUnverified
+            ? r.reviewStatus
+            : markApproved
             ? 'Applied to Return'
             : r.reviewStatus === 'PAN Mismatch Blocked'
             ? 'Pending Review'
             : r.reviewStatus) as DocumentIntelligenceRecord['reviewStatus'],
           reviewerComments: comments !== undefined ? comments : r.reviewerComments,
-          approvedBy: markApproved ? actorName : r.approvedBy,
-          approvedAt: markApproved ? now : r.approvedAt,
+          approvedBy: markApproved && !vaultOnlyForUnverified ? actorName : r.approvedBy,
+          approvedAt: markApproved && !vaultOnlyForUnverified ? now : r.approvedAt,
           appliedToReturnId: appliedToId || r.appliedToReturnId,
-          appliedAt: now,
+          appliedAt: vaultOnlyForUnverified ? r.appliedAt : now,
           auditHistory: [
             {
               id: uid(),
               timestamp: now,
-              stage: (markApproved ? 'Approve' : 'Upload') as 'Approve' | 'Upload',
+              stage: (markApproved && !vaultOnlyForUnverified ? 'Approve' : 'Upload') as 'Approve' | 'Upload',
               actor: actorName,
-              summary: markApproved
-                ? `Approved & synced verified data across Direct Tax Suite (${resolvedClientCode}, FY ${targetFy})`
-                : `Auto-synced extracted data to Direct Tax modules (${resolvedClientCode}, FY ${targetFy})`,
+              summary: vaultOnlyForUnverified
+                ? `Created/linked client ${resolvedClientCode} & archived ${target.originalFileName} to Central Vault (pending manual verification before Direct Tax posting)`
+                : markApproved
+                ? `Approved & synced verified data across Direct Tax Suite & Client Vault (${resolvedClientCode}, FY ${targetFy})`
+                : `Auto-synced extracted data to Direct Tax modules & Client Vault (${resolvedClientCode}, FY ${targetFy})`,
             },
             ...r.auditHistory,
           ],
@@ -4181,57 +5684,281 @@ export function syncDocumentIntelligenceRecordToPracticeState(params: {
 
   const reconciliations = buildDocumentReconciliations(nextRecords, updatedComps);
 
-  return {
-    nextState: {
-      ...state,
-      clients: updatedClients,
-      documentIntelligenceRecords: nextRecords,
-      taxComputations: updatedComps,
-      itrFilings: updatedItrs,
-      canonicalItrReturns: updatedCanonical,
-      itChallans280: updatedChallans,
-      documents: updatedDocs,
-      itImports: updatedItImports,
-      documentReconciliations: reconciliations,
+  const preVaultState: AppState = {
+    ...state,
+    clients: updatedClients,
+    deductors: updatedDeductors,
+    documentIntelligenceRecords: nextRecords.map((r) =>
+      r.docId === docId
+        ? {
+            ...r,
+            processingStage16: resolve16StageProcessingStatus(
+              {
+                ...r,
+                appliedAt: vaultOnlyForUnverified ? r.appliedAt : now,
+                appliedToReturnId: appliedToId || r.appliedToReturnId,
+              },
+              reconciliations.some((rec) => rec.sourceDocIds.includes(docId) && rec.status !== 'Matched')
+            ),
+            verification5Layer: run5LayerDocumentVerification(r, reconciliations),
+          }
+        : r
+    ),
+    taxComputations: updatedComps,
+    itrFilings: updatedItrs,
+    canonicalItrReturns: updatedCanonical,
+    itChallans280: updatedChallans,
+    reconItems: updatedReconItems,
+    documents: updatedDocs,
+    itImports: updatedItImports,
+    documentReconciliations: reconciliations,
+  };
+
+  // Index into Central Document Vault (`centralDocuments` + `documentAuditLogs` + `clientSyncLogs`) with origin Suite sharing & 1:1 Client Master sync
+  const withSyncDoc = syncSuiteDocToCentralRepo(
+    preVaultState,
+    vaultEntry,
+    actorName || 'Document Intelligence'
+  );
+  const centralOutcome = registerRecognizedUploadIntoState(withSyncDoc, {
+    fileName: target.originalFileName,
+    mimeType: target.mimeType || 'application/octet-stream',
+    fileSizeBytes: target.fileSizeBytes,
+    sha256Hash: target.sha256Hash,
+    textSample: target.rawJsonString || target.rawTextSnippet,
+    originSuiteId: 'incometax',
+    sourceUploader: 'Income Tax Document Intelligence',
+    clientCodeHint: resolvedClientCode,
+    fyHint: targetFy,
+    linkedLegacyDocId: vaultDocId,
+    actorName: actorName || 'Document Intelligence',
+    hints: {
+      pan: target.pan || undefined,
+      tan: target.tan || undefined,
+      gstin: target.gstin || undefined,
+      entityName: resolvedClientName || target.extractedTaxpayerName || undefined,
+      address: target.clientContact?.address || undefined,
+      email: target.clientContact?.email || undefined,
+      mobile: target.clientContact?.mobile || target.clientContact?.phone || undefined,
     },
+  });
+
+  // Grant linked suite access on the central vault record without duplicating physical files
+  let finalState = centralOutcome.nextState;
+  const linkedSuiteIds: ManagedSuiteId[] = (target.linkedSuites || []).filter(
+    (s): s is ManagedSuiteId => s !== 'incometax'
+  ) as ManagedSuiteId[];
+  if (linkedSuiteIds.length > 0 && centralOutcome.record) {
+    const centralId = centralOutcome.record.id;
+    finalState = {
+      ...finalState,
+      centralDocuments: (finalState.centralDocuments || []).map((cd) => {
+        if (cd.id !== centralId) return cd;
+        const existingShares = [...(cd.sharedWithSuites || [])];
+        for (const sid of linkedSuiteIds) {
+          if (!existingShares.some((g) => g.suiteId === sid && !g.revoked)) {
+            existingShares.push({
+              suiteId: sid,
+              accessLevel: 'Use & Import',
+              canView: true,
+              canDownload: true,
+              canImportData: true,
+              sharedBy: actorName || 'Document Intelligence',
+              sharedAt: now,
+              remarks: `Auto-linked via Document Intelligence (${target.documentCategory})`,
+            });
+          }
+        }
+        return {
+          ...cd,
+          sharedWithSuites: existingShares,
+          updatedAt: now,
+        };
+      }),
+    };
+  }
+
+  // Linked Domain B-G suite sync (deduped cleanly by source file / docId)
+  if (!vaultOnlyForUnverified) {
+    if (target.gstExtract && (target.gstExtract.invoices.length > 0 || target.gstExtract.taxableTurnover !== null)) {
+      const existingReg = finalState.gstRegisters || [];
+      const newInvoices = target.gstExtract.invoices
+        .slice(0, 500)
+        .filter((inv) => !existingReg.some((ex) => ex.code === resolvedClientCode && ex.invoiceNo === inv.invoiceNo && ex.partyGstin === inv.partyGstin))
+        .map((inv) => ({
+          id: `greg-${docId}-${inv.id}`,
+          code: resolvedClientCode,
+          fy: targetFy,
+          period: target.gstExtract?.period || 'Annual',
+          registerType: (target.gstExtract?.returnType === 'GSTR-2B' || target.gstExtract?.returnType === 'PurchaseRegister'
+            ? 'Purchase'
+            : 'Sales') as 'Sales' | 'Purchase',
+          supplyCategory: 'B2B' as const,
+          partyGstin: inv.partyGstin || '',
+          partyName: inv.partyName || 'GST Party',
+          invoiceNo: inv.invoiceNo || `INV-${inv.id.slice(-5)}`,
+          invoiceDate: inv.invoiceDate || todayISO(),
+          placeOfSupply: inv.placeOfSupply || '27-Maharashtra',
+          hsnCode: inv.hsnSac || '9983',
+          taxRate: 18,
+          taxableValue: Math.round(inv.taxableValue || 0),
+          igst: Math.round(inv.igst || 0),
+          cgst: Math.round(inv.cgst || 0),
+          sgst: Math.round(inv.sgst || 0),
+          cess: Math.round(inv.cess || 0),
+          itcEligible: true,
+          remarks: `Linked from ${target.originalFileName}`,
+        }));
+      if (newInvoices.length > 0) {
+        finalState = { ...finalState, gstRegisters: [...newInvoices, ...existingReg] };
+      }
+    }
+
+    if (target.bankExtract && target.bankExtract.sampleTransactions.length > 0) {
+      const existingBankLines = finalState.bankStatementLines || [];
+      const alreadyImported = existingBankLines.some((bl) => bl.batchId === `di-${docId}`);
+      if (!alreadyImported) {
+        const mappedBankLines = target.bankExtract.sampleTransactions.slice(0, 2000).map((tx, idx) => ({
+          id: `bsl-${docId}-${idx}`,
+          batchId: `di-${docId}`,
+          code: resolvedClientCode,
+          bankAccountId: target.bankExtract?.accountNumberMasked || 'PRIMARY',
+          fy: targetFy,
+          txnDate: tx.date || todayISO(),
+          valueDate: tx.date || todayISO(),
+          narration: tx.narration,
+          debit: Math.round(tx.debit || 0),
+          credit: Math.round(tx.credit || 0),
+          balance: Math.round(tx.balance || 0),
+          category: /interest|dividend/i.test(tx.narration) ? 'Interest / Income' : 'Operating',
+          reconciliationStatus: 'Unreconciled' as const,
+          remarks: `Linked from ${target.originalFileName}`,
+        }));
+        finalState = {
+          ...finalState,
+          bankStatementLines: [...mappedBankLines, ...existingBankLines] as any,
+        };
+      }
+    }
+
+    if (target.foreignTaxExtract && (target.foreignTaxExtract.grossForeignAmount !== null || target.foreignTaxExtract.inrEquivalent !== null)) {
+      const existingForeign = finalState.globalForeignIncomes || [];
+      const dupFx = existingForeign.some((f: any) => f.sourceDocId === docId);
+      if (!dupFx) {
+        finalState = {
+          ...finalState,
+          globalForeignIncomes: [
+            {
+              id: `gfi-${docId}`,
+              sourceDocId: docId,
+              code: resolvedClientCode,
+              fy: targetFy,
+              country: target.foreignTaxExtract.country || 'United States',
+              incomeType: 'Foreign Income / Remittance',
+              currency: target.foreignTaxExtract.originalCurrency,
+              foreignAmount: target.foreignTaxExtract.grossForeignAmount || 0,
+              exchangeRate: target.foreignTaxExtract.fxRateApplied || 0,
+              inrAmount: target.foreignTaxExtract.inrEquivalent || 0,
+              foreignTaxPaid: target.foreignTaxExtract.foreignTaxPaidInr || 0,
+              remarks: target.foreignTaxExtract.fxConversionNote || `Linked from ${target.originalFileName}`,
+            } as any,
+            ...existingForeign,
+          ],
+        };
+      }
+    }
+  }
+
+  return {
+    nextState: finalState,
     applied: true,
     syncedClientCode: resolvedClientCode,
-    createdClient,
+    createdClient: createdClient || (centralOutcome.clientCreated ? centralOutcome.resolvedClient : undefined),
   };
 }
 
 /**
- * Automatically syncs clean, non-mismatched matched-client records from a newly uploaded
- * multi-file batch across all Direct Tax modules without blocking manual review auditability.
+ * Automatically syncs clean, non-mismatched records from a newly uploaded multi-file
+ * batch across Direct Tax modules & Client Document Vault without blocking manual review auditability.
+ * When `autoCreateClientFromPan` is true, any uploaded document carrying a valid 10-character PAN
+ * auto-creates/enriches its `ClientMaster` + Central Document Vault record even in Auto-Detect mode,
+ * while strictly keeping Partial/OCR/Password/Low-confidence files out of permanent Tax Return computations.
  */
 export function syncCleanBatchRecordsToState(params: {
   state: AppState;
   docIds: string[];
   actorName: string;
-}): { nextState: AppState; syncedCount: number } {
+  autoCreateClientFromPan?: boolean;
+}): {
+  nextState: AppState;
+  syncedCount: number;
+  createdClients: ClientMaster[];
+  syncedClientCodes: string[];
+} {
   let cur = params.state;
   let syncedCount = 0;
+  const createdClients: ClientMaster[] = [];
+  const syncedCodesSet = new Set<string>();
+
   for (const docId of params.docIds) {
     const rec = (cur.documentIntelligenceRecords || []).find((r) => r.docId === docId);
     if (!rec) continue;
     if (rec.panMismatch) continue;
-    // Strict anti-contamination guard: never auto-commit Partial, OCR, Password Required, Failed, or Low-confidence files
-    if (rec.extractionStatus !== 'Extracted') continue;
-    if (rec.validationStatus === 'Failed') continue;
-    if (rec.confidenceLevel === 'Low') continue;
-    if (!rec.clientCode || rec.clientCode === 'UNMAPPED' || rec.clientCode === 'PAN_MISMATCH_REVIEW') continue;
+
+    const isClean =
+      rec.extractionStatus === 'Extracted' &&
+      rec.validationStatus !== 'Failed' &&
+      rec.confidenceLevel !== 'Low';
+
+    const hasValidPan = Boolean(rec.pan && /^[A-Z]{5}[0-9]{4}[A-Z]$/.test(rec.pan.toUpperCase()));
+    const hasMappedClient = Boolean(
+      rec.clientCode && rec.clientCode !== 'UNMAPPED' && rec.clientCode !== 'PAN_MISMATCH_REVIEW'
+    );
+
+    if (!isClean) {
+      // Anti-contamination guard: Partial / OCR / Password Required / Failed / Low-confidence files
+      // NEVER auto-commit to Tax Computation or ITR Return, but if `autoCreateClientFromPan` & valid PAN,
+      // create ClientMaster + store Pending Review copy in Central Document Vault.
+      if (params.autoCreateClientFromPan && hasValidPan) {
+        const vaultOnly = syncDocumentIntelligenceRecordToPracticeState({
+          state: cur,
+          docId,
+          actorName: params.actorName,
+          markApproved: false,
+          createClientIfMissing: true,
+          vaultOnlyForUnverified: true,
+        });
+        if (vaultOnly.applied) {
+          cur = vaultOnly.nextState;
+          if (vaultOnly.createdClient) createdClients.push(vaultOnly.createdClient);
+          if (vaultOnly.syncedClientCode) syncedCodesSet.add(vaultOnly.syncedClientCode);
+        }
+      }
+      continue;
+    }
+
+    if (!hasMappedClient && !(params.autoCreateClientFromPan && hasValidPan)) continue;
+
     const res = syncDocumentIntelligenceRecordToPracticeState({
       state: cur,
       docId,
       actorName: params.actorName,
       markApproved: false,
+      createClientIfMissing: Boolean(params.autoCreateClientFromPan),
     });
     if (res.applied) {
       cur = res.nextState;
       syncedCount++;
+      if (res.createdClient) createdClients.push(res.createdClient);
+      if (res.syncedClientCode) syncedCodesSet.add(res.syncedClientCode);
     }
   }
-  return { nextState: cur, syncedCount };
+  return {
+    nextState: cur,
+    syncedCount,
+    createdClients,
+    syncedClientCodes: Array.from(syncedCodesSet),
+  };
 }
 
 /**

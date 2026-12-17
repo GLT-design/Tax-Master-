@@ -39,6 +39,8 @@ import {
 import { exportNormalizedVouchersToErpJson } from '../../utils/erpConnectorsEngine';
 import { buildAuthHeaders } from '../../utils/sync';
 import { fmtD, money, todayISO, uid } from '../../utils/tds';
+import { uploadFileToServerVault } from '../../utils/fileVaultClient';
+import { registerRecognizedUploadIntoState } from '../../utils/documentRepositoryEngine';
 import { useUiFeedback } from '../UiFeedback';
 import {
   AlertTriangle,
@@ -242,13 +244,46 @@ export const AccountingWorkbenchWorkspace: React.FC<AccountingWorkbenchWorkspace
         notify(`Duplicate upload prevented: SHA-256 hash matches an already staged "${file.name}" batch.`, 'warning');
         return;
       }
-      updateWorkbench(
-        (cur) => ({
-          ...cur,
-          stagedImports: [staged, ...cur.stagedImports].slice(0, 100),
-        }),
-        `Staged ${staged.datasetType} (${staged.validRows} valid rows, ${staged.duplicateRowsSkipped} duplicates skipped)`
-      );
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let serverFileId: string | undefined;
+      try {
+        const vault = await uploadFileToServerVault({
+          fileName: file.name,
+          mimeType: file.type || 'application/octet-stream',
+          bytes,
+          suite: 'Accounting',
+          clientCode: activeClient || 'GENERAL',
+          fy: activeFy,
+          remarks: `Accounting Workbench (${staged.datasetType})`,
+        });
+        if (vault.ok) serverFileId = vault.meta?.fileId;
+      } catch {
+        // non-blocking offline fallback
+      }
+      onMutateAccounting((prev) => {
+        const cur = prev.accountingWorkbench || EMPTY_WORKBENCH;
+        const withStaged: AppState = {
+          ...prev,
+          accountingWorkbench: {
+            ...cur,
+            stagedImports: [staged, ...cur.stagedImports].slice(0, 100),
+          },
+        };
+        return registerRecognizedUploadIntoState(withStaged, {
+          fileName: file.name,
+          mimeType: file.type || 'application/octet-stream',
+          bytes,
+          sha256Hash: staged.fileHashSha256,
+          serverFileId,
+          originSuiteId: 'accounting',
+          sourceUploader: 'Accounting Ledger Workbench',
+          clientCodeHint: activeClient && activeClient !== 'DEFAULT' ? activeClient : undefined,
+          fyHint: activeFy,
+          actorName,
+          actorUserId: currentUser?.id,
+          remarks: `Staged ${staged.datasetType} (${staged.validRows} valid rows)`,
+        }).nextState;
+      }, `Staged ${staged.datasetType} (${staged.validRows} valid rows, ${staged.duplicateRowsSkipped} duplicates skipped)`);
       notify(`Staged ${staged.validRows} rows from ${file.name} (${staged.duplicateRowsSkipped} duplicate rows skipped).`, 'success');
     } catch (err: any) {
       notify(err?.message || 'Spreadsheet upload parsing failed.', 'error');
@@ -1171,22 +1206,40 @@ export const AccountingWorkbenchWorkspace: React.FC<AccountingWorkbenchWorkspace
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
           <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5 space-y-3">
             <h3 className="text-sm font-extrabold">Financial Ratios &amp; Funds Flow Summary</h3>
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
               <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-800">
                 <div className="text-slate-500">Current Ratio</div>
-                <div className="text-lg font-black font-mono mt-0.5">{ratiosAndFunds.currentRatio}x</div>
+                <div className="text-base font-black font-mono mt-0.5">
+                  {ratiosAndFunds.currentRatioStrict !== null ? `${ratiosAndFunds.currentRatioStrict}x` : 'Not Available'}
+                </div>
               </div>
               <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-800">
                 <div className="text-slate-500">Debt-Equity Ratio</div>
-                <div className="text-lg font-black font-mono mt-0.5">{ratiosAndFunds.debtEquityRatio}x</div>
+                <div className="text-base font-black font-mono mt-0.5">
+                  {ratiosAndFunds.debtEquityRatioStrict !== null ? `${ratiosAndFunds.debtEquityRatioStrict}x` : 'Not Available'}
+                </div>
+              </div>
+              <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-800">
+                <div className="text-slate-500">Gross Profit Margin</div>
+                <div className="text-base font-black font-mono mt-0.5">
+                  {ratiosAndFunds.grossProfitMarginPctStrict !== null ? `${ratiosAndFunds.grossProfitMarginPctStrict}%` : 'Not Available'}
+                </div>
               </div>
               <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-800">
                 <div className="text-slate-500">Net Profit Margin</div>
-                <div className="text-lg font-black font-mono mt-0.5">{ratiosAndFunds.netProfitMarginPct}%</div>
+                <div className="text-base font-black font-mono mt-0.5">
+                  {ratiosAndFunds.netProfitMarginPctStrict !== null ? `${ratiosAndFunds.netProfitMarginPctStrict}%` : 'Not Available'}
+                </div>
+              </div>
+              <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-800">
+                <div className="text-slate-500">Return on Equity (ROE)</div>
+                <div className="text-base font-black font-mono mt-0.5">
+                  {ratiosAndFunds.returnOnEquityPctStrict !== null ? `${ratiosAndFunds.returnOnEquityPctStrict}%` : 'Not Available'}
+                </div>
               </div>
               <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-800">
                 <div className="text-slate-500">Net Working Capital</div>
-                <div className="text-lg font-black font-mono mt-0.5">{money(ratiosAndFunds.workingCapital)}</div>
+                <div className="text-base font-black font-mono mt-0.5">{money(ratiosAndFunds.workingCapital)}</div>
               </div>
             </div>
           </div>
@@ -1465,6 +1518,7 @@ export const AccountingWorkbenchWorkspace: React.FC<AccountingWorkbenchWorkspace
           clientName={clientDisplayName}
           activeFy={activeFy}
           currentUser={currentUser}
+          onMutateState={onMutateAccounting}
         />
       )}
     </div>

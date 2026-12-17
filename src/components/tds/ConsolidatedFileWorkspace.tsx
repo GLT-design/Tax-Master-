@@ -31,6 +31,7 @@ import {
 } from '../../utils/tracesConsolidatedEngine';
 import { uploadFileToServerVault } from '../../utils/fileVaultClient';
 import { hasSuiteFeaturePermission } from '../../utils/accessGovernanceEngine';
+import { registerRecognizedUploadIntoState } from '../../utils/documentRepositoryEngine';
 import { useUiFeedback } from '../UiFeedback';
 
 interface Props {
@@ -177,20 +178,39 @@ export const ConsolidatedFileWorkspace: React.FC<Props> = ({
       setActiveTab('summary');
       setPage(1);
 
-      onMutateState((prev) => ({
-        ...prev,
-        tracesConsolidatedFiles: [saved, ...(prev.tracesConsolidatedFiles || [])],
-        auditLogs: [
-          {
-            id: uid(),
-            timestamp: new Date().toISOString(),
-            module: 'TDS Control' as const,
-            summary: `Imported TRACES Consolidated File ${saved.fileName} (${saved.formCode} ${saved.fy} ${saved.quarter}, ${saved.summary.deducteeCount} deductees) by ${actorName}`,
-            code: saved.code,
+      onMutateState((prev) => {
+        const withConso: AppState = {
+          ...prev,
+          tracesConsolidatedFiles: [saved, ...(prev.tracesConsolidatedFiles || [])],
+          auditLogs: [
+            {
+              id: uid(),
+              timestamp: new Date().toISOString(),
+              module: 'TDS Control' as const,
+              summary: `Imported TRACES Consolidated File ${saved.fileName} (${saved.formCode} ${saved.fy} ${saved.quarter}, ${saved.summary.deducteeCount} deductees) by ${actorName}`,
+              code: saved.code,
+            },
+            ...(prev.auditLogs || []),
+          ].slice(0, 200),
+        };
+        return registerRecognizedUploadIntoState(withConso, {
+          fileName: file.name,
+          mimeType: file.type || 'application/octet-stream',
+          bytes,
+          serverFileId: vaultFileId,
+          originSuiteId: 'tds',
+          sourceUploader: 'TRACES Consolidated File',
+          clientCodeHint: saved.code && saved.code !== 'GENERAL' ? saved.code : undefined,
+          fyHint: saved.fy || ui.fy,
+          actorName,
+          actorUserId: currentUser?.id,
+          hints: {
+            tan: saved.tan || undefined,
+            entityName: saved.deductorName || undefined,
           },
-          ...(prev.auditLogs || []),
-        ].slice(0, 200),
-      }));
+          remarks: `TRACES Conso ${saved.formCode} ${saved.quarter} (${saved.summary.deducteeCount} deductees)`,
+        }).nextState;
+      });
 
       feedback.notify(
         'Consolidated File Extracted',

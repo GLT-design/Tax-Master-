@@ -18,6 +18,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Share2,
   ShieldCheck,
   Sparkles,
   Trash2,
@@ -74,6 +75,7 @@ import { uid } from '../../utils/tds';
 import { ClientDetail360View } from './ClientDetail360View';
 import { ClientPortalCredentialModal } from './ClientPortalCredentialModal';
 import { ClientRegistrationModal, KycRegistrationAttachment } from './ClientRegistrationModal';
+import { ShareDocumentsToSuitesModal } from '../shared/ShareDocumentsToSuitesModal';
 import { useSuiteBackNavigation } from '../SuiteBackContext';
 
 interface CentralizedClientMasterWorkspaceProps {
@@ -129,6 +131,7 @@ export const CentralizedClientMasterWorkspace: React.FC<CentralizedClientMasterW
   const [editingClient, setEditingClient] = useState<ClientMaster | null>(null);
   const [detailClient, setDetailClient] = useState<ClientMaster | null>(null);
   const [credModalClient, setCredModalClient] = useState<ClientMaster | null>(null);
+  const [shareDocsTarget, setShareDocsTarget] = useState<CentralDocumentRecord[]>([]);
 
   useSuiteBackNavigation(
     'cm-subtab',
@@ -407,6 +410,21 @@ export const CentralizedClientMasterWorkspace: React.FC<CentralizedClientMasterW
           localPreviewDataUrl: att.previewDataUrl,
           serverFileId: att.serverFileId,
           vaultOriginalFileName: att.fileName,
+          originSuiteId: 'utilities',
+          sourceUploader: 'Client Master KYC',
+          recognizedClientCreated: !existing,
+          sharedWithSuites: [
+            {
+              suiteId: 'utilities',
+              accessLevel: 'Full Access',
+              canView: true,
+              canDownload: true,
+              canImportData: true,
+              sharedBy: actorName,
+              sharedAt: now,
+              remarks: 'KYC Registration Upload',
+            },
+          ],
           updatedAt: now,
         }));
 
@@ -674,104 +692,76 @@ export const CentralizedClientMasterWorkspace: React.FC<CentralizedClientMasterW
         </div>
       )}
 
-      {/* Clean 4-Metric Architectural Overview Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <button
-          type="button"
-          onClick={() => {
-            setKpiFilter('ALL');
-            setSubTab('directory');
-          }}
-          className="text-left p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-[#DCE3EC] dark:border-slate-800 hover:border-[#0f2145] transition cursor-pointer"
-        >
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Total Client Portfolio</div>
-          <div className="mt-1 flex items-baseline justify-between">
-            <span className="text-2xl font-black font-mono tabular-nums text-[#0f2145] dark:text-white">
-              {kpis.totalClients}
-            </span>
-            <span className="text-[11px] font-mono text-slate-500">
-              {kpis.companyCount} Cos · {kpis.hniCount} HNI
-            </span>
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setKpiFilter((p) => (p === 'ACTIVE' ? 'ALL' : 'ACTIVE'));
-            setSubTab('directory');
-          }}
-          className={`text-left p-3.5 rounded-xl border transition cursor-pointer ${
-            kpiFilter === 'ACTIVE'
-              ? 'bg-emerald-900 text-white border-emerald-900'
-              : 'bg-white dark:bg-slate-900 border-[#DCE3EC] dark:border-slate-800 hover:border-emerald-700'
-          }`}
-        >
-          <div className={`text-[11px] font-bold uppercase tracking-wider ${kpiFilter === 'ACTIVE' ? 'text-emerald-200' : 'text-slate-500'}`}>
-            Active Synced Clients
-          </div>
-          <div className="mt-1 flex items-baseline justify-between">
-            <span className={`text-2xl font-black font-mono tabular-nums ${kpiFilter === 'ACTIVE' ? 'text-white' : 'text-emerald-700 dark:text-emerald-300'}`}>
-              {kpis.activeCount}
-            </span>
-            <span className={`text-[11px] font-mono ${kpiFilter === 'ACTIVE' ? 'text-emerald-200' : 'text-slate-500'}`}>
-              {kpis.inactiveCount} Inactive
-            </span>
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setKpiFilter((p) => (p === 'MISSING_DOCS' ? 'ALL' : 'MISSING_DOCS'));
-            setSubTab('directory');
-          }}
-          className={`text-left p-3.5 rounded-xl border transition cursor-pointer ${
-            kpiFilter === 'MISSING_DOCS' || kpiFilter === 'PENDING_KYC'
-              ? 'bg-[#881337] text-white border-[#881337]'
-              : 'bg-white dark:bg-slate-900 border-[#DCE3EC] dark:border-slate-800 hover:border-[#881337]'
-          }`}
-        >
-          <div className={`text-[11px] font-bold uppercase tracking-wider ${kpiFilter === 'MISSING_DOCS' ? 'text-rose-200' : 'text-slate-500'}`}>
-            KYC &amp; Missing Docs Watch
-          </div>
-          <div className="mt-1 flex items-baseline justify-between">
-            <span className={`text-2xl font-black font-mono tabular-nums ${kpiFilter === 'MISSING_DOCS' ? 'text-white' : 'text-[#881337] dark:text-rose-300'}`}>
-              {kpis.missingDocsClientCount}
-            </span>
-            <span className={`text-[11px] font-mono ${kpiFilter === 'MISSING_DOCS' ? 'text-rose-200' : 'text-slate-500'}`}>
-              {kpis.pendingKycCount} KYC Pending
-            </span>
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setKpiFilter((p) => (p === 'PENDING_CREDS' ? 'ALL' : 'PENDING_CREDS'));
-            setSubTab('directory');
-          }}
-          className={`text-left p-3.5 rounded-xl border transition cursor-pointer ${
-            kpiFilter === 'PENDING_CREDS'
-              ? 'bg-amber-800 text-white border-amber-800'
-              : 'bg-white dark:bg-slate-900 border-[#DCE3EC] dark:border-slate-800 hover:border-amber-600'
-          }`}
-        >
-          <div className={`text-[11px] font-bold uppercase tracking-wider ${kpiFilter === 'PENDING_CREDS' ? 'text-amber-100' : 'text-slate-500'}`}>
-            Portal Vault Attention
-          </div>
-          <div className="mt-1 flex items-baseline justify-between">
-            <span className={`text-2xl font-black font-mono tabular-nums ${kpiFilter === 'PENDING_CREDS' ? 'text-white' : 'text-amber-700 dark:text-amber-300'}`}>
-              {kpis.pendingPortalCredsCount}
-            </span>
-            <span className={`text-[11px] font-mono ${kpiFilter === 'PENDING_CREDS' ? 'text-amber-100' : 'text-slate-500'}`}>
-              Need Login Verification
-            </span>
-          </div>
-        </button>
+      {/* 15 Interactive Practice & Client Master KPI Cards */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+        {([
+          { key: 'ALL', label: '1. Total Clients', value: kpis.totalClients, sub: `${kpis.activeCount} active portfolio`, tone: 'navy', onClick: () => { setKpiFilter('ALL'); setSubTab('directory'); } },
+          { key: 'ACTIVE', label: '2. Active Clients', value: kpis.activeCount, sub: '1:1 suite synced', tone: 'emerald', onClick: () => { setKpiFilter((p) => (p === 'ACTIVE' ? 'ALL' : 'ACTIVE')); setSubTab('directory'); } },
+          { key: 'INACTIVE', label: '3. Inactive / Closed', value: kpis.inactiveCount, sub: 'Lifecycle hold', tone: 'slate', onClick: () => { setKpiFilter((p) => (p === 'INACTIVE' ? 'ALL' : 'INACTIVE')); setSubTab('directory'); } },
+          { key: 'INDIVIDUAL', label: '4. Individuals', value: kpis.individualCount, sub: 'Salaried / Bus / NRI', tone: 'navy', onClick: () => { setKpiFilter((p) => (p === 'INDIVIDUAL' ? 'ALL' : 'INDIVIDUAL')); setSubTab('directory'); } },
+          { key: 'HUF', label: '5. HUF Clients', value: kpis.hufCount, sub: 'Karta & Coparceners', tone: 'navy', onClick: () => { setKpiFilter((p) => (p === 'HUF' ? 'ALL' : 'HUF')); setSubTab('directory'); } },
+          { key: 'PROPRIETORSHIP', label: '6. Proprietorships', value: kpis.proprietorshipCount, sub: 'Sole Prop entities', tone: 'navy', onClick: () => { setKpiFilter((p) => (p === 'PROPRIETORSHIP' ? 'ALL' : 'PROPRIETORSHIP')); setSubTab('directory'); } },
+          { key: 'PARTNERSHIP', label: '7. Partnership Firms', value: kpis.partnershipCount, sub: 'Sec 40(b) entities', tone: 'navy', onClick: () => { setKpiFilter((p) => (p === 'PARTNERSHIP' ? 'ALL' : 'PARTNERSHIP')); setSubTab('directory'); } },
+          { key: 'LLP', label: '8. LLPs', value: kpis.llpCount, sub: 'Form 8 / 11 entities', tone: 'navy', onClick: () => { setKpiFilter((p) => (p === 'LLP' ? 'ALL' : 'LLP')); setSubTab('directory'); } },
+          { key: 'COMPANY', label: '9. Companies', value: kpis.companyCount, sub: 'Sch III · ITR-6 · ROC', tone: 'navy', onClick: () => { setKpiFilter((p) => (p === 'COMPANY' ? 'ALL' : 'COMPANY')); setSubTab('directory'); } },
+          { key: 'TRUST_INSTITUTION', label: '10. Trusts / Inst.', value: kpis.trustCount, sub: '12AB / 80G / Society', tone: 'navy', onClick: () => { setKpiFilter((p) => (p === 'TRUST_INSTITUTION' ? 'ALL' : 'TRUST_INSTITUTION')); setSubTab('directory'); } },
+          { key: 'HNI', label: '11. HNI / Wealth', value: kpis.hniCount, sub: 'High priority tier', tone: 'gold', onClick: () => { setKpiFilter((p) => (p === 'HNI' ? 'ALL' : 'HNI')); setSubTab('directory'); } },
+          { key: 'PENDING_KYC', label: '12. Pending KYC', value: kpis.pendingKycCount, sub: 'KYC check needed', tone: 'rose', onClick: () => { setKpiFilter((p) => (p === 'PENDING_KYC' ? 'ALL' : 'PENDING_KYC')); setSubTab('directory'); } },
+          { key: 'MISSING_DOCS', label: '13. Missing Docs', value: kpis.missingDocsClientCount, sub: 'Mandatory vault gap', tone: 'rose', onClick: () => { setKpiFilter((p) => (p === 'MISSING_DOCS' ? 'ALL' : 'MISSING_DOCS')); setSubTab('directory'); } },
+          { key: 'PENDING_CREDS', label: '14. Portal Attention', value: kpis.pendingPortalCredsCount, sub: 'Verify ITD/TRACES login', tone: 'amber', onClick: () => { setKpiFilter((p) => (p === 'PENDING_CREDS' ? 'ALL' : 'PENDING_CREDS')); setSubTab('directory'); } },
+          { key: 'GROUPS_SYNC', label: '15. Groups & Sync', value: clientGroups.length, sub: `${syncLogs.filter((l) => l.status !== 'Success').length} sync alerts · ${pendingApprovalsCount} pending`, tone: 'emerald', onClick: () => setSubTab('groups') },
+        ] as const).map((card) => {
+          const active =
+            (card.key === 'GROUPS_SYNC' && subTab === 'groups') ||
+            (card.key !== 'GROUPS_SYNC' && kpiFilter === card.key && subTab === 'directory');
+          return (
+            <button
+              key={card.key}
+              type="button"
+              onClick={card.onClick}
+              className={`text-left px-3 py-2.5 rounded-xl border transition cursor-pointer ${
+                active
+                  ? card.tone === 'rose'
+                    ? 'bg-[#881337] text-white border-[#881337]'
+                    : card.tone === 'emerald'
+                    ? 'bg-emerald-900 text-white border-emerald-900'
+                    : card.tone === 'amber'
+                    ? 'bg-amber-800 text-white border-amber-800'
+                    : 'bg-[#0f2145] text-white border-[#0f2145]'
+                  : 'bg-white dark:bg-slate-900 border-[#DCE3EC] dark:border-slate-800 hover:border-[#0f2145]'
+              }`}
+            >
+              <div className={`text-[10px] font-bold uppercase tracking-wider truncate ${active ? 'text-slate-200' : 'text-slate-500'}`}>
+                {card.label}
+              </div>
+              <div className="mt-0.5 flex items-baseline justify-between gap-2">
+                <span
+                  className={`text-xl font-black font-mono tabular-nums ${
+                    active
+                      ? 'text-white'
+                      : card.tone === 'rose'
+                      ? 'text-[#881337] dark:text-rose-300'
+                      : card.tone === 'emerald'
+                      ? 'text-emerald-700 dark:text-emerald-300'
+                      : card.tone === 'amber'
+                      ? 'text-amber-700 dark:text-amber-300'
+                      : card.tone === 'gold'
+                      ? 'text-[#B17A27]'
+                      : 'text-[#0f2145] dark:text-white'
+                  }`}
+                >
+                  {card.value}
+                </span>
+                <span className={`text-[10px] truncate ${active ? 'text-slate-200' : 'text-slate-500'}`}>
+                  {card.sub}
+                </span>
+              </div>
+            </button>
+          );
+        })}
       </div>
 
-      {/* Interactive Constitution Category Filter Strip */}
+      {/* Interactive Constitution Quick-Filter Bar */}
       <div className="flex flex-wrap items-center gap-1.5 px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-[#DCE3EC] dark:border-slate-800 text-[11px]">
         {constitutionStrip.map((c) => {
           const active = kpiFilter === c.key;
@@ -1139,6 +1129,24 @@ export const CentralizedClientMasterWorkspace: React.FC<CentralizedClientMasterW
                             >
                               <FolderOpen className="w-3.5 h-3.5" />
                             </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const cDocs = (state.centralDocuments || []).filter(
+                                  (d) => d.clientCode === client.code && !d.isArchived
+                                );
+                                if (cDocs.length === 0) {
+                                  setToastMsg(`No archived files yet for ${client.name}. Opening Document Repository to upload & share.`);
+                                  onOpenDocumentRepository(client.code);
+                                  return;
+                                }
+                                setShareDocsTarget(cDocs);
+                              }}
+                              className="p-1.5 rounded border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-[#0f2145] dark:text-sky-300"
+                              title={`Share ${docCount} Client Document(s) to Suites`}
+                            >
+                              <Share2 className="w-3.5 h-3.5" />
+                            </button>
                             {canEdit && !client.archived && (
                               <button
                                 type="button"
@@ -1505,6 +1513,7 @@ export const CentralizedClientMasterWorkspace: React.FC<CentralizedClientMasterW
             setDetailClient(null);
             onOpenDocumentRepository(code);
           }}
+          onUpdateState={onUpdateState}
         />
       )}
 
@@ -1520,6 +1529,18 @@ export const CentralizedClientMasterWorkspace: React.FC<CentralizedClientMasterW
           onLogAccess={handleLogCredAccess}
         />
       )}
+
+      <ShareDocumentsToSuitesModal
+        open={shareDocsTarget.length > 0}
+        onClose={() => setShareDocsTarget([])}
+        documents={shareDocsTarget}
+        state={state}
+        actorName={actorName}
+        onCommitState={(updater, msg) => {
+          onUpdateState(updater);
+          if (msg) setToastMsg(msg);
+        }}
+      />
     </div>
   );
 };

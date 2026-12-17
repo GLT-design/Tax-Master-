@@ -8,6 +8,8 @@ import {
   AccountingReconEntry,
   AccountingVoucher,
   BankStatementLine,
+  ClientMaster,
+  Deductor,
   FixedAssetItem,
   LedgerAccount,
   Msme43bhItem,
@@ -640,5 +642,316 @@ export function deriveVoucherAccountingTreatment(params: {
     treatmentExplanation:
       voucher.treatmentExplanation ||
       `${entryNature} under ${entityFramework} framework: Debiting ${drNames} and Crediting ${crNames} for ₹${Math.round(amount).toLocaleString('en-IN')} ensures double-entry equilibrium and accurate reflection across ${fsSides.join(' and ')}.`,
+  };
+}
+
+export interface DetectedEntityFrameworkResult {
+  framework: EntityAccountingFrameworkId;
+  confidence: 'High' | 'Medium' | 'Fallback';
+  reason: string;
+  statementLabel: string;
+}
+
+/**
+ * Automatically identifies client constitution (Company, LLP, Partnership Firm, Proprietorship, Trust/NPO, Other)
+ * from Client Master, PAN 4th character, entity name suffixes, and ledger cues so the wrong statutory
+ * format is never forced blindly.
+ */
+export function detectClientAccountingFramework(params: {
+  client?: ClientMaster | null;
+  deductors?: Deductor[];
+  ledgers?: LedgerAccount[];
+  companyNameHint?: string;
+}): DetectedEntityFrameworkResult {
+  const { client, deductors = [], ledgers = [], companyNameHint = '' } = params;
+  const entityTypeRaw = (
+    client?.constitutionSubtype ||
+    client?.constitution ||
+    client?.category ||
+    ''
+  )
+    .toLowerCase()
+    .trim();
+  const matchedDeductor = deductors.find((d) => !client || d.code === client.code || d.tan === client.tan);
+  const deductorNameRaw = (matchedDeductor?.name || '').toLowerCase();
+  const nameRaw = (client?.name || companyNameHint || matchedDeductor?.name || '').toLowerCase().trim();
+  const pan = (client?.pan || matchedDeductor?.pan || '').toUpperCase().trim();
+  const panChar = pan.length === 10 ? pan[3] : '';
+  const entityLabel = client?.constitutionSubtype || client?.constitution || client?.category;
+
+  if (entityTypeRaw.includes('public') || (/\b(?:limited|ltd\.?)\b/i.test(nameRaw) && !/\b(?:private|pvt\.?)\b/i.test(nameRaw))) {
+    if (entityTypeRaw.includes('public') || (entityTypeRaw.includes('company') && !nameRaw.includes('pvt') && !nameRaw.includes('private'))) {
+      return {
+        framework: 'Public Limited Company',
+        confidence: 'High',
+        reason: `Detected Listed / Public Company (${entityLabel || nameRaw})`,
+        statementLabel: ACCOUNTING_ENTITY_FRAMEWORKS['Public Limited Company'].statementFormatTitle,
+      };
+    }
+  }
+
+  if (
+    entityTypeRaw.includes('private') ||
+    entityTypeRaw === 'company' ||
+    client?.constitutionCategory === 'COMPANY' ||
+    panChar === 'C' ||
+    /\b(?:pvt\.?\s*ltd\.?|private\s+limited|opc)\b/i.test(nameRaw) ||
+    /\b(?:pvt\.?\s*ltd\.?|private\s+limited)\b/i.test(deductorNameRaw)
+  ) {
+    return {
+      framework: 'Private Limited Company',
+      confidence: 'High',
+      reason: `Detected Corporate Entity (${entityLabel || (panChar === 'C' ? 'PAN 4th char C' : nameRaw)}) -> Companies Act Schedule III`,
+      statementLabel: ACCOUNTING_ENTITY_FRAMEWORKS['Private Limited Company'].statementFormatTitle,
+    };
+  }
+
+  if (
+    entityTypeRaw === 'llp' ||
+    client?.constitutionCategory === 'LLP' ||
+    entityTypeRaw.includes('limited liability partnership') ||
+    /\b(?:llp)\b/i.test(nameRaw)
+  ) {
+    return {
+      framework: 'LLP',
+      confidence: 'High',
+      reason: `Detected Limited Liability Partnership (${entityLabel || nameRaw}) -> LLP Act Form 8`,
+      statementLabel: ACCOUNTING_ENTITY_FRAMEWORKS.LLP.statementFormatTitle,
+    };
+  }
+
+  if (
+    entityTypeRaw === 'firm' ||
+    client?.constitutionCategory === 'PARTNERSHIP' ||
+    entityTypeRaw.includes('partnership') ||
+    (panChar === 'F' && !nameRaw.includes('llp')) ||
+    /\b(?:&\s*co\.?|associates|brothers|partners)\b/i.test(nameRaw)
+  ) {
+    return {
+      framework: 'Partnership Firm',
+      confidence: panChar === 'F' || entityTypeRaw.includes('firm') ? 'High' : 'Medium',
+      reason: `Detected Partnership Firm (${entityLabel || (panChar === 'F' ? 'PAN 4th char F' : nameRaw)}) -> ICAI NCE + Sec 40(b)`,
+      statementLabel: ACCOUNTING_ENTITY_FRAMEWORKS['Partnership Firm'].statementFormatTitle,
+    };
+  }
+
+  if (
+    entityTypeRaw.includes('trust') ||
+    entityTypeRaw.includes('society') ||
+    entityTypeRaw.includes('npo') ||
+    client?.constitutionCategory === 'TRUST_INSTITUTION' ||
+    (panChar === 'T' && !entityTypeRaw) ||
+    /\b(?:trust|foundation|welfare|charitable|society|sangh|mission)\b/i.test(nameRaw)
+  ) {
+    return {
+      framework: 'Trust / Society',
+      confidence: 'High',
+      reason: `Detected Trust / NPO (${entityLabel || (panChar === 'T' ? 'PAN 4th char T' : nameRaw)}) -> ICAI NPO Receipts/Income-Exp Format`,
+      statementLabel: ACCOUNTING_ENTITY_FRAMEWORKS['Trust / Society'].statementFormatTitle,
+    };
+  }
+
+  if (
+    entityTypeRaw.includes('individual') ||
+    entityTypeRaw.includes('proprietor') ||
+    entityTypeRaw === 'huf' ||
+    client?.constitutionCategory === 'INDIVIDUAL' ||
+    client?.constitutionCategory === 'HUF' ||
+    client?.constitutionCategory === 'PROPRIETORSHIP' ||
+    panChar === 'P' ||
+    panChar === 'H' ||
+    ledgers.some((l) => /proprietor|drawings/i.test(l.name))
+  ) {
+    return {
+      framework: 'Sole Proprietorship',
+      confidence: panChar === 'P' || panChar === 'H' || entityTypeRaw ? 'High' : 'Medium',
+      reason: `Detected Individual / Proprietorship / HUF (${entityLabel || (panChar ? `PAN 4th char ${panChar}` : 'Capital/Drawings ledgers')})`,
+      statementLabel: ACCOUNTING_ENTITY_FRAMEWORKS['Sole Proprietorship'].statementFormatTitle,
+    };
+  }
+
+  return {
+    framework: 'Other Entities',
+    confidence: 'Fallback',
+    reason: 'Constitution unspecified in Client Master — using General AOP / Other Entity format (review & confirm format).',
+    statementLabel: ACCOUNTING_ENTITY_FRAMEWORKS['Other Entities'].statementFormatTitle,
+  };
+}
+
+export interface FinalisationCheckPoint {
+  id: number;
+  title: string;
+  status: 'Passed' | 'Warning' | 'Failed';
+  detail: string;
+  varianceAmount: number;
+}
+
+/**
+ * Strict 14-Point CA Finalisation & Variance Verifier.
+ * Never invents forced Balance Sheet plugs; surfaces exact differences for practitioner resolution.
+ */
+export function evaluate14PointFinalisationVerifier(params: {
+  financials: FinancialStatementsResult;
+  prevFinancials?: FinancialStatementsResult | null;
+  framework: EntityAccountingFrameworkId;
+  detectedFramework: EntityAccountingFrameworkId;
+  ledgers: LedgerAccount[];
+  vouchers: AccountingVoucher[];
+  fixedAssets: FixedAssetItem[];
+  msmeEntries: Msme43bhItem[];
+  unmappedLedgersCount: number;
+  fy: string;
+}): {
+  checks: FinalisationCheckPoint[];
+  passedCount: number;
+  warningCount: number;
+  failedCount: number;
+  readyForSignOff: boolean;
+} {
+  const { financials, prevFinancials, framework, detectedFramework, ledgers, vouchers, fixedAssets, msmeEntries, unmappedLedgersCount, fy } = params;
+  const activeVouchers = vouchers.filter((v) => v.status !== 'Cancelled');
+  const unbalancedVouchers = activeVouchers.filter((v) => Math.abs((v.totalDebit || 0) - (v.totalCredit || 0)) > 0.5);
+  const openingDiff = Math.abs(financials.totalOpeningDr - financials.totalOpeningCr);
+  const tbDiff = Math.abs(financials.totalClosingDr - financials.totalClosingCr);
+  const bsDiff = Math.abs(financials.totalAssets - financials.totalLiabilitiesAndEquity);
+  const unmappedVoucherLinesCount = financials.unmappedVoucherLines?.length || 0;
+  const suspenseRows = financials.trialBalance.filter((r) => /suspense|unclassified/i.test(r.ledgerName) && Math.abs(r.closingDr - r.closingCr) > 0.5);
+  const suspenseBal = suspenseRows.reduce((s, r) => s + Math.abs(r.closingDr - r.closingCr), 0);
+  const negativeCashRows = financials.trialBalance.filter(
+    (r) => /\b(cash|bank)\b/i.test(r.ledgerName) && r.closingCr > r.closingDr + 1 && !/overdraft|od\b|cc\b/i.test(r.ledgerName)
+  );
+  const fyStartYear = Number(fy.slice(0, 4));
+  const outOfPeriodCount =
+    fyStartYear > 2000
+      ? activeVouchers.filter((v) => v.voucherDate && (v.voucherDate < `${fyStartYear}-04-01` || v.voucherDate > `${fyStartYear + 1}-03-31`)).length
+      : 0;
+  const draftCount = activeVouchers.filter((v) => v.status === 'Draft').length;
+  const msmeOverdue = msmeEntries.filter((m) => !m.paymentDate && m.dueDate && m.dueDate < new Date().toISOString().slice(0, 10)).length;
+
+  const bookFixedAssetSum = financials.trialBalance
+    .filter((r) => r.nature === 'Asset' && /(fixed|plant|machinery|furniture|computer|building|equipment|ppe)/i.test(`${r.ledgerName} ${r.groupName}`))
+    .reduce((s, r) => s + Math.max(0, r.closingDr - r.closingCr), 0);
+  const registerWdvSum = fixedAssets.reduce((s, a) => {
+    const base = Math.max(0, a.openingWdvBooks + a.additions180Plus + a.additionsUnder180 - a.deletions);
+    return s + Math.max(0, base - Math.round((base * a.bookDepRatePct) / 100));
+  }, 0);
+  const assetTieDiff = fixedAssets.length > 0 ? Math.abs(bookFixedAssetSum - registerWdvSum) : 0;
+
+  const prevContinuityDiff =
+    prevFinancials && prevFinancials.trialBalance.length > 0
+      ? Math.abs(financials.totalOpeningDr - prevFinancials.totalClosingDr) + Math.abs(financials.totalOpeningCr - prevFinancials.totalClosingCr)
+      : 0;
+
+  const checks: FinalisationCheckPoint[] = [
+    {
+      id: 1,
+      title: '1. Opening Trial Balance Equilibrium (Dr = Cr)',
+      status: openingDiff <= 1 ? 'Passed' : 'Failed',
+      detail: openingDiff <= 1 ? 'Opening debits equal opening credits.' : `Opening imbalance of ₹${Math.round(openingDiff).toLocaleString('en-IN')} detected.`,
+      varianceAmount: openingDiff,
+    },
+    {
+      id: 2,
+      title: '2. Closing Trial Balance Equilibrium (Dr = Cr)',
+      status: financials.trialBalance.length === 0 ? 'Warning' : tbDiff <= 1 ? 'Passed' : 'Failed',
+      detail: financials.trialBalance.length === 0 ? 'No Trial Balance rows present yet.' : tbDiff <= 1 ? 'Closing Trial Balance balanced to zero variance.' : `TB difference ₹${Math.round(tbDiff).toLocaleString('en-IN')} — NO forced plug applied.`,
+      varianceAmount: tbDiff,
+    },
+    {
+      id: 3,
+      title: '3. Balance Sheet Equilibrium (Assets = Equity + Liabilities)',
+      status: financials.trialBalance.length === 0 ? 'Warning' : bsDiff <= 1 ? 'Passed' : 'Failed',
+      detail: financials.trialBalance.length === 0 ? 'Awaiting books.' : bsDiff <= 1 ? 'Balance Sheet balanced strictly from ledgers + Net Profit.' : `Balance Sheet variance ₹${Math.round(bsDiff).toLocaleString('en-IN')} — review ledger nature / Net Profit transfer.`,
+      varianceAmount: bsDiff,
+    },
+    {
+      id: 4,
+      title: '4. Entity Constitution vs Format Alignment',
+      status: framework === detectedFramework ? 'Passed' : 'Warning',
+      detail: framework === detectedFramework ? `Using matched ${framework} statutory format.` : `Manual override: ${framework} (auto-detected ${detectedFramework}).`,
+      varianceAmount: 0,
+    },
+    {
+      id: 5,
+      title: '5. Double-Entry Voucher Balance Integrity',
+      status: unbalancedVouchers.length === 0 ? 'Passed' : 'Failed',
+      detail: unbalancedVouchers.length === 0 ? `All ${activeVouchers.length} active vouchers balanced.` : `${unbalancedVouchers.length} unbalanced voucher(s) found.`,
+      varianceAmount: unbalancedVouchers.reduce((s, v) => s + Math.abs(v.totalDebit - v.totalCredit), 0),
+    },
+    {
+      id: 6,
+      title: '6. Suspense & Unclassified Clearing Zero Check',
+      status: suspenseBal <= 1 ? 'Passed' : 'Warning',
+      detail: suspenseBal <= 1 ? 'Zero balance in Suspense / Unclassified accounts.' : `₹${Math.round(suspenseBal).toLocaleString('en-IN')} open in Suspense — reclassify before audit sign-off.`,
+      varianceAmount: suspenseBal,
+    },
+    {
+      id: 7,
+      title: '7. Unmapped Ledgers & Voucher Links Check',
+      status: unmappedLedgersCount === 0 && unmappedVoucherLinesCount === 0 ? 'Passed' : 'Warning',
+      detail: unmappedLedgersCount + unmappedVoucherLinesCount === 0 ? 'All ledgers & voucher lines mapped to Chart of Accounts.' : `${unmappedLedgersCount} ungrouped ledger(s), ${unmappedVoucherLinesCount} unmapped voucher line(s).`,
+      varianceAmount: unmappedLedgersCount + unmappedVoucherLinesCount,
+    },
+    {
+      id: 8,
+      title: '8. Draft / Unapproved Vouchers Pending Gate',
+      status: draftCount === 0 ? 'Passed' : 'Warning',
+      detail: draftCount === 0 ? 'All active vouchers approved.' : `${draftCount} Draft voucher(s) awaiting approval.`,
+      varianceAmount: draftCount,
+    },
+    {
+      id: 9,
+      title: '9. Negative Cash / Non-OD Bank Balance Screen',
+      status: negativeCashRows.length === 0 ? 'Passed' : 'Failed',
+      detail: negativeCashRows.length === 0 ? 'No abnormal credit balance in Cash/Bank.' : `Abnormal credit balance in ${negativeCashRows.map((r) => r.ledgerName).join(', ')}.`,
+      varianceAmount: negativeCashRows.reduce((s, r) => s + (r.closingCr - r.closingDr), 0),
+    },
+    {
+      id: 10,
+      title: '10. Cash Flow Tie-Out (Opening + Net Movement = Closing)',
+      status: Math.abs(financials.openingCashAndBank + financials.netCashMovement - financials.closingCashAndBank) <= 2 ? 'Passed' : 'Warning',
+      detail: `Opening ₹${Math.round(financials.openingCashAndBank).toLocaleString('en-IN')} -> Closing ₹${Math.round(financials.closingCashAndBank).toLocaleString('en-IN')}.`,
+      varianceAmount: Math.abs(financials.openingCashAndBank + financials.netCashMovement - financials.closingCashAndBank),
+    },
+    {
+      id: 11,
+      title: '11. Fixed Assets Books vs Asset Register Tie-Out',
+      status: fixedAssets.length === 0 || assetTieDiff <= 10 ? 'Passed' : 'Warning',
+      detail: fixedAssets.length === 0 ? 'No asset block register items loaded (check Assets & Tax Dep tab).' : `Ledger Fixed Assets vs Register WDV variance: ₹${Math.round(assetTieDiff).toLocaleString('en-IN')}.`,
+      varianceAmount: assetTieDiff,
+    },
+    {
+      id: 12,
+      title: '12. Period Cutoff Check (Within Financial Year)',
+      status: outOfPeriodCount === 0 ? 'Passed' : 'Warning',
+      detail: outOfPeriodCount === 0 ? `All vouchers dated cleanly inside FY ${fy}.` : `${outOfPeriodCount} voucher(s) fall outside FY ${fy} cutoff dates.`,
+      varianceAmount: outOfPeriodCount,
+    },
+    {
+      id: 13,
+      title: '13. MSME Sec 43B(h) Overdue Creditor Watch',
+      status: msmeOverdue === 0 ? 'Passed' : 'Warning',
+      detail: msmeOverdue === 0 ? 'No overdue MSME bills flagged.' : `${msmeOverdue} MSME vendor payable(s) overdue beyond statutory credit window.`,
+      varianceAmount: msmeOverdue,
+    },
+    {
+      id: 14,
+      title: '14. Previous Year Closing -> Current Year Opening Continuity',
+      status: !prevFinancials || prevFinancials.trialBalance.length === 0 ? 'Warning' : prevContinuityDiff <= 5 ? 'Passed' : 'Warning',
+      detail: !prevFinancials || prevFinancials.trialBalance.length === 0 ? 'No Prior FY comparative books loaded — verify carried-forward balances manually.' : `Prior FY closing vs current opening delta: ₹${Math.round(prevContinuityDiff).toLocaleString('en-IN')}.`,
+      varianceAmount: prevContinuityDiff,
+    },
+  ];
+
+  const passedCount = checks.filter((c) => c.status === 'Passed').length;
+  const warningCount = checks.filter((c) => c.status === 'Warning').length;
+  const failedCount = checks.filter((c) => c.status === 'Failed').length;
+
+  return {
+    checks,
+    passedCount,
+    warningCount,
+    failedCount,
+    readyForSignOff: failedCount === 0 && ledgers.length > 0 && tbDiff <= 1 && bsDiff <= 1,
   };
 }

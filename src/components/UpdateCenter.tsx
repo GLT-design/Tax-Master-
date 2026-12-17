@@ -398,13 +398,13 @@ export const UpdateCenter: React.FC<UpdateCenterProps> = ({
         activeId={activeTab}
         onSelect={onChangeTab}
         items={[
-          { id: 'overview', label: `Update Feed & Notifications (${pendingPackages.length})`, icon: <RefreshCw className="w-3.5 h-3.5" /> },
-          { id: 'suites', label: 'Suite Versions (5 + Master)', icon: <Layers className="w-3.5 h-3.5" /> },
-          { id: 'sources', label: `Official Portal Monitor (${sources.length || 7})`, icon: <Globe className="w-3.5 h-3.5" /> },
-          { id: 'rules', label: `Statutory Rule Versions (${(state.statutoryRuleVersions || []).length})`, icon: <BookOpen className="w-3.5 h-3.5" /> },
-          { id: 'policy', label: 'Admin Policy & Auto-Update', icon: <Sliders className="w-3.5 h-3.5" /> },
-          { id: 'history', label: `History & Rollback (${(state.updateHistory || []).length})`, icon: <History className="w-3.5 h-3.5" /> },
-          { id: 'architecture', label: 'Deployment & Security', icon: <Server className="w-3.5 h-3.5" /> },
+          { id: 'overview', label: 'Update Feed & Alerts', badge: pendingPackages.length, icon: <RefreshCw className="w-3.5 h-3.5" /> },
+          { id: 'suites', label: 'Suite Versions', badge: '5+1', icon: <Layers className="w-3.5 h-3.5" /> },
+          { id: 'sources', label: 'Portal Monitor', badge: sources.length || 7, icon: <Globe className="w-3.5 h-3.5" /> },
+          { id: 'rules', label: 'Rule Versions', badge: (state.statutoryRuleVersions || []).length, icon: <BookOpen className="w-3.5 h-3.5" /> },
+          { id: 'policy', label: 'Admin Auto-Update', icon: <Sliders className="w-3.5 h-3.5" /> },
+          { id: 'history', label: 'History & Rollback', badge: (state.updateHistory || []).length, icon: <History className="w-3.5 h-3.5" /> },
+          { id: 'architecture', label: 'Security & Deploy', icon: <Server className="w-3.5 h-3.5" /> },
         ]}
       />
 

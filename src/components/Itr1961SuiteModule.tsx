@@ -25,6 +25,7 @@ import {
   decodeTextBufferSmart,
   unpackSuiteFiles,
 } from '../utils/suiteUploadKit';
+import { registerRecognizedUploadIntoState } from '../utils/documentRepositoryEngine';
 import {
   AlertTriangle,
   Award,
@@ -51,6 +52,7 @@ interface Itr1961SuiteModuleProps {
   onSaveWorkbench: (wb: ItrFormWorkbenchState, syncItr?: ItrFilingRecord) => void;
   onSaveVersionSnapshot: (snap: ItrReturnVersionSnapshot) => void;
   onOpenUniversalImport?: () => void;
+  onMutateState?: (updater: (prev: AppState) => AppState) => void;
 }
 
 const FILING_TYPES_1961: ItrVersionFilingType[] = [
@@ -70,6 +72,7 @@ export const Itr1961SuiteModule: React.FC<Itr1961SuiteModuleProps> = ({
   onSaveWorkbench,
   onSaveVersionSnapshot,
   onOpenUniversalImport,
+  onMutateState,
 }) => {
   const { notify } = useUiFeedback();
   const [selectedForm, setSelectedForm] = useState<ItrFormType>(initialForm);
@@ -322,7 +325,7 @@ export const Itr1961SuiteModule: React.FC<Itr1961SuiteModuleProps> = ({
         notify('Rejected: Imported JSON belongs to Income-tax Act, 2025. Open the 2025 Act module instead.', 'error');
         return;
       }
-      void archiveSuiteFileToVault({
+      const vaultRes = await archiveSuiteFileToVault({
         item,
         suite: 'Income Tax',
         clientCode: resolvedCode,
@@ -336,6 +339,23 @@ export const Itr1961SuiteModule: React.FC<Itr1961SuiteModuleProps> = ({
         advanceTaxPaid: Number(raw?.ComputationPartB?.TaxCreditsClaimed?.AdvanceTax ?? wb.advanceTaxPaid) || 0,
         selfAssessmentPaid: Number(raw?.ComputationPartB?.TaxCreditsClaimed?.SelfAssessmentTax ?? wb.selfAssessmentPaid) || 0,
       });
+      onMutateState?.((prev) =>
+        registerRecognizedUploadIntoState(prev, {
+          fileName: item.originalFileName,
+          mimeType: item.mimeType || 'application/json',
+          bytes: item.bytes,
+          sha256Hash: item.sha256Hash,
+          serverFileId: vaultRes.meta?.fileId,
+          originSuiteId: 'incometax',
+          sourceUploader: `ITR-1961 ${selectedForm} JSON`,
+          clientCodeHint: resolvedCode !== 'CL001' ? resolvedCode : undefined,
+          fyHint: fy,
+          hints: {
+            pan: clientObj?.pan || undefined,
+            entityName: clientObj?.name || undefined,
+          },
+        }).nextState
+      );
       notify(`Loaded 1961 Act JSON into ${selectedForm} (${item.originalFileName}).`, 'success');
     } catch (e: any) {
       notify(`Invalid 1961 ITR JSON: ${e?.message || 'Parse error'}`, 'error');

@@ -1,0 +1,1280 @@
+PART 1 – Analysis of the supplied LedgerCraft application
+1. The application link
+Your .url file contains this address:
+
+LedgerCraft – Google AI Studio application
+
+I attempted to open the live application, but it was not accessible through my current browsing session. It may require your authenticated Google AI Studio session.
+
+Therefore, I can analyse the uploaded source code, but I cannot independently confirm the live application's current appearance or demonstrate its live workflow. The analysis below is based on the actual files in your ZIP, not assumptions about the live website.
+2. Technology and architecture identified
+Your ZIP contains:
+Component	Technology identified	Purpose
+Frontend	React 19, TypeScript	Application interface
+Design	Tailwind CSS, Lucide icons, Motion	Professional interface and interactions
+Backend	Node.js, Express	Document analysis and processing
+AI	Google Gemini API	Statement analysis and enrichment
+PDF processing	PDF.js	PDF text extraction and scanned-page preparation
+Excel processing	SheetJS (xlsx)	Excel and CSV reading
+File upload	Multer	Server-side file handling
+Database	Firebase / Firestore	Client and accounting records
+Reports	jsPDF and AutoTable	PDF reporting
+
+
+The ZIP also includes a Firestore security rules file, a security specification and tests for Firestore rules.
+
+This is an actual application source structure, not simply a design prototype.
+3. The most important component: High-Precision Statement Uploader
+I inspected:
+
+src/components/StatementUploadModal.tsx
+
+This is the main uploader component.
+
+It already implements several useful functions:
+- Drag-and-drop upload.
+- Multiple-file selection.
+- PDF password entry.
+- File selection and removal.
+- Upload progress.
+- Analysis progress.
+- Error handling.
+- Retry for certain temporary server failures.
+- New statement upload.
+- Existing statement overwrite.
+- Existing statement merge.
+Its PDF processing is particularly important.
+The application uses PDF.js to read PDF documents.
+
+It has two different approaches:
+
+Method A – Digitally generated PDF
+
+It extracts actual PDF text, identifies the position of text elements, groups them into rows and attempts to identify table columns.
+
+Method B – Scanned PDF
+
+It renders scanned pages as images and sends them for AI analysis.
+
+This is a better architecture than treating every PDF as a flat image.
+Excel and CSV processing
+The backend reads Excel worksheets using SheetJS.
+
+It:
+1. Reads the workbook.
+2. Identifies worksheet names.
+3. Reads rows and columns.
+4. Preserves the worksheet structure during extraction.
+5. Attempts deterministic transaction parsing.
+6. Uses Gemini to enrich identified transactions.
+7. Uses a separate AI extraction path for unusual spreadsheet structures.
+This is an important feature to preserve.
+Supported file extensions in the uploader
+The reference component currently accepts:
+- PDF
+- XLSX
+- XLS
+- XLSM
+- ODS
+- CSV
+- TSV
+- TXT
+- PNG
+- JPG/JPEG
+- WEBP
+- GIF
+- BMP
+- TIF/TIFF
+- MT940
+- OFX
+It is important to distinguish accepted extensions from fully verified support for every possible bank statement format.
+4. The accounting engine
+I inspected these major files:
+Source file	Function
+server/statementParser.ts	Bank statement parsing and transaction identification
+src/lib/accountingEngine.ts	Accounting calculations and financial statements
+src/lib/accountingAudit.ts	Accounting audit and transaction issue detection
+src/lib/tallyAutoMapper.ts	Automatic ledger classification
+src/lib/firestoreLedgerService.ts	Database operations
+src/lib/clientFileStorage.ts	Client accounting data storage and backup
+src/components/StatementUploadModal.tsx	High-precision uploader
+src/components/EntryMappingPanel.tsx	Ledger mapping
+src/components/DrCrEntryMapperModal.tsx	Debit/credit entry mapping
+src/components/TransactionsView.tsx	Transaction register
+src/components/TrialBalanceView.tsx	Trial balance and ledger matching
+src/components/FinalAccountsView.tsx	Financial statements
+src/components/TallyPrimeView.tsx	Tally-related functionality
+src/components/AiAccountingAgentPanel.tsx	AI accounting assistance
+
+
+Existing accounting capabilities identified
+The source code already contains:
+- Bank transaction extraction.
+- Opening and closing balance handling.
+- Debit and credit identification.
+- Ledger classification.
+- Party identification.
+- Investment identification.
+- Tax payment identification.
+- Custom ledger creation.
+- Ledger renaming.
+- Duplicate ledger merging.
+- Debit/credit entry mapping.
+- Journal entries.
+- Trial balance.
+- Profit and loss.
+- Balance sheet.
+- Income and expenditure account.
+- Bank ledger summaries.
+- Monthly and period-wise transaction views.
+- Accounting audit flags.
+- Financial statement finalisation.
+- Client accounting backups.
+The application also has a Tally-style chart of accounts and automatic narration-based ledger mapping.
+Important finding
+The reference application is already designed around an accounting workflow:
+
+Bank Statement → Transactions → Ledger Classification → Debit/Credit Mapping → Trial Balance → Financial Statements.
+
+This workflow should be preserved and extended.
+
+It should not be replaced with a simple bank statement converter.
+PART 2 – What I recommend bringing into TAXMASTER PRO
+I recommend five connected accounting workspaces.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Workspace 1 – Universal Accounting Uploader
+Bring the LedgerCraft uploader experience into TAXMASTER PRO.
+
+It should be accessible from:
+- Accounting Dashboard.
+- Bank Reconciliation.
+- Bank Statement Management.
+- Ledger Import.
+- Trial Balance.
+- Tally/Zoho/SAP Import.
+- Client Document Repository.
+Maintain one common processing engine.
+
+Do not create separate uploaders with different extraction logic.
+Workspace 2 – Bank Reconciliation Centre
+This is an important addition.
+
+It must compare:
+
+Bank Statement Transactions against Books of Account / Bank Ledger Transactions.
+
+For every line item, display:
+Particulars	Bank Statement	Books of Account	Difference	Status
+Opening balance	Amount	Amount	Difference	Verify
+Customer receipt	Amount	Amount	Difference	Matched
+Supplier payment	Amount	Amount	Difference	Matched
+Bank charges	Amount	Not recorded	Amount	Unmatched
+Interest credited	Amount	Not recorded	Amount	Unmatched
+Cheque issued	Not cleared	Recorded	Amount	Outstanding
+Deposit in transit	Not credited	Recorded	Amount	In transit
+Duplicate entry	Amount	Amount	Amount	Duplicate review
+
+
+The actual transactions should be displayed individually, not just as a summary.
+Automatic matching rules
+Implement the following matching levels:
+1. Exact amount and reference number.
+2. Exact amount and transaction date.
+3. Exact amount with a reasonable date difference.
+4. Similar narration and party name.
+5. UPI/NEFT/RTGS/IMPS reference matching.
+6. Cheque number matching.
+7. Bank charges and interest identification.
+8. Split transaction matching.
+9. Multiple bank entries against one book entry.
+10. One bank entry against multiple book entries.
+Every match must have a confidence score and matching explanation.
+
+AI may suggest matches, but a deterministic reconciliation engine must verify amounts, references and dates.
+
+Do not automatically mark an uncertain match as reconciled.
+Workspace 3 – Complete Accounting and Bookkeeping
+Bring the complete double-entry accounting workflow into TAXMASTER PRO.
+
+The accounting system should include:
+Accounting process	Required functionality
+Client setup	Entity details, accounting period, opening balances
+Chart of Accounts	Assets, liabilities, capital, income and expenses
+Ledger management	Create, edit, group, merge and map ledgers
+Sales	Sales invoices, receipts and credit notes
+Purchases	Purchase invoices, payments and debit notes
+Cash book	Cash receipts and payments
+Bank book	Bank transactions and reconciliation
+Journal	General journal and adjustment entries
+Contra	Cash-to-bank and bank-to-bank transfers
+Payments	Supplier and expense payments
+Receipts	Customer and other receipts
+Payroll	Salary and employee-related entries
+Fixed assets	Asset register and depreciation
+Loans	Loan accounts, interest and repayment
+Inventory	Stock, purchases, sales and valuation, where applicable
+GST	Output tax, input tax and statutory adjustments
+TDS/TCS	Deduction, collection and payment entries
+Trial Balance	Ledger-wise debit and credit
+P&L	Detailed income and expense
+Balance Sheet	Assets, liabilities and capital
+Cash Flow	Operating, investing and financing
+Schedules	Detailed supporting schedules
+Audit	Exception detection and working papers
+
+
+Workspace 4 – Final Accounts and Financial Statements
+Integrate the existing accounting engine with:
+- Trial Balance.
+- Profit and Loss Account.
+- Balance Sheet.
+- Cash Flow Statement.
+- Income and Expenditure Account.
+- Receipts and Payments Account, where applicable.
+- Schedule III financial statements for applicable companies.
+- Notes and supporting schedules.
+- Depreciation schedule.
+- Loan and interest schedules.
+- Sundry debtor and creditor schedules.
+- Capital and reserves.
+- Bank balances.
+The final accounts should derive from approved accounting entries, not directly from unverified bank statement classifications.
+Workspace 5 – AI Accounting Agent
+The accounting AI agent should identify:
+- Unmapped transactions.
+- Incorrect ledger classifications.
+- Duplicate payments.
+- Missing receipts.
+- Bank charges not entered in books.
+- Interest not accounted for.
+- Outstanding cheques.
+- Deposits in transit.
+- Suspense balances.
+- Incorrect debit/credit entries.
+- Trial balance differences.
+- Missing vouchers.
+- Unusual transactions.
+- Incomplete reconciliations.
+It should prepare proposed corrections and journal entries for review.
+
+It must not silently modify finalised accounts.
+PART 3 – Complete implementation command for Google AI Studio
+The following command is based on the actual architecture and functions identified in your LedgerCraft ZIP.
+
+It instructs Google AI Studio to reproduce the working uploader and accounting workflow inside TAXMASTER PRO, while retaining the existing CA-practice platform.
+
+
+TAXMASTER PRO PRACTICE HUB
+MASTER ENTERPRISE ACCOUNTING UPGRADE
+LEDGERCRAFT REFERENCE IMPLEMENTATION – UNIVERSAL UPLOADER, BANK RECONCILIATION, DOUBLE-ENTRY ACCOUNTING, LEDGER MANAGEMENT, TRIAL BALANCE AND FINAL ACCOUNTS
+IMPLEMENTATION PRIORITY: CRITICAL
+
+Upgrade the existing Accounting and Banking Suite of TAXMASTER PRO PRACTICE HUB using the uploaded LedgerCraft ZIP source code as the functional and design reference.
+
+The objective is to reproduce and integrate the high-quality uploader, document analysis, bank statement processing, accounting workflow, ledger management, debit/credit mapping, reconciliation and financial statement capabilities into the existing TAXMASTER PRO application.
+
+Do not create a separate application.
+
+Do not merely create similar-looking screens.
+
+Study the uploaded source code and reuse or adapt its working architecture and functionality wherever technically suitable.
+
+Preserve the existing TAXMASTER PRO authentication, Centralised Client Master, Master Data, Document Repository, Firebase infrastructure, user roles, existing suites and working integrations.
+
+Before making changes, create a complete backup and implementation plan.
+
+MODULE 1 – LEDGERCRAFT REFERENCE SOURCE ANALYSIS
+Inspect the uploaded LedgerCraft source files.
+
+Prioritise:
+- src/components/StatementUploadModal.tsx
+- server/statementParser.ts
+- server.ts
+- src/lib/accountingEngine.ts
+- src/lib/accountingAudit.ts
+- src/lib/tallyAutoMapper.ts
+- src/lib/firestoreLedgerService.ts
+- src/lib/clientFileStorage.ts
+- src/components/EntryMappingPanel.tsx
+- src/components/DrCrEntryMapperModal.tsx
+- src/components/TransactionsView.tsx
+- src/components/TrialBalanceView.tsx
+- src/components/FinalAccountsView.tsx
+- src/components/TallyPrimeView.tsx
+- src/components/AiAccountingAgentPanel.tsx
+- src/types/accounting.ts
+- src/App.tsx
+- firestore.rules
+- security_spec.md
+Understand the existing architecture before implementation.
+
+Identify the components that can be reused, those that require adaptation and those that must be redesigned for TAXMASTER PRO.
+
+Do not overwrite TAXMASTER PRO's existing application structure with LedgerCraft's standalone application structure.
+
+Maintain the existing TAXMASTER PRO design system and database architecture.
+
+MODULE 2 – HIGH-PRECISION UNIVERSAL UPLOADER
+Reproduce the LedgerCraft High-Precision Statement Uploader functionality inside TAXMASTER PRO.
+
+Maintain:
+- Drag-and-drop.
+- Multiple-file upload.
+- File selection and removal.
+- Upload progress.
+- Analysis progress.
+- PDF password support.
+- New upload.
+- Replace existing statement.
+- Merge statements.
+- Error reporting.
+- Retry for temporary failures.
+- File preview.
+- Individual file processing status.
+Support technically compatible formats:
+
+PDF, XLS, XLSX, XLSM, ODS, CSV, TSV, TXT, JPG, JPEG, PNG, WEBP, GIF, BMP, TIFF, OFX and MT940.
+
+Add ZIP support with safe extraction of supported files.
+
+Do not claim support for an extension unless the corresponding parser has been implemented and tested.
+PDF processing
+Implement the two-stage PDF process from the reference:
+
+A. Native PDF text extraction.
+
+B. Scanned PDF rendering and OCR.
+
+Detect page layouts, transaction tables, column headings, dates, narration, debit, credit and balances.
+
+Retain page-level references.
+Excel processing
+Read every worksheet.
+
+Identify:
+- Sheet names.
+- Header rows.
+- Transaction tables.
+- Date columns.
+- Narration columns.
+- Debit columns.
+- Credit columns.
+- Balance columns.
+- Opening and closing balances.
+Use native spreadsheet parsing rather than OCR.
+
+Preserve original worksheet names and row references.
+AI analysis
+Use Gemini for transaction enrichment and difficult layouts.
+
+Do not use AI as the sole accounting calculation engine.
+
+Separate:
+- Document extraction.
+- Transaction identification.
+- Ledger classification.
+- Accounting calculation.
+- Reconciliation.
+- Final approval.
+Large-file handling
+Improve the reference implementation for professional CA-practice volumes.
+
+The reference server currently uses in-memory uploads with a 30 MB per-file limit and a 45 MB JSON request limit.
+
+Do not blindly retain these limits.
+
+Use secure storage, chunked uploads, background jobs and controlled processing limits suitable for the actual deployment environment.
+
+Support large statements without losing records.
+
+Test 1,000, 5,000, 10,000 and larger transaction datasets where infrastructure permits.
+
+Never truncate or silently omit transactions.
+
+MODULE 3 – ADVANCED BANK STATEMENT EXTRACTION
+For every bank statement, extract:
+- Bank name.
+- Account holder.
+- Account number, masked.
+- Account type.
+- Branch.
+- IFSC.
+- Currency.
+- Statement period.
+- Opening balance.
+- Closing balance.
+- Total debit.
+- Total credit.
+- Transaction count.
+For every transaction, extract:
+- Transaction date.
+- Value date, where available.
+- Narration.
+- Party name.
+- UTR/reference number.
+- Cheque number.
+- Debit.
+- Credit.
+- Running balance.
+- Transaction type.
+- Bank charges.
+- Interest.
+- Tax payments.
+- Investment transactions.
+- Transfer transactions.
+Preserve the original narration.
+
+Never replace the original bank narration with an AI-generated description.
+
+Store the AI interpretation separately.
+
+Validate:
+
+Opening Balance + Total Credits – Total Debits = Closing Balance.
+
+Apply the correct treatment for the bank's statement format and transaction direction.
+
+If the bank statement contains a running balance, independently recalculate the expected running balance for every transaction.
+
+Flag differences rather than silently correcting them.
+
+MODULE 4 – AUTOMATIC BANK RECONCILIATION CENTRE
+Create a dedicated Bank Reconciliation Centre.
+
+This must be a complete line-item reconciliation system.
+
+Compare:
+1. Bank Statement.
+2. Bank Ledger in Books.
+3. Cash Book, where applicable.
+4. Previously reconciled transactions.
+5. Outstanding items from earlier periods.
+Reconciliation dashboard
+Display:
+- Bank accounts.
+- Statement period.
+- Opening balance.
+- Closing balance.
+- Book balance.
+- Reconciled balance.
+- Unreconciled balance.
+- Matched transactions.
+- Unmatched bank transactions.
+- Unmatched book transactions.
+- Duplicate entries.
+- Outstanding cheques.
+- Deposits in transit.
+- Bank charges pending entry.
+- Interest pending entry.
+- Transactions requiring review.
+Transaction matching
+Implement:
+
+A. Exact reference number and amount matching.
+
+B. Exact amount and date matching.
+
+C. Amount matching with configurable date tolerance.
+
+D. Narration and party matching.
+
+E. UPI/NEFT/RTGS/IMPS reference matching.
+
+F. Cheque number matching.
+
+G. Split payment matching.
+
+H. Multiple book entries against one bank transaction.
+
+I. One book entry against multiple bank transactions.
+
+J. Bank charges and interest identification.
+
+K. Reversal and return transaction matching.
+
+L. Duplicate detection.
+Reconciliation statuses
+- Matched.
+- Partially Matched.
+- Unmatched in Bank.
+- Unmatched in Books.
+- Outstanding Cheque.
+- Deposit in Transit.
+- Bank Charges Pending.
+- Interest Pending.
+- Duplicate Suspected.
+- Timing Difference.
+- Reversal Pending.
+- Awaiting Verification.
+- Approved.
+- Reconciled.
+Reconciliation screen
+Display the complete line-item comparison.
+
+Columns:
+- Date.
+- Bank Narration.
+- Book Narration.
+- Reference Number.
+- Bank Debit.
+- Bank Credit.
+- Book Debit.
+- Book Credit.
+- Difference.
+- Match Confidence.
+- Reconciliation Status.
+- Suggested Ledger.
+- Proposed Journal Voucher.
+- Reviewer.
+Provide a drill-down to the original bank statement and book voucher.
+Automatic journal suggestions
+For confirmed bank charges:
+
+Propose:
+Bank Charges Expense Dr.
+To Bank Account.
+
+For interest credited:
+
+Bank Account Dr.
+To Interest Income.
+
+For other unmatched items, suggest the appropriate accounting treatment only after analysing the transaction.
+
+Do not automatically post uncertain journal entries.
+
+Require authorised approval before posting adjustments.
+Bank Reconciliation Statement
+Generate a professional Bank Reconciliation Statement showing:
+- Balance as per Cash Book/Bank Ledger.
+- Additions.
+- Deductions.
+- Outstanding cheques.
+- Deposits in transit.
+- Direct credits.
+- Bank charges.
+- Interest.
+- Errors and corrections.
+- Adjusted balance as per Bank Statement.
+Clearly identify whether the statement begins with the book balance or bank statement balance.
+
+Avoid double counting.
+
+Retain historical reconciliation records.
+
+MODULE 5 – COMPLETE DOUBLE-ENTRY ACCOUNTING SYSTEM
+Integrate a comprehensive accounting engine.
+
+Use the LedgerCraft accounting engine as the reference, while preserving TAXMASTER PRO's existing accounting modules.
+A. Client Accounting Setup
+Create:
+- Client name.
+- Constitution.
+- PAN.
+- GSTIN.
+- Financial Year.
+- Accounting period.
+- Currency.
+- Opening balances.
+- Accounting method.
+- Branch and cost centre, where required.
+- Previous year closing balances.
+B. Chart of Accounts
+Create a hierarchical chart of accounts.
+Assets
+- Fixed Assets.
+- Current Assets.
+- Bank Accounts.
+- Cash.
+- Debtors.
+- Inventory.
+- Loans and Advances.
+- Deposits.
+- Investments.
+- Other Assets.
+Liabilities
+- Creditors.
+- Loans.
+- Borrowings.
+- Statutory Liabilities.
+- GST Payable.
+- TDS Payable.
+- Expenses Payable.
+- Provisions.
+- Other Liabilities.
+Capital and Reserves
+- Capital.
+- Partners' Capital.
+- Drawings.
+- Reserves.
+- Retained Earnings.
+Income
+- Sales.
+- Service Income.
+- Professional Receipts.
+- Interest Income.
+- Dividend Income.
+- Rental Income.
+- Other Income.
+Expenses
+- Purchases.
+- Direct Expenses.
+- Employee Expenses.
+- Rent.
+- Professional Fees.
+- Bank Charges.
+- Finance Costs.
+- Administrative Expenses.
+- Depreciation.
+- Other Expenses.
+Maintain constitution-specific ledger groups.
+C. Voucher Management
+Create the following voucher types:
+1. Sales Voucher.
+2. Purchase Voucher.
+3. Receipt Voucher.
+4. Payment Voucher.
+5. Contra Voucher.
+6. Journal Voucher.
+7. Debit Note.
+8. Credit Note.
+9. Payroll Voucher.
+10. Tax Payment Voucher.
+11. Adjustment Voucher.
+12. Opening Balance Voucher.
+Every voucher must have:
+- Voucher number.
+- Date.
+- Voucher type.
+- Party.
+- Ledger.
+- Narration.
+- Debit.
+- Credit.
+- Tax details, where applicable.
+- Supporting documents.
+- Approval status.
+- Audit trail.
+Enforce debit and credit equality before posting.
+D. Sales and Purchase Accounting
+Support:
+- Party master.
+- Invoice details.
+- Taxable value.
+- GST.
+- TDS, where applicable.
+- Discounts.
+- Round-off.
+- Credit notes.
+- Debit notes.
+- Outstanding balances.
+- Due dates.
+- Receipts.
+- Payments.
+E. Cash and Bank Books
+Maintain separate books for:
+- Cash.
+- Each bank account.
+- Petty cash.
+- Branch accounts, where applicable.
+Integrate all bank statement uploads with the corresponding bank ledger.
+F. Journal and Adjustment Entries
+Support:
+- Accrued expenses.
+- Prepaid expenses.
+- Outstanding income.
+- Income received in advance.
+- Depreciation.
+- Provision for expenses.
+- Bad debts.
+- Write-offs.
+- Reclassification.
+- Rectification.
+- Closing adjustments.
+Maintain a maker-checker workflow.
+G. Fixed Asset and Depreciation Register
+Capture:
+- Asset name.
+- Asset category.
+- Purchase date.
+- Invoice.
+- Original cost.
+- GST treatment.
+- Capitalisation date.
+- Depreciation method.
+- Useful life.
+- Opening written-down value.
+- Depreciation.
+- Additions.
+- Disposals.
+- Closing value.
+Maintain separate book depreciation and income-tax depreciation calculations.
+H. Inventory
+Where applicable, support:
+- Stock items.
+- Units.
+- Opening stock.
+- Purchases.
+- Sales.
+- Returns.
+- Closing stock.
+- Stock valuation.
+- Inventory adjustments.
+Do not impose inventory accounting on service-only clients.
+I. Payroll and Statutory Accounting
+Integrate with the existing Payroll Suite.
+
+Support:
+- Salary payable.
+- Employee deductions.
+- Employer contributions.
+- PF.
+- ESI.
+- Professional Tax.
+- TDS.
+- Salary payments.
+- Statutory challans.
+Do not duplicate payroll records.
+
+MODULE 6 – AUTOMATIC LEDGER CLASSIFICATION
+Adapt the reference Tally auto-mapping engine.
+
+Use:
+- Narration.
+- Party name.
+- Transaction type.
+- Reference number.
+- Previous approved transactions.
+- Client-specific mapping rules.
+- Existing chart of accounts.
+Provide suggested:
+- Ledger.
+- Account group.
+- Subcategory.
+- Transaction type.
+- Tax treatment.
+- Investment classification.
+Maintain the original narration.
+
+Show the classification reason and confidence.
+
+Use the following statuses:
+- Automatically Classified – High Confidence.
+- Suggested – Review Required.
+- Unmapped.
+- Suspense.
+- Manually Approved.
+Never automatically post uncertain classifications.
+
+Allow authorised staff to create reusable client-specific mapping rules.
+
+Do not let one client's private mapping rules alter another client's data.
+
+MODULE 7 – DEBIT/CREDIT ENTRY MAPPING
+Integrate the LedgerCraft Debit/Credit Mapping functionality.
+
+Support:
+- One-to-one mapping.
+- One-to-many mapping.
+- Many-to-one mapping.
+- Partial amount mapping.
+- Multiple transaction allocation.
+- Mapping notes.
+- Unmapping.
+- Mapping history.
+The total mapped amount must not exceed the relevant transaction amount.
+
+Show remaining unmapped balance.
+
+Maintain complete audit history.
+
+MODULE 8 – TRIAL BALANCE
+Create a comprehensive Trial Balance.
+
+Display:
+- Ledger account.
+- Account group.
+- Opening debit.
+- Opening credit.
+- Period debit.
+- Period credit.
+- Closing debit.
+- Closing credit.
+- Transaction count.
+- Unmapped amount.
+- Review status.
+Provide:
+- Ledger-wise drill-down.
+- Month-wise view.
+- Year-wise view.
+- Client-wise view.
+- Comparative view.
+- Excel export.
+- PDF export.
+Validate total debits and total credits.
+
+Do not assume that a balanced Trial Balance means all accounting classifications are correct.
+
+Identify unmapped, suspicious and incorrectly classified ledgers.
+
+MODULE 9 – COMPLETE FINAL ACCOUNTS
+Generate:
+1. Trading Account, where applicable.
+2. Profit and Loss Account.
+3. Balance Sheet.
+4. Income and Expenditure Account.
+5. Receipts and Payments Account, where applicable.
+6. Cash Flow Statement, where applicable.
+7. Trial Balance.
+8. Ledger Schedules.
+9. Debtors Schedule.
+10. Creditors Schedule.
+11. Fixed Asset Schedule.
+12. Depreciation Schedule.
+13. Loan Schedule.
+14. Capital and Reserves Schedule.
+15. Bank Schedule.
+16. Statutory Liability Schedule.
+17. Other Supporting Schedules.
+Support Schedule III presentation for applicable companies.
+
+Use entity-appropriate formats for firms, LLPs, proprietorships, trusts and other entities.
+
+The financial statements must be derived from approved accounting balances.
+
+Provide drill-down from every reported amount to its ledger and underlying voucher.
+
+MODULE 10 – TALLY, ZOHO AND OTHER ACCOUNTING IMPORTS
+Upgrade the existing Tally/Zoho Bridge.
+
+Support technically available formats such as:
+- Tally XML.
+- Tally Prime exports.
+- Excel.
+- CSV.
+- JSON.
+- Zoho exports.
+- SAP exports.
+- Trial Balance.
+- Ledger exports.
+- Voucher exports.
+Map imported ledgers and transactions to the existing Chart of Accounts.
+
+Preserve original account names and references.
+
+Display every imported row.
+
+Identify:
+- Successful imports.
+- Failed imports.
+- Duplicate records.
+- Unmapped ledgers.
+- Amount mismatches.
+- Invalid voucher entries.
+Do not replace existing ledger names silently.
+
+MODULE 11 – ACCOUNTING AUDIT AND AI ACCOUNTING AGENT
+Create a central AI Accounting Review Panel.
+
+Identify:
+- Unreconciled transactions.
+- Suspense balances.
+- Duplicate entries.
+- Missing vouchers.
+- Wrong ledger classification.
+- Incorrect debit/credit.
+- Unusual payments.
+- Missing receipts.
+- Unrecorded bank charges.
+- Unrecorded interest.
+- Negative balances requiring review.
+- Trial Balance differences.
+- Incorrect financial statement grouping.
+- Missing supporting documents.
+Provide:
+- Issue.
+- Source transaction.
+- Reason.
+- Suggested correction.
+- Proposed journal entry.
+- Estimated impact.
+- Responsible staff.
+- Reviewer.
+- Approval status.
+AI must suggest corrections and prepare working papers.
+
+It must not silently modify approved or finalised accounting records.
+
+MODULE 12 – PREMIUM ACCOUNTING SUITE DESIGN
+Create a professional Accounting and Banking Suite using TAXMASTER PRO's existing design identity.
+
+Use:
+- Deep royal blue.
+- White.
+- Champagne gold.
+- Premium cards.
+- Clear tables.
+- Elegant typography.
+- Professional icons.
+- Subtle animations.
+- Responsive layouts.
+- Proper spacing and alignment.
+Create the following menu structure:
+1. Accounting Dashboard.
+2. Universal Accounting Uploader.
+3. Client Accounting Workspace.
+4. Bank Statement Management.
+5. Bank Reconciliation Centre.
+6. Transaction Register.
+7. Ledger Management.
+8. Chart of Accounts.
+9. Sales and Purchase.
+10. Cash and Bank Books.
+11. Voucher Management.
+12. Journal Entries.
+13. Debit/Credit Mapping.
+14. Fixed Assets and Depreciation.
+15. Inventory.
+16. TDS/GST Accounting.
+17. Trial Balance.
+18. Profit and Loss.
+19. Balance Sheet.
+20. Cash Flow.
+21. Financial Statements.
+22. Tally/Zoho/SAP Bridge.
+23. Accounting Audit.
+24. AI Accounting Agent.
+25. Reports and Export.
+Use the existing client-specific navigation and permission system.
+
+MODULE 13 – DATABASE AND SECURITY
+Integrate with existing TAXMASTER PRO Firebase infrastructure.
+
+Do not replace the existing database.
+
+Maintain separate records for:
+- Clients.
+- Bank statements.
+- Transactions.
+- Bank reconciliation.
+- Ledgers.
+- Vouchers.
+- Journal entries.
+- Debit/credit mappings.
+- Trial balances.
+- Financial statements.
+- Audit issues.
+- Document references.
+Every record must be linked to the correct client and accounting period.
+
+Maintain:
+- Client isolation.
+- Role-based permissions.
+- Audit logs.
+- Version history.
+- Secure document storage.
+- Backup and recovery.
+- Transaction integrity.
+Use server-side validation for important accounting operations.
+
+Never store bank credentials or internet banking passwords in extracted data.
+
+MODULE 14 – MIGRATION AND INTEGRATION SAFEGUARDS
+Do not simply copy LedgerCraft files over TAXMASTER PRO files.
+
+Before implementation:
+1. Inspect the existing TAXMASTER PRO architecture.
+2. Identify existing accounting and banking modules.
+3. Compare existing features with LedgerCraft.
+4. Identify duplicate functionality.
+5. Reuse suitable existing functionality.
+6. Adapt compatible LedgerCraft components.
+7. Maintain TAXMASTER PRO data models.
+8. Create controlled migration steps where necessary.
+9. Preserve existing user access and permissions.
+10. Verify that existing client data remains intact.
+Avoid duplicate bank statements, duplicate transactions, duplicate ledgers and duplicate journal entries.
+
+Use stable transaction IDs and idempotent import operations.
+
+Maintain source-file IDs and reconciliation links.
+
+MODULE 15 – COMPLETE TESTING
+Test the complete process with actual test statements and accounting records.
+
+Test:
+- PDF bank statements.
+- Scanned bank statements.
+- Excel statements.
+- CSV statements.
+- TXT statements.
+- OFX.
+- MT940.
+- Multiple bank statements.
+- Different bank formats.
+- Multiple accounts.
+- Large statements.
+- Duplicate statements.
+- Opening and closing balances.
+- Running balances.
+- Debit and credit classification.
+- Party identification.
+- Ledger mapping.
+- Bank reconciliation.
+- Split transaction matching.
+- Multiple entry matching.
+- Journal posting.
+- Trial Balance.
+- Financial statements.
+- Tally imports.
+- Zoho imports.
+- Client data isolation.
+- User permissions.
+- Backup and restore.
+Verify the bank balance equation and debit/credit integrity.
+
+Test reconciliation against deliberately introduced missing, duplicate and timing-difference transactions.
+
+Do not mark a reconciliation successful just because the totals happen to agree.
+
+MODULE 16 – FINAL ACCEPTANCE CRITERIA
+The upgrade is complete only when the following end-to-end workflow works:
+
+STEP 1: Select an existing client in TAXMASTER PRO.
+
+STEP 2: Open Accounting and Banking.
+
+STEP 3: Upload a bank statement through the upgraded high-precision uploader.
+
+STEP 4: Extract account details and every transaction.
+
+STEP 5: Validate opening balance, closing balance, debit and credit totals.
+
+STEP 6: Display all extracted transactions without truncation.
+
+STEP 7: Automatically classify transactions and suggest ledgers.
+
+STEP 8: Compare bank transactions with the accounting books.
+
+STEP 9: Match corresponding line items.
+
+STEP 10: Identify unmatched transactions, outstanding cheques, deposits in transit and other differences.
+
+STEP 11: Prepare proposed journal entries for missing bank charges, interest and other valid adjustments.
+
+STEP 12: Obtain authorised approval.
+
+STEP 13: Update the Bank Ledger and accounting records.
+
+STEP 14: Generate the Trial Balance.
+
+STEP 15: Prepare Profit and Loss and Balance Sheet.
+
+STEP 16: Generate supporting schedules and reports.
+
+STEP 17: Present all pending items to the assigned staff and reviewer.
+
+STEP 18: Preserve the entire process in the client's accounting records and audit history.
+FINAL DIRECTIVE
+The purpose of this upgrade is to bring the complete LedgerCraft accounting workflow into TAXMASTER PRO PRACTICE HUB.
+
+The high-precision uploader, PDF processing, Excel processing, transaction extraction, AI enrichment, ledger mapping, debit/credit mapping, bank reconciliation, double-entry accounting, Trial Balance and final accounts must function as one connected system.
+
+Do not create a visual-only demonstration.
+
+Do not remove existing TAXMASTER PRO accounting functions.
+
+Do not replace existing databases.
+
+Do not silently post unverified accounting entries.
+
+Complete the integration, test every major workflow and provide a detailed implementation report listing completed functions, failed tests, limitations and pending tasks.
+
+
+
+PART 4 – Step-by-step process to implement this in Google AI Studio
+Follow this sequence. Do not paste the entire command before preparing your files.
+Step 1 – Open your LedgerCraft application
+Open:
+
+LedgerCraft AI Studio application
+
+Use the Google account with which you have access to the project.
+
+Check that the uploader and accounting screens are working.
+Step 2 – Download and preserve the LedgerCraft source ZIP
+You have already provided the ZIP to me.
+
+Keep the original ledgercraft.zip safely on your computer.
+
+Do not modify the original.
+Step 3 – Open your existing TAXMASTER PRO project
+Open your existing Google AI Studio project.
+
+Do not start a new application.
+
+Create a backup or save a separate recoverable version before upgrading.
+Step 4 – Upload the LedgerCraft ZIP
+Upload ledgercraft.zip to the existing TAXMASTER PRO AI Studio project as a reference source.
+
+If the project interface does not accept ZIP files directly, extract the ZIP and upload its source files or use the available code import workflow.
+
+The most important files to make available are:
+1. StatementUploadModal.tsx
+2. statementParser.ts
+3. server.ts
+4. accountingEngine.ts
+5. accountingAudit.ts
+6. tallyAutoMapper.ts
+7. EntryMappingPanel.tsx
+8. DrCrEntryMapperModal.tsx
+9. TransactionsView.tsx
+10. TrialBalanceView.tsx
+11. FinalAccountsView.tsx
+12. firestoreLedgerService.ts
+13. types/accounting.ts
+Also provide the other relevant components and configuration files.
+Step 5 – First give AI Studio an analysis instruction
+Before asking it to modify your software, paste this:
+I have uploaded the LedgerCraft accounting application source ZIP.
+
+Before modifying TAXMASTER PRO PRACTICE HUB, inspect the complete LedgerCraft source code and compare it with the existing TAXMASTER PRO application.
+
+Prepare a detailed technical comparison report.
+
+Identify:
+1. The complete LedgerCraft uploader architecture.
+2. PDF text extraction and OCR workflow.
+3. Excel and CSV parsing workflow.
+4. AI transaction analysis.
+5. Bank statement transaction extraction.
+6. Opening and closing balance validation.
+7. Ledger auto-mapping.
+8. Debit/credit mapping.
+9. Bank reconciliation functionality.
+10. Journal entry management.
+11. Trial Balance.
+12. Profit and Loss.
+13. Balance Sheet.
+14. Accounting audit.
+15. Firebase and Firestore architecture.
+16. Existing functions in TAXMASTER PRO that overlap.
+17. Missing functions that need to be upgraded.
+18. Components that can be reused.
+19. Components that must be adapted.
+20. Database changes required.
+Do not modify the application during this analysis.
+
+Do not delete, replace or overwrite existing TAXMASTER PRO functionality.
+
+Prepare an implementation plan that integrates LedgerCraft's working capabilities into the existing TAXMASTER PRO application.
+
+Clearly identify any dependency, API, Firebase, security or deployment requirement that must be resolved before implementation.
+
+
+
+Step 6 – Review AI Studio's comparison report
+Check particularly:
+- Whether the uploader is identified correctly.
+- Whether PDF and Excel extraction are understood.
+- Whether all transactions are preserved.
+- Whether bank reconciliation is included.
+- Whether accounting is double-entry.
+- Whether the existing TAXMASTER PRO database will be preserved.
+If AI Studio suggests replacing your entire application, do not approve that approach.
+Step 7 – Paste the complete implementation command
+Once the analysis is satisfactory, paste the full Master Enterprise Accounting Upgrade command above.
+
+Ask AI Studio to implement it in stages, beginning with the uploader and bank reconciliation.
+Step 8 – Test the uploader first
+Use a genuine bank statement with:
+- Opening balance.
+- Closing balance.
+- Debit entries.
+- Credit entries.
+- Multiple transaction descriptions.
+- UPI/NEFT/RTGS transactions.
+- Bank charges.
+- Interest entries.
+Verify that the software extracts every transaction.
+Step 9 – Test bank reconciliation
+Import the same accounting-period bank statement and corresponding bank ledger from the books.
+
+Check whether the software identifies:
+- Matched entries.
+- Unmatched bank entries.
+- Unmatched book entries.
+- Outstanding cheques.
+- Deposits in transit.
+- Bank charges.
+- Interest credits.
+- Duplicate transactions.
+Do not proceed to final accounts until the reconciliation results are reviewed.
+Step 10 – Test the entire accounting workflow
+After bank reconciliation, verify:
+
+Transactions → Ledger Mapping → Journal Entries → Trial Balance → Profit & Loss → Balance Sheet → Supporting Schedules.
+
+Check that every financial statement amount can be traced back to its underlying ledger and transaction.
+PART 5 – Three additional features I strongly recommend
+These are important improvements beyond the existing reference source.
+1. Bank Reconciliation with automatic voucher creation
+Suppose a bank statement contains a ₹590 bank charge which is absent from the books.
+
+The system should:
+- Identify the bank charge.
+- Show the original bank narration.
+- Suggest Bank Charges Expense.
+- Prepare the journal entry.
+- Show the effect on the bank ledger.
+- Ask the authorised user to approve.
+- Update the reconciliation after posting.
+This will save substantial manual work.
+2. Automatic document-to-accounting mapping
+When a purchase invoice is uploaded, the software should identify:
+- Supplier.
+- Invoice number.
+- Date.
+- Taxable value.
+- GST.
+- Total invoice value.
+- Expense or asset nature.
+- TDS applicability, where relevant.
+It should suggest the appropriate purchase or expense voucher and link the source invoice.
+3. Accounting completion dashboard
+For each client, show:
+- Bank statements received.
+- Bank statements processed.
+- Bank reconciliation completed.
+- Unmatched entries.
+- Sales vouchers pending.
+- Purchase vouchers pending.
+- Journal entries pending.
+- Ledger mapping pending.
+- Trial Balance status.
+- Financial statements status.
+- Documents pending from the client.
+- Staff assignments.
+- Reviewer approval.
+This will make the accounting workflow manageable across your CA staff.
+My final recommendation
+The most important point is that LedgerCraft's uploader and accounting engine should become the foundation of your upgraded Accounting and Banking Suite, while TAXMASTER PRO remains the master application.
+
+Do not merely copy the uploader's appearance. Preserve its useful technical approach: native PDF text extraction, scanned-page OCR, native Excel parsing, deterministic transaction parsing and AI enrichment.
+
+Then connect the extracted transactions to a proper double-entry accounting system and a line-by-line Bank Reconciliation Statement.
+
+One final safeguard: the uploaded source contains a working reference implementation, but it does not by itself prove that every possible bank format or accounting situation is handled correctly. The upgraded system must be tested against real, authorised sample statements and books before being accepted for live client accounting.

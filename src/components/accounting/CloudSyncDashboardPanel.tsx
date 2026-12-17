@@ -27,6 +27,7 @@ import {
 } from '../../utils/cloudSyncEngine';
 import { useUiFeedback } from '../UiFeedback';
 import { fmtD, uid } from '../../utils/tds';
+import { registerRecognizedUploadIntoState } from '../../utils/documentRepositoryEngine';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -198,6 +199,7 @@ export const CloudSyncDashboardPanel: React.FC<CloudSyncDashboardPanelProps> = (
         notify(res.error || 'Firebase Storage upload failed.', 'error');
         return;
       }
+      const rawBytes = new Uint8Array(await file.arrayBuffer());
       const hist: CloudSyncHistoryEntry = createSyncHistoryEntry({
         mode: 'Storage Upload',
         direction: 'Push',
@@ -209,11 +211,24 @@ export const CloudSyncDashboardPanel: React.FC<CloudSyncDashboardPanelProps> = (
         summary: `Uploaded ${file.name} to Firebase Storage (${res.meta.storagePath})`,
       });
       onUpdateState(
-        (prev) => ({
-          ...prev,
-          cloudStorageIndex: [res.meta as FirebaseStorageFileMeta, ...(prev.cloudStorageIndex || [])],
-          cloudSyncHistory: [hist, ...(prev.cloudSyncHistory || [])].slice(0, 100),
-        }),
+        (prev) => {
+          const withCloud: AppState = {
+            ...prev,
+            cloudStorageIndex: [res.meta as FirebaseStorageFileMeta, ...(prev.cloudStorageIndex || [])],
+            cloudSyncHistory: [hist, ...(prev.cloudSyncHistory || [])].slice(0, 100),
+          };
+          return registerRecognizedUploadIntoState(withCloud, {
+            fileName: file.name,
+            mimeType: file.type || 'application/octet-stream',
+            bytes: rawBytes,
+            originSuiteId: (uploadSuite as any) || 'utilities',
+            sourceUploader: 'Firebase Storage Cloud Vault',
+            clientCodeHint: activeClient && activeClient !== 'COMMON' ? activeClient : undefined,
+            fyHint: activeFy,
+            actorName,
+            remarks: `Cloud Vault (${res.meta?.storagePath || ''})`,
+          }).nextState;
+        },
         `Uploaded ${file.name} to Firebase Storage`
       );
       notify(`Uploaded ${file.name} cleanly to Firebase Storage.`, 'success');

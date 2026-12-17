@@ -64,6 +64,7 @@ export function runNonDestructiveSchemaMigration(rawState: AppState): {
     tan: String(c.tan || '').trim().toUpperCase(),
     gstin: String(c.gstin || '').trim().toUpperCase(),
     suitesActive: {
+      ...(c.suitesActive || {}),
       gst: Boolean(c.suitesActive?.gst),
       incometax: Boolean(c.suitesActive?.incometax),
       tds: Boolean(c.suitesActive?.tds),

@@ -1,6 +1,5 @@
 import JSZip from 'jszip';
 import mammoth from 'mammoth';
-import * as pdfjsLib from 'pdfjs-dist';
 import {
   ConfidenceLevel,
   DocumentExtractedTable,
@@ -9,12 +8,7 @@ import {
 } from '../types';
 import { uid } from './tds';
 import { decodeUploadedTextBuffer } from './xmlFinancialEngine';
-
-if (typeof (Promise as any).try !== 'function') {
-  (Promise as any).try = function (fn: any, ...args: any[]) {
-    return new Promise((resolve) => resolve(fn(...args)));
-  };
-}
+import { ensurePdfjsWorkerReady, pdfjsLib } from './pdfWorkerInit';
 
 export type TrueDetectedFormat = DocumentIntelligenceRecord['detectedFormat'];
 
@@ -215,12 +209,19 @@ export async function detectTrueFormatSignature(params: {
  * Extracts text lines cleanly per page using PDF.js with coordinate-order grouping
  * (handling CID/ToUnicode fonts, XRef streams, and password-protected PDFs).
  */
+export interface ExtractedPdfPageSegment {
+  pageNumber: number;
+  text: string;
+  lineCount: number;
+}
+
 export async function extractPdfViaPdfjs(
   buffer: ArrayBuffer,
   password?: string
 ): Promise<{
   text: string;
   pageCount: number;
+  pages: ExtractedPdfPageSegment[];
   passwordRequired: boolean;
   incorrectPassword: boolean;
   errorMessage?: string;
@@ -230,33 +231,21 @@ export async function extractPdfViaPdfjs(
   let loadingTask: any = null;
 
   try {
-    if (
-      typeof window !== 'undefined' &&
-      !(pdfjsLib as any)?.GlobalWorkerOptions?.workerSrc &&
-      !(globalThis as any).pdfjsWorker
-    ) {
-      try {
-        (globalThis as any).pdfjsWorker = await import('pdfjs-dist/build/pdf.worker.mjs');
-      } catch {
-        // Ignore in restricted runtimes
-      }
-    }
-
-    loadingTask = (pdfjsLib as any).getDocument({
-      data: safeBytes.slice(),
-      password: password || undefined,
-      useSystemFonts: true,
-      isEvalSupported: false,
-      verbosity: 0,
-    });
-
     const work = (async () => {
+      await ensurePdfjsWorkerReady(2000);
+      loadingTask = (pdfjsLib as any).getDocument({
+        data: safeBytes.slice(),
+        password: password || undefined,
+        useSystemFonts: true,
+        isEvalSupported: false,
+        verbosity: 0,
+      });
       const pdf = await loadingTask.promise;
       const totalPages = Math.max(1, pdf.numPages || 1);
-      const maxPages = Math.min(totalPages, 25);
       const pageStrings: string[] = [];
+      const pages: ExtractedPdfPageSegment[] = [];
 
-      for (let p = 1; p <= maxPages; p++) {
+      for (let p = 1; p <= totalPages; p++) {
         const page = await pdf.getPage(p);
         const tc = await page.getTextContent();
         // Group spans into rows by Y coordinate so table columns remain on the same line
@@ -267,7 +256,6 @@ export async function extractPdfViaPdfjs(
           const tr = Array.isArray(item?.transform) ? item.transform : [1, 0, 0, 1, 0, 0];
           const x = Number(tr[4] || 0);
           const rawY = Number(tr[5] || 0);
-          // Bucket Y within 3 PDF points to keep tabular columns aligned
           const bucketY = Math.round(rawY / 3) * 3;
           const list = rowsMap.get(bucketY) || [];
           list.push({ x, str });
@@ -281,8 +269,10 @@ export async function extractPdfViaPdfjs(
           const joined = spans.map((s) => s.str).join('  ').trim();
           if (joined) lines.push(joined);
         }
+        const pageText = lines.join('\n');
+        pages.push({ pageNumber: p, text: pageText, lineCount: lines.length });
         if (lines.length > 0) {
-          pageStrings.push(`--- Page ${p} ---\n${lines.join('\n')}`);
+          pageStrings.push(`--- Page ${p} ---\n${pageText}`);
         }
       }
 
@@ -295,14 +285,17 @@ export async function extractPdfViaPdfjs(
       return {
         text: pageStrings.join('\n'),
         pageCount: totalPages,
+        pages,
         passwordRequired: false,
         incorrectPassword: false,
       };
     })();
 
+    const dynamicTimeoutMs = Math.min(90000, Math.max(20000, Math.round(buffer.byteLength / 250)));
     const timeout = new Promise<{
       text: string;
       pageCount: number;
+      pages: ExtractedPdfPageSegment[];
       passwordRequired: boolean;
       incorrectPassword: boolean;
       errorMessage?: string;
@@ -316,11 +309,12 @@ export async function extractPdfViaPdfjs(
         resolve({
           text: '',
           pageCount: 1,
+          pages: [],
           passwordRequired: false,
           incorrectPassword: false,
-          errorMessage: 'PDF.js extraction timeout (4.5s)',
+          errorMessage: `PDF.js extraction timeout (${Math.round(dynamicTimeoutMs / 1000)}s)`,
         });
-      }, 4500);
+      }, dynamicTimeoutMs);
     });
 
     return await Promise.race([work, timeout]);
@@ -333,6 +327,7 @@ export async function extractPdfViaPdfjs(
       return {
         text: '',
         pageCount: 1,
+        pages: [],
         passwordRequired: true,
         incorrectPassword: incorrect,
         errorMessage: incorrect
@@ -343,6 +338,7 @@ export async function extractPdfViaPdfjs(
     return {
       text: '',
       pageCount: 1,
+      pages: [],
       passwordRequired: false,
       incorrectPassword: false,
       errorMessage: msg || 'PDF.js failed parsing PDF',
@@ -398,7 +394,7 @@ export function extractHtmlTablesAndText(html: string): {
         id: `tbl-html-${idx + 1}-${uid()}`,
         sheetOrSectionName: `HTML Table ${idx + 1}`,
         headers: parsedRows[0],
-        rows: parsedRows.slice(1, 200),
+        rows: parsedRows.slice(1),
         totalRowCount: Math.max(0, parsedRows.length - 1),
       });
     }
@@ -464,7 +460,7 @@ export async function extractWordDocumentContent(
               id: `tbl-docx-${tIdx + 1}-${uid()}`,
               sheetOrSectionName: `Word Table ${tIdx + 1}`,
               headers: gridRows[0],
-              rows: gridRows.slice(1, 200),
+              rows: gridRows.slice(1),
               totalRowCount: Math.max(0, gridRows.length - 1),
             });
           }
@@ -489,8 +485,7 @@ export async function extractWordDocumentContent(
       .split(/\r?\n/)
       .map((l) => l.trim())
       .filter((l) => l.length >= 3 && /[A-Za-z0-9]/.test(l))
-      .join('\n')
-      .slice(0, 40000);
+      .join('\n');
   }
 
   return { text, tables };

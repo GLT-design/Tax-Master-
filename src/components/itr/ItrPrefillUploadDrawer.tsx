@@ -17,6 +17,7 @@ import {
   SCHEDULE_CSV_TEMPLATES,
   ScheduleCsvTemplateId,
 } from '../../utils/itrFormCatalog';
+import { uploadFileToServerVault } from '../../utils/fileVaultClient';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -39,6 +40,15 @@ interface ItrPrefillUploadDrawerProps {
   onClose: () => void;
   onApplyRecord: (next: CanonicalItrReturnRecord, summaryMsg: string) => void;
   onNavigateSheet: (sheetId: string) => void;
+  onRegisterUploadedFile?: (payload: {
+    fileName: string;
+    mimeType?: string;
+    bytes: Uint8Array;
+    sha256Hash?: string;
+    serverFileId?: string;
+    sourceUploader: string;
+    hints?: { pan?: string; entityName?: string };
+  }) => void;
 }
 
 export const ItrPrefillUploadDrawer: React.FC<ItrPrefillUploadDrawerProps> = ({
@@ -50,6 +60,7 @@ export const ItrPrefillUploadDrawer: React.FC<ItrPrefillUploadDrawerProps> = ({
   onClose,
   onApplyRecord,
   onNavigateSheet,
+  onRegisterUploadedFile,
 }) => {
   const [selectedScheduleCsv, setSelectedScheduleCsv] = useState<ScheduleCsvTemplateId>('112A');
   const [progressPct, setProgressPct] = useState<number>(0);
@@ -137,10 +148,47 @@ export const ItrPrefillUploadDrawer: React.FC<ItrPrefillUploadDrawerProps> = ({
         );
       }
       if (!res.isDuplicateUpload) {
+        const bytes = new Uint8Array(buffer);
+        let serverFileId: string | undefined;
+        try {
+          const up = await uploadFileToServerVault({
+            fileName: file.name,
+            mimeType: file.type || 'application/json',
+            bytes,
+            suite: 'Income Tax',
+            clientCode: record.clientCode || 'GENERAL',
+            fy: record.ay || '2026-27',
+            remarks: `ITR Prefill (${record.formType})`,
+          });
+          if (up.ok) serverFileId = up.meta?.fileId;
+        } catch {
+          // offline fallback
+        }
         onApplyRecord(
           res.record,
           `Ingested ${res.archiveMeta.fileName} (${res.archiveMeta.fieldsFilled} fields populated, SHA-256 archived)`
         );
+        onRegisterUploadedFile?.({
+          fileName: file.name,
+          mimeType: file.type || 'application/json',
+          bytes,
+          sha256Hash: res.archiveMeta.sha256,
+          serverFileId,
+          sourceUploader: `${record.formType} Prefill Engine`,
+          hints: {
+            pan: res.record.personalInfo?.pan || client?.pan || undefined,
+            entityName:
+              [
+                res.record.personalInfo?.firstName,
+                res.record.personalInfo?.middleName,
+                res.record.personalInfo?.surNameOrOrgName,
+              ]
+                .filter(Boolean)
+                .join(' ') ||
+              client?.name ||
+              undefined,
+          },
+        });
       }
     } catch (err: any) {
       setStatusError(err?.message || 'Failed to parse prefill file.');
@@ -165,10 +213,46 @@ export const ItrPrefillUploadDrawer: React.FC<ItrPrefillUploadDrawerProps> = ({
       if (res.headerError) {
         setStatusError(res.headerError);
       } else {
+        const bytes = new Uint8Array(buffer);
+        let serverFileId: string | undefined;
+        try {
+          const up = await uploadFileToServerVault({
+            fileName: file.name,
+            mimeType: file.type || 'text/csv',
+            bytes,
+            suite: 'Income Tax',
+            clientCode: record.clientCode || 'GENERAL',
+            fy: record.ay || '2026-27',
+            remarks: `ITR Schedule ${selectedScheduleCsv} Import`,
+          });
+          if (up.ok) serverFileId = up.meta?.fileId;
+        } catch {
+          // offline fallback
+        }
         onApplyRecord(
           res.nextRecord,
           `Schedule ${selectedScheduleCsv}: ${res.importedCount} row(s) imported, ${res.quarantinedCount} row(s) quarantined.`
         );
+        onRegisterUploadedFile?.({
+          fileName: file.name,
+          mimeType: file.type || 'text/csv',
+          bytes,
+          serverFileId,
+          sourceUploader: `${record.formType} Schedule ${selectedScheduleCsv} CSV`,
+          hints: {
+            pan: res.nextRecord.personalInfo?.pan || client?.pan || undefined,
+            entityName:
+              [
+                res.nextRecord.personalInfo?.firstName,
+                res.nextRecord.personalInfo?.middleName,
+                res.nextRecord.personalInfo?.surNameOrOrgName,
+              ]
+                .filter(Boolean)
+                .join(' ') ||
+              client?.name ||
+              undefined,
+          },
+        });
       }
     } catch (err: any) {
       setStatusError(err?.message || 'Schedule CSV import failed.');

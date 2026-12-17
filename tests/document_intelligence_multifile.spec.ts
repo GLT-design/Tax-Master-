@@ -21,6 +21,8 @@ import {
   exportCanonicalReturnToJson,
   ingestPrefillToCanonicalReturn,
 } from '../src/utils/itrPrefillPipeline';
+import { createDefaultMasterWorkbookInput } from '../src/utils/masterTaxWorkbookEngine';
+import { computeOldVsNewTax } from '../src/utils/practiceSuites';
 import {
   CENTRAL_FEATURE_REGISTRY,
   validateCentralFeatureRegistry,
@@ -1751,7 +1753,191 @@ async function runTests() {
     assert.ok(recons.some((r) => r.clientCode === 'PQR-03' && r.ay === '2027-28'));
   });
 
-  console.log(`\nDOCUMENT INTELLIGENCE MULTI-FILE TESTS: ${passed}/37 passed.`);
+  // SCENARIO 38: Auto-client creation + full ITR/Workbook/Vault sync + Form 16 zero double Sec 16(ia) deduction
+  await test('Scenario 38: Auto-creates ClientMaster & syncs full headSchedules, CanonicalItrReturn, Challan 280 & Vault without double Sec 16(ia)', async () => {
+    const f16Res = await processMultiFileDocumentBatch(
+      [
+        {
+          fileName: 'NewAssessee_Form16_2025_26.pdf',
+          mimeType: 'application/pdf',
+          buffer: makePdfBufferFromLines([
+            'FORM NO. 16 PART A AND PART B CERTIFICATE u/s 203',
+            'Name of Employee: Riya Deshmukh',
+            'PAN of Employee: DDDRD4444D',
+            'TAN of Deductor: MUMR12345B',
+            'Employer: Apex Fintech Pvt Ltd',
+            'Assessment Year: 2026-27',
+            'Gross Salary Sec 17(1): 1200000',
+            'Standard Deduction u/s 16(ia): 75000',
+            'Deductions under Chapter VI-A Total: 150000',
+            'Total Tax Deducted: 92000',
+          ]),
+        },
+        {
+          fileName: 'NewAssessee_26AS_2025_26.pdf',
+          mimeType: 'application/pdf',
+          buffer: makePdfBufferFromLines([
+            'FORM 26AS ANNUAL TAX STATEMENT',
+            'Name of Assessee: Riya Deshmukh',
+            'PAN: DDDRD4444D Assessment Year: 2026-27',
+            'Apex Fintech Pvt Ltd MUMR12345B 192 1200000 92000 92000',
+            'Part B TCS Collector: Luxury Motors Ltd MUML99999Z 206C 1500000 15000 15000',
+            'Part C Advance Tax BSR 0220145 Date 15-03-2026 Challan 00412 Amount 25000',
+          ]),
+        },
+      ],
+      { uploaderName: 'CA Partner', clients: [] }
+    );
+
+    const st = blankState();
+    st.clients = [];
+    st.deductors = [];
+    st.documentIntelligenceRecords = f16Res.newRecords;
+
+    const synced = syncCleanBatchRecordsToState({
+      state: st,
+      docIds: f16Res.newRecords.map((r) => r.docId),
+      actorName: 'CA Partner',
+      autoCreateClientFromPan: true,
+    });
+
+    assert.equal(synced.syncedCount, 2);
+    assert.equal(synced.createdClients.length, 1);
+    const createdCode = synced.createdClients[0].code;
+    assert.equal(synced.nextState.clients?.length, 1);
+    assert.equal(synced.nextState.clients?.[0].pan, 'DDDRD4444D');
+    assert.ok(synced.nextState.deductors?.some((d) => d.code === createdCode));
+
+    const comp = (synced.nextState.taxComputations || []).find((c) => c.code === createdCode);
+    assert.ok(comp);
+    // Gross 12,00,000 stored cleanly before Sec 16(ia) so computeOldVsNewTax deducts 75k once (never double-deducted to 10,50,000)
+    assert.equal(comp!.salaryIncome, 1200000);
+    assert.equal(comp!.headSchedules?.salary?.basicAndAllowances, 1200000);
+    const taxEval = computeOldVsNewTax(comp!);
+    assert.equal(taxEval.newStandardDeduction, 75000);
+    assert.equal(taxEval.newTaxableIncome, 1125000);
+    assert.equal(comp!.tcsCollected, 15000);
+    assert.ok((comp!.advanceTaxPaid || 0) >= 25000);
+
+    // Canonical ITR Return + ITR Filing + Central Document Vault populated
+    const canonKeys = Object.keys(synced.nextState.canonicalItrReturns || {}).filter((k) =>
+      k.startsWith(`${createdCode}|`)
+    );
+    assert.ok(canonKeys.length >= 1);
+    const canon = synced.nextState.canonicalItrReturns![canonKeys[0]];
+    assert.equal(canon.salary.salary17_1, 1200000);
+    assert.ok(canon.tdsRows.length >= 1);
+    assert.ok((synced.nextState.itrFilings || []).some((f) => f.code === createdCode));
+    assert.ok((synced.nextState.centralDocuments || []).filter((d) => d.clientCode === createdCode && !d.isArchived).length >= 2);
+    assert.ok((synced.nextState.documentAuditLogs || []).length >= 2);
+  });
+
+  // SCENARIO 39: Master Workbook credits split excludes advance/SA/TCS/FTC from tdsDeducted
+  await test('Scenario 39: Master Tax Workbook credits split preserves exact TDS, TCS, Advance Tax, and FTC without double-counting', () => {
+    const st = blankState();
+    const wb = createDefaultMasterWorkbookInput({
+      client: {
+        id: 'c-1',
+        clientId: 'CLI-SPLIT',
+        code: 'CLI-SPLIT',
+        name: 'Split Credit Client',
+        tradeName: 'Split Credit Client',
+        pan: 'EEEEE5555E',
+        tan: '',
+        gstin: '',
+        constitution: 'Individual',
+        category: 'Individual / HUF',
+        email: '',
+        phone: '',
+        address: '',
+        state: 'Maharashtra',
+        stateCode: '27',
+        pinCode: '400001',
+        active: true,
+        suitesActive: { incometax: true, tds: true, gst: false, accounting: false, audit: false, banking: false, payroll: false },
+        updatedAt: new Date().toISOString(),
+      } as unknown as ClientMaster,
+      comp: {
+        id: 'cmp-1',
+        code: 'CLI-SPLIT',
+        fy: '2025-26',
+        assesseeName: 'Split Credit Client',
+        pan: 'EEEEE5555E',
+        category: 'Individual (<60)',
+        salaryIncome: 900000,
+        housePropertyIncome: 0,
+        businessIncome: 0,
+        capitalGains: 0,
+        otherSources: 20000,
+        deductions80C: 150000,
+        deductions80D: 25000,
+        deductionsOther: 0,
+        tdsAndAdvanceTax: 145000, // 80,000 TDS + 15,000 TCS + 30,000 Adv + 10,000 SA + 10,000 FTC
+        advanceTaxPaid: 30000,
+        selfAssessmentTax: 10000,
+        tcsCollected: 15000,
+        foreignTaxCredit: 10000,
+        interest234A: 0,
+        interest234B: 0,
+        interest234C: 0,
+        recommendedRegime: 'New',
+        oldRegimeTax: 85000,
+        newRegimeTax: 60000,
+        notes: 'Test split credit computation',
+        updatedAt: new Date().toISOString(),
+      },
+      fy: '2025-26',
+      ty: '2026-27',
+    });
+    assert.equal(wb.creditsAndInterest.tdsDeducted, 80000);
+    assert.equal(wb.creditsAndInterest.tcsCollected, 15000);
+    assert.equal(wb.creditsAndInterest.advanceTaxPaid, 30000);
+    assert.equal(wb.creditsAndInterest.selfAssessmentTaxPaid, 10000);
+    assert.equal(wb.creditsAndInterest.foreignTaxCreditForm67, 10000);
+    void st;
+  });
+
+  // SCENARIO 40: Vault-only archiving on unverified/encrypted valid-PAN docs keeps Tax Computations clean & reconciles Vault summary counts
+  await test('Scenario 40: Auto-client with encrypted/OCR doc creates Vault Pending Review entry without contaminating Tax Computations', async () => {
+    const res = await processMultiFileDocumentBatch(
+      [
+        {
+          fileName: 'FFFRF6666F_Locked_26AS.pdf',
+          mimeType: 'application/pdf',
+          buffer: makeEncryptedMinimalPdfBuffer(),
+        },
+      ],
+      { uploaderName: 'CA Reviewer', clients: [] }
+    );
+    // Inject detected PAN metadata on encrypted filename test doc
+    res.newRecords[0].pan = 'FFFRF6666F';
+    res.newRecords[0].extractedTaxpayerName = 'Vikram Rao';
+
+    const st = blankState();
+    st.clients = [];
+    st.documentIntelligenceRecords = res.newRecords;
+    const synced = syncCleanBatchRecordsToState({
+      state: st,
+      docIds: [res.newRecords[0].docId],
+      actorName: 'CA Reviewer',
+      autoCreateClientFromPan: true,
+    });
+    assert.equal(synced.syncedCount, 0);
+    assert.equal((synced.nextState.taxComputations || []).length, 0);
+    assert.equal(synced.createdClients.length, 1);
+    const activeVault = (synced.nextState.centralDocuments || []).filter((d) => !d.isArchived);
+    assert.equal(activeVault.length, 1);
+    assert.equal(activeVault[0].approvalStatus, 'Pending Review');
+
+    // Verify Governance Summary reconciliation invariant: active === approved/verified + pending + rejected
+    const verified = activeVault.filter((d) => d.approvalStatus === 'Approved').length;
+    const rejected = activeVault.filter((d) => d.approvalStatus === 'Rejected').length;
+    const pending = activeVault.filter((d) => d.approvalStatus !== 'Approved' && d.approvalStatus !== 'Rejected').length;
+    assert.equal(activeVault.length, verified + pending + rejected);
+    assert.equal(pending, 1);
+  });
+
+  console.log(`\nDOCUMENT INTELLIGENCE MULTI-FILE TESTS: ${passed}/40 passed.`);
   if (process.exitCode && process.exitCode !== 0) {
     process.exit(process.exitCode);
   }

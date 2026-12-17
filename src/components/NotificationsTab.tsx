@@ -1,5 +1,13 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { AppState, FilingRecord, Deductor, QuarterKey, NavTab } from '../types';
+import {
+  AppState,
+  AppUser,
+  FilingRecord,
+  Deductor,
+  QuarterKey,
+  NavTab,
+  PracticeCommunicationEntry,
+} from '../types';
 import {
   fmtD,
   todayISO,
@@ -8,6 +16,7 @@ import {
   formOf,
   dLabel,
 } from '../utils/tds';
+import { isAdminUser } from '../utils/accessGovernanceEngine';
 import {
   Bell,
   Clock,
@@ -24,10 +33,14 @@ import {
   X,
   KeyRound,
   ShieldAlert,
+  ShieldCheck,
+  Send,
 } from 'lucide-react';
 
 interface NotificationsTabProps {
   state: AppState;
+  currentUser?: AppUser | null;
+  onMutateState?: (updater: (prev: AppState) => AppState) => void;
   onEditFiling: (record: FilingRecord) => void;
   onQuickMarkStatus: (recordId: string, status: 'Prepared' | 'Filed') => void;
   onNavigateToFiling: (
@@ -45,6 +58,8 @@ type SeverityFilter = 'all' | 'overdue' | 'urgent' | 'approaching';
 
 export const NotificationsTab: React.FC<NotificationsTabProps> = ({
   state,
+  currentUser,
+  onMutateState,
   onEditFiling,
   onQuickMarkStatus,
   onNavigateToFiling,
@@ -52,6 +67,7 @@ export const NotificationsTab: React.FC<NotificationsTabProps> = ({
   onPrintTab,
 }) => {
   const { deductors, records, ui } = state;
+  const isAdmin = isAdminUser(currentUser);
   const today = todayISO();
 
   const [alertWindow, setAlertWindow] = useState<AlertWindowDays>(
@@ -274,6 +290,62 @@ export const NotificationsTab: React.FC<NotificationsTabProps> = ({
     const importErrs = (state.errorLogs || []).filter((e) => !e.resolved).slice(0, 3);
     return { portalErrs, importErrs };
   }, [state.portalLogs, state.errorLogs]);
+
+  const practiceNotifications = useMemo(() => {
+    return (state.practiceNotifications || []).filter(
+      (n) => !deductorFilter || !n.clientCode || n.clientCode === deductorFilter
+    );
+  }, [state.practiceNotifications, deductorFilter]);
+
+  const unreadPracticeCount = useMemo(
+    () => practiceNotifications.filter((n) => !n.read).length,
+    [practiceNotifications]
+  );
+
+  const practiceComms = useMemo(() => {
+    return (state.practiceCommunicationLog || []).filter(
+      (c) => !deductorFilter || !c.clientCode || c.clientCode === deductorFilter
+    );
+  }, [state.practiceCommunicationLog, deductorFilter]);
+
+  const handleMarkNotificationRead = (notifId: string) => {
+    if (!onMutateState) return;
+    onMutateState((prev) => ({
+      ...prev,
+      practiceNotifications: (prev.practiceNotifications || []).map((n) =>
+        n.id === notifId ? { ...n, read: true } : n
+      ),
+    }));
+  };
+
+  const handleMarkAllPracticeRead = () => {
+    if (!onMutateState) return;
+    onMutateState((prev) => ({
+      ...prev,
+      practiceNotifications: (prev.practiceNotifications || []).map((n) => ({ ...n, read: true })),
+    }));
+  };
+
+  const handleCommApprovalAction = (
+    comm: PracticeCommunicationEntry,
+    nextStatus: 'Approved & Sent' | 'Rejected'
+  ) => {
+    if (!onMutateState || !isAdmin) return;
+    const nowIso = new Date().toISOString();
+    onMutateState((prev) => ({
+      ...prev,
+      practiceCommunicationLog: (prev.practiceCommunicationLog || []).map((c) =>
+        c.id === comm.id
+          ? {
+              ...c,
+              approvalStatus: nextStatus,
+              approvedBy: currentUser?.name || 'Admin',
+              sentAt: nextStatus === 'Approved & Sent' ? nowIso : undefined,
+            }
+          : c
+      ),
+    }));
+  };
 
   const buildRemindEmailContent = (r: FilingRecord) => {
     const d = deductors.find((x) => x.code === r.code) || ({} as Deductor);
@@ -822,6 +894,173 @@ ${state.appSettings?.emailReminderSignature || `Regards,\n${state.firm.name || '
           </div>
         </div>
       )}
+
+      {/* 5. CENTRAL PRACTICE MANAGER NOTIFICATIONS FEED (L1-L4 ESCALATIONS) */}
+      <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
+          <h3 className="text-xs font-bold text-[#0f2145] dark:text-[#f5d061] uppercase tracking-wider flex items-center gap-1.5">
+            <Bell className="w-4 h-4 text-[#881337]" />
+            <span>Central AI Practice Manager Feed ({practiceNotifications.length})</span>
+            {unreadPracticeCount > 0 && (
+              <span className="px-2 py-0.5 rounded bg-rose-100 text-[#881337] font-mono text-[10px] font-bold">
+                {unreadPracticeCount} Unread
+              </span>
+            )}
+          </h3>
+          {unreadPracticeCount > 0 && onMutateState && (
+            <button
+              type="button"
+              onClick={handleMarkAllPracticeRead}
+              className="px-2.5 py-1 rounded border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-[#0f2145] cursor-pointer"
+            >
+              Mark All Read
+            </button>
+          )}
+        </div>
+
+        {practiceNotifications.length === 0 ? (
+          <div className="text-xs text-slate-500 py-3">
+            No Central AI Practice Manager events or escalation alerts logged yet. Run Practice Manager SLA evaluation or autonomous prep to populate live alerts.
+          </div>
+        ) : (
+          <div className="divide-y divide-slate-200 max-h-80 overflow-y-auto">
+            {practiceNotifications.slice(0, 40).map((note) => (
+              <div
+                key={note.id}
+                className={`py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs ${
+                  note.read ? 'opacity-70' : 'bg-rose-50/20 px-2 rounded'
+                }`}
+              >
+                <div className="space-y-0.5 min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${
+                        note.severity === 'critical'
+                          ? 'bg-rose-700 text-white'
+                          : note.severity === 'warning'
+                          ? 'bg-amber-100 text-amber-900 border border-amber-300'
+                          : note.severity === 'success'
+                          ? 'bg-emerald-100 text-emerald-900 border border-emerald-300'
+                          : 'bg-sky-100 text-sky-900 border border-sky-300'
+                      }`}
+                    >
+                      {note.eventType}
+                    </span>
+                    {Boolean(note.escalationLevel && note.escalationLevel > 0) && (
+                      <span className="px-1.5 py-0.5 rounded bg-[#0f2145] text-[#f5d061] font-mono text-[10px] font-bold">
+                        L{note.escalationLevel} SLA
+                      </span>
+                    )}
+                    {note.clientCode && (
+                      <span className="font-mono font-bold text-slate-700">{note.clientCode}</span>
+                    )}
+                    {note.suite && (
+                      <span className="text-[11px] text-slate-500">· {note.suite}</span>
+                    )}
+                  </div>
+                  <div className="font-semibold text-slate-900">{note.title}</div>
+                  <div className="text-[11px] text-slate-600">{note.message}</div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="font-mono text-[10.5px] text-slate-500">
+                    {note.createdAt.slice(0, 16).replace('T', ' ')}
+                  </span>
+                  {!note.read && onMutateState && (
+                    <button
+                      type="button"
+                      onClick={() => handleMarkNotificationRead(note.id)}
+                      className="px-2 py-1 rounded border border-slate-300 hover:bg-slate-100 text-[11px] font-semibold text-[#0f2145] cursor-pointer"
+                    >
+                      Mark Read
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* 6. APPROVAL-GATED CLIENT COMMUNICATION LOG */}
+      <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
+          <h3 className="text-xs font-bold text-[#0f2145] dark:text-[#f5d061] uppercase tracking-wider flex items-center gap-1.5">
+            <ShieldCheck className="w-4 h-4 text-emerald-700" />
+            <span>Approval-Gated Client Communication Log ({practiceComms.length})</span>
+          </h3>
+          <span className="text-[11px] text-slate-500">
+            Zero auto-send: All AI-drafted reminders require explicit Partner / Admin approval
+          </span>
+        </div>
+
+        {practiceComms.length === 0 ? (
+          <div className="text-xs text-slate-500 py-3">
+            No AI-drafted client communications queued yet.
+          </div>
+        ) : (
+          <div className="divide-y divide-slate-200">
+            {practiceComms.map((comm) => (
+              <div key={comm.id} className="py-3 flex flex-wrap items-start justify-between gap-3 text-xs">
+                <div className="space-y-1 min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={`px-2 py-0.5 rounded font-bold text-[10px] uppercase ${
+                        comm.approvalStatus === 'Approved & Sent'
+                          ? 'bg-emerald-100 text-emerald-900 border border-emerald-300'
+                          : comm.approvalStatus === 'Rejected'
+                          ? 'bg-rose-100 text-rose-900 border border-rose-300'
+                          : 'bg-amber-100 text-amber-900 border border-amber-300'
+                      }`}
+                    >
+                      {comm.approvalStatus}
+                    </span>
+                    <span className="font-mono font-bold text-[#0f2145]">{comm.clientCode}</span>
+                    <span className="font-semibold text-slate-800">{comm.clientName}</span>
+                    <span className="font-mono text-[11px] text-slate-500">
+                      To: {comm.recipientEmail || 'No email on master'}
+                    </span>
+                  </div>
+                  <div className="font-bold text-slate-900">{comm.subject}</div>
+                  <div className="text-[11px] text-slate-600 whitespace-pre-line">{comm.bodyPreview}</div>
+                  {comm.approvedBy && (
+                    <div className="text-[10.5px] font-mono text-slate-500">
+                      Actioned by {comm.approvedBy} {comm.sentAt ? `· ${comm.sentAt.slice(0, 16).replace('T', ' ')}` : ''}
+                    </div>
+                  )}
+                </div>
+
+                {comm.approvalStatus === 'Awaiting Approval' || comm.approvalStatus === 'Draft' ? (
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {isAdmin && onMutateState ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handleCommApprovalAction(comm, 'Approved & Sent')}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-bold cursor-pointer"
+                        >
+                          <Send className="w-3 h-3" />
+                          <span>Approve &amp; Mark Sent</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleCommApprovalAction(comm, 'Rejected')}
+                          className="px-2.5 py-1.5 rounded border border-rose-300 text-rose-700 hover:bg-rose-50 text-[11px] font-semibold cursor-pointer"
+                        >
+                          Reject
+                        </button>
+                      </>
+                    ) : (
+                      <span className="px-2 py-1 rounded bg-slate-100 text-slate-600 text-[10.5px] font-semibold">
+                        Admin Approval Required
+                      </span>
+                    )}
+                  </div>
+                ) : null}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
 
       {/* REMINDER PREVIEW BANNER + MODAL */}
       {remindBanner && !remindRecord && (

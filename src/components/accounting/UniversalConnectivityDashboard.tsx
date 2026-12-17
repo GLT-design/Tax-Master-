@@ -20,6 +20,8 @@ import { auth } from '../../firebase';
 import { getActiveWorkspaceSessionInfo } from '../../utils/emailClientConnectors';
 import { fmtD } from '../../utils/tds';
 import { buildAuthHeaders as getSyncHeaders } from '../../utils/sync';
+import { uploadFileToServerVault } from '../../utils/fileVaultClient';
+import { registerRecognizedUploadIntoState } from '../../utils/documentRepositoryEngine';
 import { useUiFeedback } from '../UiFeedback';
 import { GoogleSheetsWorkbenchPanel } from './GoogleSheetsWorkbenchPanel';
 import {
@@ -743,6 +745,45 @@ export const UniversalConnectivityDashboard: React.FC<UniversalConnectivityDashb
         });
       };
 
+      const registerErpUpload = async (res: {
+        sourceSoftware: string;
+        companyName?: string;
+        fyDetected?: string;
+      }) => {
+        let serverFileId: string | undefined;
+        try {
+          const up = await uploadFileToServerVault({
+            fileName: file.name,
+            mimeType: file.type || 'application/octet-stream',
+            bytes,
+            suite: 'Accounting',
+            clientCode: parseClientHint !== 'AUTO' ? parseClientHint : activeClient || 'GENERAL',
+            fy: res.fyDetected || activeFy,
+            remarks: `ERP Connector (${res.sourceSoftware})`,
+          });
+          if (up.ok) serverFileId = up.meta?.fileId;
+        } catch {
+          // non-blocking offline fallback
+        }
+        onMutateAccounting((prev) =>
+          registerRecognizedUploadIntoState(prev, {
+            fileName: file.name,
+            mimeType: file.type || 'application/octet-stream',
+            bytes,
+            serverFileId,
+            originSuiteId: 'accounting',
+            sourceUploader: `${res.sourceSoftware} Connector Bridge`,
+            clientCodeHint: parseClientHint !== 'AUTO' ? parseClientHint : activeClient || undefined,
+            fyHint: res.fyDetected || activeFy,
+            actorName,
+            hints: {
+              entityName: res.companyName || undefined,
+            },
+            remarks: `${res.sourceSoftware} Connector Bridge`,
+          }).nextState
+        );
+      };
+
       if (kind === 'tally') {
         const res = parseTallyXmlToNormalized(isBinaryOffice ? buf : (text || buf), parseClientHint, activeFy);
         if (res.ledgers.length === 0 && res.vouchers.length === 0) {
@@ -752,6 +793,7 @@ export const UniversalConnectivityDashboard: React.FC<UniversalConnectivityDashb
           return;
         }
         onImportNormalizedErpData({ ...res, fileSizeKb, fileName: file.name });
+        void registerErpUpload(res);
         buildAnalysisFeedback(res);
       } else if (kind === 'zoho') {
         const res = parseZohoPayloadToNormalized(isBinaryOffice ? buf : text, parseClientHint, activeFy);
@@ -762,6 +804,7 @@ export const UniversalConnectivityDashboard: React.FC<UniversalConnectivityDashb
           return;
         }
         onImportNormalizedErpData({ ...res, fileSizeKb, fileName: file.name });
+        void registerErpUpload(res);
         buildAnalysisFeedback(res);
       } else {
         const prod = kind === 'sap_s4hana' ? 'SAP S/4HANA' : 'SAP Business One';
@@ -773,6 +816,7 @@ export const UniversalConnectivityDashboard: React.FC<UniversalConnectivityDashb
           return;
         }
         onImportNormalizedErpData({ ...res, fileSizeKb, fileName: file.name });
+        void registerErpUpload(res);
         buildAnalysisFeedback(res);
       }
     } catch (err: any) {

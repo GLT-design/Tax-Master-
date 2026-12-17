@@ -1,0 +1,1008 @@
+# HIGHEST PRIORITY ENTERPRISE-WIDE UPGRADE
+## TAXMASTER PRO PRACTICE HUB
+### UNIVERSAL AI DOCUMENT INTELLIGENCE, SMART UPLOADER, ADVANCED SCANNER, DATA EXTRACTION, VERIFICATION, AUTOMATIC MAPPING AND CLIENT DOCUMENT COMPLETENESS ENGINE
+
+## 1. MOST IMPORTANT IMPLEMENTATION INSTRUCTION
+
+Upgrade the existing uploader and document intelligence infrastructure throughout TAXMASTER PRO PRACTICE HUB.
+
+This is the most important functionality in the entire software because the accuracy of every subsequent computation, return, audit, reconciliation and compliance assignment depends on the quality of the uploaded documents and extracted information.
+
+Do not treat the uploader as an ordinary file-upload facility.
+
+Build a comprehensive, intelligent document-processing system that:
+
+1. Accepts documents in all technically supported formats.
+2. Reads the actual contents of each document.
+3. Understands the information contained in it.
+4. Extracts all relevant details, including descriptions, dates, amounts, names, identifiers and supporting information.
+5. Verifies the extracted information using appropriate validation rules.
+6. Identifies the correct client and Tax Year.
+7. Determines the correct module, section, schedule, register or working paper where the information belongs.
+8. Highlights the extracted information in its proper destination.
+9. Identifies missing information and documents.
+10. Prepares a client-wise document collection checklist.
+11. Shows unresolved differences, errors and items requiring CA review.
+12. Maintains complete traceability between the original document and every field populated from it.
+
+This functionality must operate across the entire existing TAXMASTER PRO application.
+
+Do not create a disconnected uploader or duplicate Document Intelligence module.
+
+Preserve existing working uploaders, scanners, databases, integrations, client records, authentication and dashboards. Upgrade and integrate them.
+
+---
+
+# 2. CREATE ONE CENTRAL UNIVERSAL DOCUMENT INTELLIGENCE ENGINE
+
+Create a central processing engine that can be accessed from:
+
+- Welcome/Locking Screen, where authorised.
+- Centralised Client Master.
+- Master Data.
+- Document Repository.
+- Income Tax Suite.
+- GST Suite.
+- TDS/TCS Suite.
+- Accounting and Banking Suite.
+- Tax Audit Suite.
+- Payroll and Employee Compliance.
+- Company and ROC Compliance.
+- Foreign Tax and DTAA.
+- Other applicable modules.
+
+All suites must use the same document-processing infrastructure, but each suite must have its own appropriate document classification, validation rules and destination mapping.
+
+A document uploaded once should be available to every authorised module where its information is relevant.
+
+Do not create unnecessary duplicate uploads.
+
+---
+
+# 3. ADVANCED UNIVERSAL UPLOADER
+
+Redesign the uploader with a premium enterprise interface.
+
+Provide:
+
+- Drag-and-drop upload.
+- Browse files.
+- Multiple-file upload.
+- Folder upload, where supported.
+- ZIP archive upload and extraction.
+- Batch processing.
+- Large-file processing.
+- Multiple-document scanning.
+- Network scanner integration, where technically supported.
+- Mobile document upload.
+- Camera capture.
+- PDF preview.
+- Excel preview.
+- Image preview.
+- Document rotation and correction.
+- Page separation and merging.
+- Password-protected document handling.
+- Duplicate document detection.
+- Upload progress.
+- Processing progress.
+- Extraction progress.
+- Verification progress.
+- Failed-document recovery.
+- Re-upload and version management.
+
+Support technically compatible formats, including:
+
+PDF, JPG, JPEG, PNG, TIFF, BMP, XLS, XLSX, XLSM, CSV, TSV, TXT, XML, JSON, HTML, DOC, DOCX, ZIP and other formats supported by the implemented processing libraries.
+
+Identify the actual file type rather than trusting its extension.
+
+For unsupported, corrupted, encrypted or unreadable files, display the exact reason and the required corrective action.
+
+Do not claim that a document has been analysed merely because it has been uploaded.
+
+---
+
+# 4. ADVANCED DOCUMENT READING AND EXTRACTION ENGINE
+
+Use a multi-layer extraction system.
+
+### Layer A – Native Document Extraction
+
+Use suitable native parsers for:
+
+- Excel worksheets.
+- Excel formulas and cell values.
+- CSV and TSV.
+- XML.
+- JSON.
+- HTML.
+- Searchable PDFs.
+- Word documents.
+- Text files.
+
+### Layer B – Advanced OCR
+
+For scanned documents and images, implement OCR with:
+
+- Text recognition.
+- Table recognition.
+- Handwriting recognition where technically supported.
+- Multi-column layout recognition.
+- Rotated-page correction.
+- Image enhancement.
+- Low-quality scan detection.
+- Page-wise extraction.
+- Stamp and signature region detection where relevant.
+
+### Layer C – AI Semantic Understanding
+
+Use AI to understand:
+
+- What the document represents.
+- Why it was issued.
+- Which financial or statutory period it covers.
+- Who issued it.
+- Whom it concerns.
+- What transaction or compliance it relates to.
+- Which amounts are relevant.
+- Which descriptions explain those amounts.
+- Which tax provisions or accounting categories may apply.
+- Where the extracted information belongs in the software.
+
+Do not rely solely on keyword matching.
+
+For example, distinguish:
+
+- Amount paid versus amount credited.
+- Gross salary versus taxable salary.
+- TDS deducted versus TDS deposited.
+- Invoice date versus payment date.
+- GST amount versus taxable value.
+- Turnover versus net profit.
+- Opening balance versus closing balance.
+- Original transaction versus reversal.
+- Gross interest versus net interest.
+- Book value versus tax depreciation.
+- Foreign currency amount versus INR equivalent.
+
+Never silently convert one type of figure into another.
+
+---
+
+# 5. COMPLETE FIELD-LEVEL EXTRACTION
+
+Extract all relevant information available in each document.
+
+For every document, capture as applicable:
+
+### Document Identification
+- Original filename.
+- Document type.
+- Issuing authority.
+- Document reference number.
+- Document date.
+- Relevant period.
+- Tax Year/Financial Year.
+- Assessment Year, where applicable.
+- Page count.
+- Sheet names.
+- Upload date.
+- Client ID.
+- PAN/GSTIN/TAN/CIN or other applicable identifier.
+
+### Person and Entity Details
+- Name.
+- Legal name.
+- Trade name.
+- PAN.
+- GSTIN.
+- TAN.
+- CIN/LLPIN.
+- Address.
+- Contact details, where relevant.
+- Entity constitution.
+- Relevant registration details.
+
+### Financial Information
+- Invoice number.
+- Transaction reference.
+- Description.
+- Date.
+- Gross amount.
+- Taxable amount.
+- Tax amount.
+- TDS/TCS.
+- GST.
+- Interest.
+- Fees.
+- Deductions.
+- Payments.
+- Credits.
+- Debit and credit entries.
+- Balance.
+- Totals and subtotals.
+
+### Transaction Details
+
+Extract each individual transaction and line item separately.
+
+Do not combine multiple transactions into one amount.
+
+Preserve:
+- Original description.
+- Original amount.
+- Original date.
+- Original reference number.
+- Page, row or cell location.
+- Extracted classification.
+- Proposed destination.
+
+For Excel files, preserve worksheet and cell references wherever possible.
+
+For PDFs, preserve page and table references.
+
+For every important extracted field, provide its original source location.
+
+---
+
+# 6. DOCUMENT-WISE INTELLIGENCE AND SPECIALISED PARSERS
+
+Create separate document recognition and extraction profiles for the following.
+
+## A. INCOME TAX DOCUMENTS
+
+Recognise and analyse:
+
+- ITR-1 to ITR-7.
+- ITR-U.
+- Form 16.
+- Form 16A.
+- Form 26AS.
+- AIS.
+- TIS.
+- Form 168 and other applicable forms.
+- Tax payment challans.
+- Tax computation statements.
+- Bank interest certificates.
+- Salary statements.
+- Capital gains statements.
+- Mutual fund statements.
+- Demat statements.
+- Dividend statements.
+- House property documents.
+- Home loan certificates.
+- Deduction receipts.
+- Foreign income documents.
+- Foreign tax payment certificates.
+- Foreign asset statements.
+- Tax notices.
+- Orders.
+- Intimations.
+- Demands.
+- Refund documents.
+- Tax audit reports.
+- Supporting schedules.
+
+Extract the relevant data and map it to:
+
+- Assessee Details.
+- Tax Computation.
+- Salary.
+- House Property.
+- Business/Profession.
+- Capital Gains.
+- Other Sources.
+- Deductions.
+- TDS/TCS.
+- Advance Tax.
+- Foreign Tax Credit.
+- Foreign Assets.
+- Relevant ITR schedules.
+- Tax Audit working papers.
+
+## B. GST DOCUMENTS
+
+Recognise:
+
+- GST registration certificates.
+- GSTR-1.
+- GSTR-3B.
+- GSTR-2B.
+- GSTR-9.
+- GSTR-9C.
+- E-invoices.
+- E-way bills.
+- Sales invoices.
+- Purchase invoices.
+- Credit notes.
+- Debit notes.
+- GST challans.
+- Electronic cash ledger.
+- Electronic credit ledger.
+- Electronic liability register.
+- GST notices.
+- GST orders.
+- Refund applications.
+- GST reconciliation statements.
+
+Extract invoice-wise and return-wise information.
+
+Map it to:
+
+- Sales Register.
+- Purchase Register.
+- Input Tax Credit.
+- Output Tax.
+- Reverse Charge.
+- E-invoice.
+- E-way Bill.
+- GSTR-1.
+- GSTR-3B.
+- GSTR-9.
+- GSTR-9C.
+- GST Reconciliation.
+- GST Liability.
+- GST Payment.
+
+## C. TDS AND TCS DOCUMENTS
+
+Recognise:
+
+- Form 138.
+- Form 140.
+- Form 144.
+- Form 143.
+- Form 130.
+- Form 131.
+- Form 132, where applicable.
+- Form 133.
+- Consolidated Files.
+- Justification Reports.
+- FVU files.
+- TXT files.
+- Challan details.
+- TDS certificates.
+- Deductee statements.
+- LDC certificates.
+- TDS invoices and supporting documents.
+
+Extract deductor, deductee, PAN, TAN, section, amount paid or credited, TDS deducted, TDS deposited, challan details, quarter and Tax Year.
+
+Map information to the appropriate TDS/TCS register and reconciliation schedules.
+
+## D. ACCOUNTING AND BANKING DOCUMENTS
+
+Recognise:
+
+- Bank statements.
+- Passbooks.
+- Cash books.
+- Ledgers.
+- Trial balances.
+- Tally exports.
+- Zoho exports.
+- SAP exports.
+- Sales registers.
+- Purchase registers.
+- Journal entries.
+- Payment vouchers.
+- Receipt vouchers.
+- Expense statements.
+- Fixed asset registers.
+- Loan statements.
+- Interest certificates.
+- Financial statements.
+- Balance sheets.
+- Profit and loss accounts.
+
+Extract transaction-wise information and map it to the correct ledger and financial statement.
+
+Do not assume the ledger classification without validation.
+
+## E. TAX AUDIT AND CORPORATE DOCUMENTS
+
+Recognise:
+
+- Tax audit checklists.
+- Form and audit reports.
+- Partnership deeds.
+- LLP agreements.
+- Company financial statements.
+- MCA documents.
+- Annual returns.
+- Board resolutions.
+- Shareholding records.
+- Partner capital accounts.
+- Depreciation schedules.
+- Statutory registers.
+- Compliance certificates.
+
+Map each document to the correct audit or corporate compliance working paper.
+
+## F. PAYROLL AND EMPLOYEE DOCUMENTS
+
+Recognise:
+
+- Employee master documents.
+- Salary registers.
+- Payslips.
+- Attendance records.
+- Leave records.
+- PF statements.
+- ESI statements.
+- Professional tax records.
+- Bonus and gratuity records.
+- Form 16.
+- TDS statements.
+
+Map information to the employee's authorised payroll and statutory compliance records.
+
+## G. FOREIGN TAX AND DTAA DOCUMENTS
+
+Recognise:
+
+- Foreign bank statements.
+- Foreign tax certificates.
+- Foreign salary statements.
+- Foreign dividend statements.
+- Foreign investment statements.
+- Foreign asset statements.
+- DTAA supporting documents.
+- Foreign tax payment proof.
+- Foreign income statements.
+
+Capture original currency, exchange rate, INR equivalent, tax paid and relevant country.
+
+Map to Foreign Income, Foreign Tax Credit and Foreign Asset disclosures.
+
+---
+
+# 7. AUTOMATIC DESTINATION MAPPING – MOST CRITICAL FUNCTION
+
+After extraction, the system must determine exactly where each piece of information belongs.
+
+Do not merely display a general extraction report.
+
+Every extracted field must have a proposed destination.
+
+Example:
+
+| Extracted Information | Correct Destination |
+|---|---|
+| Salary income from Form 16 | Income Tax → Tax Computation → Salary |
+| TDS from Form 16 | Income Tax → TDS Credit |
+| Bank interest | Income Tax → Other Sources |
+| Capital gains from broker statement | Income Tax → Capital Gains |
+| Purchase invoice taxable value | GST → Purchase Register |
+| Purchase invoice GST | GST → Input Tax Credit |
+| Sales invoice | GST → Sales Register |
+| TDS deduction from invoice | TDS → Deductee Register |
+| Bank receipt | Accounting → Bank Reconciliation |
+| Bank payment | Accounting → Bank Reconciliation |
+| Partner remuneration | Income Tax → Firm Tax Computation |
+| Depreciation schedule | Accounting/Tax Audit → Depreciation |
+| Foreign tax paid | Income Tax → Foreign Tax Credit |
+| Tax audit information | Income Tax → Tax Audit Working Papers |
+
+Create a destination-mapping engine that uses:
+
+1. Document type.
+2. Client identity.
+3. Tax Year.
+4. Financial period.
+5. Transaction nature.
+6. Document contents.
+7. Relevant statutory rules.
+8. Module-specific field definitions.
+
+If a field belongs in more than one module, create linked references rather than duplicate transactions.
+
+For example, TDS extracted from Form 16 may appear in both the tax computation and ITR preparation, but it must remain one traceable source record.
+
+---
+
+# 8. COLOUR-CODED DATA HIGHLIGHTING
+
+Every populated field must show how its information was obtained.
+
+Implement the following standard throughout the software.
+
+BLUE – Imported from documents.
+
+YELLOW – Manually entered by an authorised user.
+
+GREEN – Calculated by the software.
+
+ORANGE – Requires review or verification.
+
+RED – Error, mismatch or invalid data.
+
+GREY – Not applicable or not yet available.
+
+When a user clicks a highlighted field, display:
+
+- Field name.
+- Extracted value.
+- Original document name.
+- Page number.
+- Worksheet and cell reference, where applicable.
+- Original description.
+- Extraction date.
+- Confidence indicator.
+- Validation result.
+- Destination module.
+- Approval status.
+- Edit history.
+
+Provide a clickable source reference that opens the relevant document at the corresponding page or sheet wherever technically possible.
+
+Never show a green verified status merely because OCR successfully extracted text.
+
+---
+
+# 9. ACCURACY AND VERIFICATION ENGINE
+
+Create independent validation layers.
+
+### Layer 1 – Extraction Validation
+
+Check:
+- Missing fields.
+- Invalid characters.
+- Incorrect dates.
+- Incomplete PAN/GSTIN/TAN.
+- Incorrect number formats.
+- Missing decimal values.
+- Duplicate records.
+- Unreadable pages.
+- Table extraction errors.
+
+### Layer 2 – Arithmetic Validation
+
+Check:
+- Row totals.
+- Column totals.
+- Subtotals.
+- Grand totals.
+- Opening and closing balances.
+- Debit and credit differences.
+- Invoice totals.
+- Tax calculations.
+- TDS calculations.
+- Reconciliation differences.
+
+Where applicable, recalculate independently rather than trusting the document's displayed total.
+
+### Layer 3 – Cross-Document Verification
+
+Compare information across relevant documents.
+
+Examples:
+
+- Form 16 against Form 26AS.
+- Form 26AS against AIS.
+- AIS against TIS.
+- Bank interest against bank certificates.
+- Sales register against GSTR-1.
+- Purchase register against GSTR-2B.
+- GST returns against books.
+- TDS returns against TDS certificates.
+- Bank statement against accounting ledger.
+- Financial statements against tax computation.
+
+Do not assume every difference is an error.
+
+Classify differences as:
+- Timing difference.
+- Reporting difference.
+- Duplicate entry.
+- Missing entry.
+- Amount mismatch.
+- PAN/GSTIN mismatch.
+- Classification difference.
+- Unexplained difference.
+- Awaiting supporting document.
+
+### Layer 4 – Statutory Validation
+
+Where applicable, validate against the law, rules, official schemas, notified forms and effective dates for the relevant period.
+
+Maintain separate historical and current statutory rules.
+
+### Layer 5 – Human Review
+
+Provide CA/staff review and approval for uncertain or legally significant information.
+
+Never silently change an original document or approved client record.
+
+---
+
+# 10. CLIENT DOCUMENT COMPLETENESS ENGINE
+
+This is essential.
+
+The system must not stop after extracting uploaded documents.
+
+It must identify what else is required from the client to complete the assignment.
+
+Create a Client Document Completeness Dashboard.
+
+For every client, display:
+
+- Documents required.
+- Documents received.
+- Documents successfully analysed.
+- Documents partially readable.
+- Documents requiring verification.
+- Documents missing.
+- Documents expired or outdated, where relevant.
+- Documents duplicated.
+- Documents awaiting client clarification.
+- Documents approved.
+- Documents still pending.
+
+Create document checklists based on:
+
+- Client constitution.
+- Nature of income.
+- Applicable ITR.
+- Business activity.
+- GST registration and compliance.
+- TDS applicability.
+- Tax audit applicability.
+- Foreign income and assets.
+- Relevant assignment.
+- Tax Year.
+- Previous compliance history.
+
+Do not demand every document from every client.
+
+Generate a client-specific checklist.
+
+### Example – Individual ITR Client
+
+If the client has salary income, request applicable salary documents.
+
+If bank interest is identified but supporting certificates or statements are missing, show the missing requirement.
+
+If capital gains are disclosed but broker or transaction statements are not available, create a document request.
+
+If foreign assets or income are indicated, request the applicable supporting records.
+
+### Example – Partnership Firm / LLP
+
+Identify the requirements applicable to the entity, such as:
+
+- Partnership deed or LLP agreement.
+- PAN.
+- Financial statements.
+- Trial balance.
+- Ledgers.
+- Bank statements.
+- Partner capital accounts.
+- Partner remuneration details.
+- Interest on capital.
+- GST returns, where applicable.
+- TDS returns, where applicable.
+- Tax audit information.
+- Advance tax challans.
+- Depreciation schedule.
+
+### Example – Company
+
+Identify applicable requirements such as:
+
+- CIN and PAN.
+- Financial statements.
+- Trial balance.
+- Ledgers.
+- Bank statements.
+- Shareholding details.
+- Depreciation.
+- Tax audit information.
+- Tax payment details.
+- TDS/TCS records.
+- Applicable statutory disclosures.
+
+The system must distinguish mandatory, conditionally required and optional supporting documents.
+
+---
+
+# 11. AUTOMATIC CLIENT DOCUMENT REQUEST
+
+Once the system identifies missing documents, prepare a professional client-wise document request.
+
+Include:
+
+- Client name.
+- Tax Year.
+- Assignment.
+- Documents already received.
+- Documents still required.
+- Reason each document is required.
+- Preferred file format, where relevant.
+- Submission deadline.
+- Responsible staff member.
+- Follow-up status.
+
+Allow authorised staff to review and send the request through existing email or client portal integrations.
+
+Do not send requests automatically without the configured authorisation and approval workflow.
+
+When additional documents are uploaded, automatically update the completeness dashboard and re-run the relevant checks.
+
+---
+
+# 12. DOCUMENT PROCESSING STATUS CENTRE
+
+Create a central dashboard with the following statuses:
+
+1. Uploaded.
+2. File Identification.
+3. Reading.
+4. OCR Processing.
+5. Data Extraction.
+6. AI Analysis.
+7. Field Mapping.
+8. Validation.
+9. Reconciliation.
+10. Awaiting Review.
+11. Approved.
+12. Transferred to Destination.
+13. Completed.
+14. Partially Processed.
+15. Failed.
+16. Awaiting Client Documents.
+
+Display processing errors with the exact reason and corrective action.
+
+Do not show a document as completed until extraction, validation and destination mapping have actually been completed.
+
+---
+
+# 13. LARGE FILES AND MULTIPLE DOCUMENT PROCESSING
+
+The system must be suitable for professional CA practice volumes.
+
+Implement:
+
+- Background processing.
+- Queue management.
+- Pagination.
+- Virtualised tables.
+- Chunked uploads.
+- Batch processing.
+- Large Excel processing.
+- Large PDF processing.
+- ZIP extraction.
+- Individual file status.
+- Individual transaction status.
+- Resume failed processing.
+- Retry controls.
+- Memory-efficient processing.
+
+Do not truncate records exceeding 1,000 rows.
+
+Test with 1,000, 5,000, 10,000 and larger records where the infrastructure permits.
+
+Preserve every row, transaction, name, description and amount.
+
+Never overwrite another document's filename or extracted information.
+
+---
+
+# 14. CENTRAL DOCUMENT REPOSITORY INTEGRATION
+
+Every uploaded document must be stored in the correct client folder.
+
+Use the existing Centralised Client Master and Document Repository.
+
+Organise documents by:
+
+- Client.
+- Constitution.
+- Tax Year.
+- Financial Year.
+- Suite.
+- Assignment.
+- Document category.
+- Document date.
+- Version.
+
+Preserve original documents.
+
+Maintain processed copies and extracted data separately.
+
+Support authorised Firebase and OneDrive synchronisation.
+
+Maintain document access permissions and audit logs.
+
+Do not store passwords, OTPs or confidential portal credentials in extracted document records.
+
+---
+
+# 15. MASTER DOCUMENT INTELLIGENCE REPORT
+
+After every document upload or batch upload, generate a detailed report.
+
+The report must disclose:
+
+### A. Upload Summary
+- Number of files uploaded.
+- Number successfully read.
+- Number partially read.
+- Number failed.
+- Number of duplicate files.
+
+### B. Document Summary
+- Document name.
+- Document type.
+- Client.
+- Tax Year.
+- Issuing authority.
+- Number of pages/sheets.
+- Extraction status.
+
+### C. Extracted Information
+- Complete relevant field-wise details.
+- Transaction-wise breakup.
+- Amount-wise breakup.
+- Original descriptions.
+- Dates.
+- References.
+- Source locations.
+
+### D. Verification Results
+- Arithmetic checks.
+- Missing information.
+- Cross-document differences.
+- Invalid data.
+- Confidence indicators.
+- Unresolved questions.
+
+### E. Destination Mapping
+- Correct suite.
+- Correct module.
+- Correct section.
+- Correct schedule.
+- Fields populated.
+- Fields awaiting approval.
+
+### F. Client Document Completeness
+- Documents received.
+- Documents missing.
+- Documents requiring clarification.
+- Documents still required to complete the assignment.
+
+### G. Final Status
+- Fully processed.
+- Partially processed.
+- Awaiting review.
+- Awaiting client documents.
+- Processing failed.
+
+Never use the expression "100% accurate" merely because the system completed processing.
+
+Disclose the actual validation results and limitations.
+
+---
+
+# 16. SECURITY AND CONFIDENTIALITY
+
+Implement:
+
+- Role-based access.
+- Client-wise data isolation.
+- Secure file storage.
+- Encryption in transit and at rest.
+- Firebase security rules.
+- Authentication.
+- Audit logs.
+- Document versioning.
+- Secure deletion workflows.
+- Malware scanning.
+- File-type validation.
+- ZIP archive safety checks.
+- File size limits.
+- Access history.
+
+Sensitive client information must not be exposed to unauthorised staff or other clients.
+
+---
+
+# 17. IMPLEMENTATION AND TESTING
+
+Before completing the upgrade, test the actual uploader and all connected modules.
+
+Test:
+
+1. Searchable PDF.
+2. Scanned PDF.
+3. Multi-page PDF.
+4. Excel with multiple worksheets.
+5. Excel with formulas.
+6. Excel with hidden rows and columns.
+7. CSV.
+8. TXT.
+9. XML.
+10. JSON.
+11. Word documents.
+12. ZIP archive.
+13. Multiple files uploaded together.
+14. Different clients uploaded together.
+15. Different Tax Years.
+16. Large files.
+17. More than 1,000 transaction rows.
+18. Documents with similar names.
+19. Documents containing conflicting amounts.
+20. Duplicate documents.
+21. Password-protected files.
+22. Poor-quality scans.
+23. Invoices with multiple line items.
+24. Documents with multiple tables.
+25. Documents containing handwritten information, where supported.
+
+Verify that:
+
+- Original documents remain unchanged.
+- Each document is identified correctly.
+- Extracted fields are complete to the extent supported by the source.
+- Transaction descriptions are preserved.
+- Amounts are not truncated.
+- Data is not mixed across clients.
+- Information reaches the correct module.
+- Source highlighting works.
+- Reconciliation identifies differences.
+- Missing-document checklists update correctly.
+- Approved information transfers correctly.
+- Failed processing is clearly reported.
+
+Do not complete the implementation merely by creating the user interface.
+
+The actual reading, extraction, verification, mapping and destination population functions must work.
+
+---
+
+# 18. FINAL ACCEPTANCE CRITERIA
+
+This upgrade will be considered successfully implemented only when the following workflow works end to end:
+
+STEP 1: Staff opens the correct client.
+
+STEP 2: Staff uploads any supported document or a batch of documents.
+
+STEP 3: The system identifies the actual document format.
+
+STEP 4: The system reads the document and extracts the relevant information.
+
+STEP 5: The system displays all extracted information with original descriptions and source references.
+
+STEP 6: The system validates the data and identifies differences.
+
+STEP 7: The system determines the correct destination in the relevant suite.
+
+STEP 8: The destination fields are populated with the appropriate colour highlighting.
+
+STEP 9: The CA or authorised staff member reviews and approves the information.
+
+STEP 10: The approved information flows into the correct tax computation, return, reconciliation, accounting record or compliance working paper.
+
+STEP 11: The system checks which additional documents are required from the client.
+
+STEP 12: The system prepares a client-wise pending-document report.
+
+STEP 13: When additional documents arrive, the system updates the existing assignment without losing previous work.
+
+STEP 14: The system generates a complete Document Intelligence and Verification Report.
+
+## FINAL DIRECTIVE
+
+Treat the Universal Document Intelligence Engine as the foundational infrastructure of TAXMASTER PRO PRACTICE HUB.
+
+Every suite must rely on this common intelligent document-processing capability.
+
+The software must not merely collect files. It must understand, analyse, verify, classify, map, highlight, reconcile and disclose the information contained in those files.
+
+The final objective is to minimise repeated manual data entry, reduce extraction and classification errors, prevent missing client information, identify outstanding documents and give the CA and staff a reliable, traceable view of every client's document status.
+
+Preserve the existing software and upgrade it as an integrated enterprise-wide capability.

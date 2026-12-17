@@ -43,6 +43,7 @@ import {
   isSuperAdminUser,
 } from '../../utils/accessGovernanceEngine';
 import { getServerVaultDownloadUrl, uploadFileToServerVault } from '../../utils/fileVaultClient';
+import { registerRecognizedUploadIntoState } from '../../utils/documentRepositoryEngine';
 import {
   GST_PMT06_RETURN_TYPES,
   IT_280_MAJOR_HEADS,
@@ -450,12 +451,34 @@ export const IntegratedChallanPaymentCenter: React.FC<Props> = ({
         remarks: `${outcomeTarget.challanType} Official Payment Receipt`,
       });
       setOReceiptName(file.name);
-      if (res.ok && res.meta) {
-        setOReceiptVaultId(res.meta.fileId);
-        feedback.notify('Receipt Uploaded', 'success', `${file.name} saved to Server Vault.`);
+      const vaultFileId = res.ok && res.meta ? res.meta.fileId : undefined;
+      if (vaultFileId) {
+        setOReceiptVaultId(vaultFileId);
+        feedback.notify('Receipt Uploaded', 'success', `${file.name} saved to Server Vault & Central Repo.`);
       } else {
         feedback.notify('Receipt Filename Attached', 'info', `${file.name} attached locally.`);
       }
+      const suiteOrigin =
+        outcomeTarget.module === 'Income Tax (Challan 280)'
+          ? 'incometax'
+          : outcomeTarget.module === 'GST (PMT-06)'
+          ? 'gst'
+          : 'tds';
+      onMutateState?.((prev) =>
+        registerRecognizedUploadIntoState(prev, {
+          fileName: file.name,
+          mimeType: file.type || 'application/pdf',
+          bytes: buf,
+          serverFileId: vaultFileId,
+          originSuiteId: suiteOrigin,
+          sourceUploader: `${outcomeTarget.challanType} Official Payment Receipt`,
+          clientCodeHint: outcomeTarget.code && outcomeTarget.code !== 'GENERAL' ? outcomeTarget.code : undefined,
+          fyHint: outcomeTarget.fy,
+          actorName: currentUser?.name,
+          actorUserId: currentUser?.id,
+          remarks: `${outcomeTarget.challanType} Official Payment Receipt`,
+        }).nextState
+      );
     } catch (err: any) {
       feedback.notify('Upload Failed', 'error', err?.message || 'Unable to read receipt file.');
     } finally {

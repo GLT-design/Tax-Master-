@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AppState,
   CanonicalItrFormId,
@@ -31,6 +31,7 @@ import {
 import { computeOldVsNewTax } from '../../utils/practiceSuites';
 import { uid } from '../../utils/tds';
 import { markGapVerifiedBySchemaUpload, mergeGapRegister } from '../../utils/statutoryGapRegister';
+import { registerRecognizedUploadIntoState } from '../../utils/documentRepositoryEngine';
 import { SheetErrorBoundary } from './SheetErrorBoundary';
 import { ItrSheetSidebar } from './ItrSheetSidebar';
 import { ItrSheetRenderer } from './ItrSheetRenderer';
@@ -38,6 +39,7 @@ import { ItrReconcilePanel } from './ItrReconcilePanel';
 import { ItrPrefillUploadDrawer } from './ItrPrefillUploadDrawer';
 import { ItrGapAndRulesModal } from './ItrGapAndRulesModal';
 import { useSuiteBackNavigation } from '../SuiteBackContext';
+import { FieldProvenanceLegendBar } from '../shared/ProvenanceFieldBadge';
 import {
   AlertTriangle,
   ArrowLeftRight,
@@ -85,6 +87,12 @@ export const ItrFormWiseHub: React.FC<ItrFormWiseHubProps> = ({
   const [selectedClientCode, setSelectedClientCode] = useState<string>(defaultClient);
   const [selectedForm, setSelectedForm] = useState<CanonicalItrFormId>(initialForm);
   useEffect(() => {
+    const nextClient = initialClientCode || state.ui?.client;
+    if (nextClient && nextClient !== selectedClientCode) {
+      setSelectedClientCode(nextClient);
+    }
+  }, [initialClientCode, state.ui?.client]);
+  useEffect(() => {
     if (focusSeq !== undefined && initialForm) {
       setSelectedForm(initialForm);
     }
@@ -131,6 +139,31 @@ export const ItrFormWiseHub: React.FC<ItrFormWiseHubProps> = ({
     () => state.canonicalItrReturns?.[returnId],
     [state.canonicalItrReturns, returnId]
   );
+
+  const clientSavedReturns = useMemo(
+    () =>
+      Object.values(state.canonicalItrReturns || {})
+        .filter((r) => r.clientCode === selectedClientCode)
+        .sort((a, b) => (b.lastSavedAt || '').localeCompare(a.lastSavedAt || '')),
+    [state.canonicalItrReturns, selectedClientCode]
+  );
+
+  const lastAutoPickedKeyRef = useRef<string>('');
+  useEffect(() => {
+    if (persistedRecord) {
+      lastAutoPickedKeyRef.current = `${selectedClientCode}|${selectedAy}|${selectedForm}`;
+      return;
+    }
+    if (clientSavedReturns.length === 0) return;
+    const latest = clientSavedReturns[0];
+    const autoKey = `${selectedClientCode}|${latest.id}`;
+    if (lastAutoPickedKeyRef.current === autoKey) return;
+    lastAutoPickedKeyRef.current = autoKey;
+    setSelectedForm(latest.formType);
+    if (latest.ay === '2026-27' || latest.ay === '2025-26') {
+      setSelectedAy(latest.ay);
+    }
+  }, [selectedClientCode, selectedAy, selectedForm, clientSavedReturns, persistedRecord]);
 
   const [workingRecord, setWorkingRecord] = useState<CanonicalItrReturnRecord>(() =>
     persistedRecord ||
@@ -515,11 +548,41 @@ export const ItrFormWiseHub: React.FC<ItrFormWiseHubProps> = ({
           </div>
         </div>
 
+        {/* Synced Returns Quick-Jump Strip for Selected Client */}
+        {clientSavedReturns.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-[11.5px]">
+            <span className="font-semibold text-slate-600 dark:text-slate-400">
+              Synced Canonical Returns ({selectedClientCode}):
+            </span>
+            {clientSavedReturns.map((sr) => {
+              const isActive = sr.formType === selectedForm && sr.ay === selectedAy;
+              return (
+                <button
+                  key={sr.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedAy(sr.ay);
+                    setSelectedForm(sr.formType);
+                  }}
+                  className={`px-2.5 py-1 rounded-md font-semibold transition cursor-pointer whitespace-nowrap font-mono tabular-nums ${
+                    isActive
+                      ? 'bg-[#0f2145] text-white'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700'
+                  }`}
+                >
+                  {sr.formType} · AY {sr.ay}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
         {/* Form Selector Tabs ITR-1 to ITR-7 */}
         <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
           {ALL_FORMS.map((f) => {
             const fSpec = OFFICIAL_ITR_FORMS_CATALOG[f];
             const active = selectedForm === f;
+            const hasSaved = Boolean(state.canonicalItrReturns?.[`${selectedClientCode}|${selectedAy}|${f}`]);
             return (
               <button
                 key={f}
@@ -528,12 +591,14 @@ export const ItrFormWiseHub: React.FC<ItrFormWiseHubProps> = ({
                 className={`px-3 py-1.5 rounded-lg font-bold transition cursor-pointer whitespace-nowrap ${
                   active
                     ? 'bg-[#881337] text-white shadow-xs'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200'
+                    : hasSaved
+                    ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/50'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700'
                 }`}
               >
                 {f}
-                <span className="ml-1.5 text-[10.5px] opacity-80 font-mono">
-                  ({fSpec.sheets.length})
+                <span className="ml-1.5 text-[10.5px] opacity-80 font-mono tabular-nums">
+                  ({fSpec.sheets.length}){hasSaved ? ' · Synced' : ''}
                 </span>
               </button>
             );
@@ -649,6 +714,8 @@ export const ItrFormWiseHub: React.FC<ItrFormWiseHubProps> = ({
           </div>
         </div>
 
+        <FieldProvenanceLegendBar className="pt-1 border-t border-slate-200 dark:border-slate-800" />
+
         {/* ITR-7 Provisional Warning or Structure Status */}
         {spec.isProvisionalSchema && (
           <div className="p-2.5 rounded-lg border border-amber-300 bg-amber-50 text-xs text-amber-950 flex items-start gap-2">
@@ -742,50 +809,87 @@ export const ItrFormWiseHub: React.FC<ItrFormWiseHubProps> = ({
       )}
 
       {/* Utility Sheet Workspace */}
-      <div className="flex flex-col lg:flex-row gap-4 items-start">
-        <ItrSheetSidebar
-          formId={selectedForm}
-          activeSheetId={activeSheetId}
-          sheetStatuses={sheetStatuses}
-          onSelectSheet={setActiveSheetId}
-        />
+      {(() => {
+        const registerItrFile = (payload: {
+          fileName: string;
+          mimeType?: string;
+          bytes: Uint8Array;
+          sha256Hash?: string;
+          serverFileId?: string;
+          sourceUploader: string;
+          hints?: { pan?: string; entityName?: string };
+        }) => {
+          onMutateState?.((prev) =>
+            registerRecognizedUploadIntoState(prev, {
+              fileName: payload.fileName,
+              mimeType: payload.mimeType || 'application/octet-stream',
+              bytes: payload.bytes,
+              sha256Hash: payload.sha256Hash,
+              serverFileId: payload.serverFileId,
+              originSuiteId: 'incometax',
+              sourceUploader: payload.sourceUploader,
+              clientCodeHint:
+                selectedClientCode && selectedClientCode !== 'DEFAULT'
+                  ? selectedClientCode
+                  : undefined,
+              fyHint: selectedAy,
+              actorName: actor,
+              hints: payload.hints,
+            }).nextState
+          );
+        };
+        return (
+          <>
+            <div className="flex flex-col lg:flex-row gap-4 items-start">
+              <ItrSheetSidebar
+                formId={selectedForm}
+                activeSheetId={activeSheetId}
+                sheetStatuses={sheetStatuses}
+                onSelectSheet={setActiveSheetId}
+              />
 
-        <SheetErrorBoundary sheetName={activeSheetId}>
-          <ItrSheetRenderer
-            record={workingRecord}
-            activeSheetId={activeSheetId}
-            computed={computed}
-            actor={actor}
-            onUpdateRecord={handleUpdateRecord}
-            onOpenPrefillDrawer={() => setShowUploadDrawer(true)}
-            onOpenRulesModal={(tab = 'rules') => setRulesModalState({ open: true, tab })}
-            onDownloadJson={handleExportJson}
-            onDownloadWord={() => void handleDownloadWord()}
-          />
-        </SheetErrorBoundary>
-      </div>
+              <SheetErrorBoundary sheetName={activeSheetId}>
+                <ItrSheetRenderer
+                  record={workingRecord}
+                  activeSheetId={activeSheetId}
+                  computed={computed}
+                  actor={actor}
+                  onUpdateRecord={handleUpdateRecord}
+                  onOpenPrefillDrawer={() => setShowUploadDrawer(true)}
+                  onOpenRulesModal={(tab = 'rules') => setRulesModalState({ open: true, tab })}
+                  onDownloadJson={handleExportJson}
+                  onDownloadWord={() => void handleDownloadWord()}
+                  onRegisterUploadedFile={registerItrFile}
+                />
+              </SheetErrorBoundary>
+            </div>
 
-      <ItrPrefillUploadDrawer
-        open={showUploadDrawer}
-        record={workingRecord}
-        client={clientEntity}
-        uploaderName={actor}
-        uploadedSchemas={state.uploadedOfficialSchemas}
-        onClose={() => setShowUploadDrawer(false)}
-        onApplyRecord={handleUpdateRecord}
-        onNavigateSheet={setActiveSheetId}
-      />
+            <ItrPrefillUploadDrawer
+              open={showUploadDrawer}
+              record={workingRecord}
+              client={clientEntity}
+              uploaderName={actor}
+              uploadedSchemas={state.uploadedOfficialSchemas}
+              onClose={() => setShowUploadDrawer(false)}
+              onApplyRecord={handleUpdateRecord}
+              onNavigateSheet={setActiveSheetId}
+              onRegisterUploadedFile={registerItrFile}
+            />
 
-      <ItrGapAndRulesModal
-        open={rulesModalState.open}
-        initialTab={rulesModalState.tab}
-        record={workingRecord}
-        computed={computed}
-        gapRegister={state.itrGapRegister}
-        uploadedSchemas={state.uploadedOfficialSchemas}
-        onClose={() => setRulesModalState((p) => ({ ...p, open: false }))}
-        onUploadSchemaPack={handleUploadSchemaPack}
-      />
+            <ItrGapAndRulesModal
+              open={rulesModalState.open}
+              initialTab={rulesModalState.tab}
+              record={workingRecord}
+              computed={computed}
+              gapRegister={state.itrGapRegister}
+              uploadedSchemas={state.uploadedOfficialSchemas}
+              onClose={() => setRulesModalState((p) => ({ ...p, open: false }))}
+              onUploadSchemaPack={handleUploadSchemaPack}
+              onRegisterUploadedFile={registerItrFile}
+            />
+          </>
+        );
+      })()}
     </div>
   );
 };

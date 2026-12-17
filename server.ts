@@ -99,10 +99,32 @@ function hasMeaningfulData(st: any): boolean {
     (st.deductors && st.deductors.length > 0) ||
     (st.records && st.records.length > 0) ||
     (st.clients && st.clients.length > 0) ||
+    (st.centralDocuments && st.centralDocuments.length > 0) ||
+    (st.documents && st.documents.length > 0) ||
+    (st.documentIntelligenceRecords && st.documentIntelligenceRecords.length > 0) ||
+    (st.documentBatches && st.documentBatches.length > 0) ||
+    (st.clientDocumentRequests && st.clientDocumentRequests.length > 0) ||
     (st.gstReturns && st.gstReturns.length > 0) ||
+    (st.gstRegisters && st.gstRegisters.length > 0) ||
+    (st.gstImports && st.gstImports.length > 0) ||
     (st.itrFilings && st.itrFilings.length > 0) ||
     (st.taxComputations && st.taxComputations.length > 0) ||
-    (st.accountingEntries && st.accountingEntries.length > 0)
+    (st.itImports && st.itImports.length > 0) ||
+    (st.accountingVouchers && st.accountingVouchers.length > 0) ||
+    (st.accountingEntries && st.accountingEntries.length > 0) ||
+    (st.bankAccounts && st.bankAccounts.length > 0) ||
+    (st.bankStatementLines && st.bankStatementLines.length > 0) ||
+    (st.payrollEmployees && st.payrollEmployees.length > 0) ||
+    (st.auditWorkpapers && st.auditWorkpapers.length > 0) ||
+    (st.auditClauses && st.auditClauses.length > 0) ||
+    (st.companyTaxRecords && st.companyTaxRecords.length > 0) ||
+    (st.tdsInvoices && st.tdsInvoices.length > 0) ||
+    (st.unifiedChallans && st.unifiedChallans.length > 0) ||
+    (st.ldcCertificates && st.ldcCertificates.length > 0) ||
+    (st.fvuRecords && st.fvuRecords.length > 0) ||
+    (st.masterDataRecords && st.masterDataRecords.length > 0) ||
+    (st.complianceTasks && st.complianceTasks.length > 0) ||
+    (st.canonicalItrReturns && Object.keys(st.canonicalItrReturns).length > 0)
   );
 }
 
@@ -917,6 +939,7 @@ export async function createTaxMasterApp(options: CreateTaxMasterAppOptions = {}
         },
         ...activityList,
       ].slice(0, 500);
+      persistStateToDiskSync();
     }
     clearSessionCookie(res);
     res.json({ success: true });
@@ -956,6 +979,7 @@ export async function createTaxMasterApp(options: CreateTaxMasterAppOptions = {}
           ...(Array.isArray(inMemoryState.authLoginEvents) ? inMemoryState.authLoginEvents : []),
         ].slice(0, 500);
       }
+      persistStateToDiskSync();
     }
     res.json({ success: true });
   });
@@ -1023,10 +1047,20 @@ export async function createTaxMasterApp(options: CreateTaxMasterAppOptions = {}
   }
 
   function persistStateToDiskSync() {
+    if (!inMemoryState || typeof inMemoryState !== 'object') return;
     lastModified = new Date().toISOString();
     revision++;
     try {
-      fs.writeFileSync(DATA_FILE, JSON.stringify(inMemoryState, null, 2), 'utf-8');
+      ensureUpdateDirs();
+      const serialized = JSON.stringify(inMemoryState, null, 2);
+      const tmpDataFile = `${DATA_FILE}.tmp`;
+      fs.writeFileSync(tmpDataFile, serialized, 'utf-8');
+      fs.renameSync(tmpDataFile, DATA_FILE);
+      if (hasMeaningfulData(inMemoryState)) {
+        const tmpBackupFile = `${BACKUP_FILE}.tmp`;
+        fs.writeFileSync(tmpBackupFile, serialized, 'utf-8');
+        fs.renameSync(tmpBackupFile, BACKUP_FILE);
+      }
     } catch (e) {
       console.error('[Server] Could not write state to disk:', e);
     }
@@ -1104,6 +1138,117 @@ export async function createTaxMasterApp(options: CreateTaxMasterAppOptions = {}
     const base = existingState && typeof existingState === 'object' ? existingState : {};
     const effectiveAllowed = resolveEffectiveAllowedClientCodes(user, base);
     const hasSuite = (s: any) => isUserAuthorizedForSuite(user, s).authorized;
+    const isClientPortal = user?.role === 'Client Login' || user?.roleCategory === 'Client Portal';
+    const anyComplianceSuite = [
+      'utilities',
+      'incometax',
+      'gst',
+      'tds',
+      'accounting',
+      'banking',
+      'audit',
+      'company_tax',
+      'global_tax',
+    ].some((sid) => hasSuite(sid));
+    const canCreateNewClients =
+      !isClientPortal && anyComplianceSuite && user?.clientPermissions?.createClient !== false;
+
+    const prevClients: any[] = Array.isArray(base.clients) ? base.clients : [];
+    const incClients: any[] = Array.isArray(rawIncoming.clients) ? rawIncoming.clients : prevClients;
+    const prevClientsByCode = new Map<string, any>();
+    prevClients.forEach((c) => {
+      const code = String(c?.code || c?.clientCode || '').trim().toUpperCase();
+      if (code) prevClientsByCode.set(code, c);
+    });
+
+    const newlyCreatedCodes: string[] = [];
+    const nextClientsMap = new Map<string, any>();
+
+    // Preserve out-of-scope existing clients untouched
+    prevClients.forEach((c) => {
+      const code = String(c?.code || c?.clientCode || '').trim().toUpperCase();
+      if (!code) return;
+      const inScope = effectiveAllowed === 'ALL' || effectiveAllowed.has(code);
+      if (!inScope) {
+        nextClientsMap.set(code, c);
+      }
+    });
+
+    incClients.forEach((c) => {
+      const code = String(c?.code || c?.clientCode || '').trim().toUpperCase();
+      if (!code) return;
+      const existed = prevClientsByCode.get(code);
+      if (!existed) {
+        if (canCreateNewClients) {
+          newlyCreatedCodes.push(code);
+          nextClientsMap.set(code, {
+            ...c,
+            code,
+            createdByUserId: c?.createdByUserId || user.id,
+          });
+        }
+        return;
+      }
+      const inScope = effectiveAllowed === 'ALL' || effectiveAllowed.has(code);
+      if (!inScope) return;
+      if (hasSuite('utilities') || user?.clientPermissions?.editClient !== false) {
+        nextClientsMap.set(code, { ...existed, ...c, code });
+      } else {
+        nextClientsMap.set(code, existed);
+      }
+    });
+
+    // If an in-scope client existed previously and user is not allowed to delete clients, preserve it unless explicitly authorized
+    if (user?.clientPermissions?.deleteClient === false && !hasSuite('utilities')) {
+      prevClients.forEach((c) => {
+        const code = String(c?.code || c?.clientCode || '').trim().toUpperCase();
+        if (code && !nextClientsMap.has(code)) {
+          nextClientsMap.set(code, c);
+        }
+      });
+    }
+
+    const nextClients = Array.from(nextClientsMap.values());
+    const extendedAllowed: 'ALL' | Set<string> =
+      effectiveAllowed === 'ALL'
+        ? 'ALL'
+        : new Set<string>([...Array.from(effectiveAllowed), ...newlyCreatedCodes]);
+
+    const nextAppUsers =
+      newlyCreatedCodes.length > 0 && Array.isArray(base.appUsers)
+        ? base.appUsers.map((u: any) => {
+            if (u.id !== user.id) return u;
+            const mergedAllowed = Array.from(
+              new Set([...(Array.isArray(u.allowedClientCodes) ? u.allowedClientCodes : []), ...newlyCreatedCodes])
+            );
+            const mergedAllocCodes = Array.from(
+              new Set([
+                ...(Array.isArray(u.clientAllocation?.clientCodes) ? u.clientAllocation.clientCodes : []),
+                ...newlyCreatedCodes,
+              ])
+            );
+            return {
+              ...u,
+              allowedClientCodes: mergedAllowed,
+              clientAllocation: u.clientAllocation
+                ? { ...u.clientAllocation, clientCodes: mergedAllocCodes }
+                : { mode: 'selected', clientCodes: mergedAllocCodes, clientGroupIds: [], departments: [] },
+            };
+          })
+        : base.appUsers;
+
+    const allDocSuites = [
+      'utilities',
+      'tds',
+      'gst',
+      'incometax',
+      'accounting',
+      'banking',
+      'audit',
+      'company_tax',
+      'global_tax',
+      'payroll',
+    ];
 
     const mergeScopedArray = (key: string, suiteIds: string[], allowEmpty = false) => {
       const prevArr: any[] = Array.isArray(base[key]) ? base[key] : [];
@@ -1114,7 +1259,7 @@ export async function createTaxMasterApp(options: CreateTaxMasterAppOptions = {}
       const belongsToUserScope = (item: any) => {
         const c = String(item?.code || item?.clientCode || '').trim().toUpperCase();
         if (!c) return allowEmpty;
-        return effectiveAllowed === 'ALL' || effectiveAllowed.has(c);
+        return extendedAllowed === 'ALL' || extendedAllowed.has(c);
       };
 
       const preservedOutsideScope = prevArr.filter((item) => !belongsToUserScope(item));
@@ -1128,7 +1273,7 @@ export async function createTaxMasterApp(options: CreateTaxMasterAppOptions = {}
       const belongsToUserScope = (item: any) => {
         const c = String(item?.code || item?.clientCode || '').trim().toUpperCase();
         if (!c) return false;
-        return effectiveAllowed === 'ALL' || effectiveAllowed.has(c);
+        return extendedAllowed === 'ALL' || extendedAllowed.has(c);
       };
       return [
         ...incArr.filter((item) => belongsToUserScope(item)),
@@ -1136,20 +1281,20 @@ export async function createTaxMasterApp(options: CreateTaxMasterAppOptions = {}
       ];
     };
 
-    const nextClients = hasSuite('utilities')
-      ? mergeScopedArray('clients', ['utilities'], false)
-      : (base.clients || []);
-
     return {
       ...base,
       ui: rawIncoming.ui ?? base.ui,
       clients: nextClients,
-      centralDocuments: mergeScopedArray('centralDocuments', ['utilities', 'tds', 'gst', 'incometax', 'accounting', 'audit'], false),
+      centralDocuments: mergeScopedArray('centralDocuments', allDocSuites, false),
+      documentCustomFolders: Array.isArray(rawIncoming.documentCustomFolders)
+        ? rawIncoming.documentCustomFolders
+        : base.documentCustomFolders,
+      documentAuditLogs: mergeScopedArray('documentAuditLogs', allDocSuites, true),
       clientPortalCredentials: mergeScopedArray('clientPortalCredentials', ['utilities'], false),
       clientChangeApprovals: mergeScopedArray('clientChangeApprovals', ['utilities'], false),
-      deductors: mergeScopedArray('deductors', ['tds', 'utilities'], false),
+      deductors: mergeScopedArray('deductors', ['tds', 'utilities', 'incometax', 'gst', 'accounting'], false),
       records: mergeScopedArray('records', ['tds'], false),
-      documents: mergeScopedArray('documents', ['tds', 'gst', 'incometax', 'accounting', 'audit', 'utilities'], false),
+      documents: mergeScopedArray('documents', allDocSuites, false),
       reconItems: mergeScopedArray('reconItems', ['tds'], false),
       notices: mergeScopedArray('notices', ['tds'], false),
       tdsCertificates: mergeScopedArray('tdsCertificates', ['tds'], false),
@@ -1178,7 +1323,7 @@ export async function createTaxMasterApp(options: CreateTaxMasterAppOptions = {}
         const belongsToUserScope = (item: any) => {
           const c = String(item?.code || item?.clientCode || '').trim().toUpperCase();
           if (!c) return false;
-          return effectiveAllowed === 'ALL' || effectiveAllowed.has(c);
+          return extendedAllowed === 'ALL' || extendedAllowed.has(c);
         };
         const prevById = new Map(prevArr.map((x: any) => [x.id, x]));
         const preservedOutsideScope = prevArr.filter((item) => !belongsToUserScope(item));
@@ -1232,32 +1377,53 @@ export async function createTaxMasterApp(options: CreateTaxMasterAppOptions = {}
       itrFilings: mergeScopedArray('itrFilings', ['incometax'], false),
       taxComputations: mergeScopedArray('taxComputations', ['incometax'], false),
       itImports: mergeScopedArray('itImports', ['incometax'], false),
-      documentIntelligenceRecords: mergeScopedArray('documentIntelligenceRecords', ['incometax', 'utilities', 'banking'], effectiveAllowed === 'ALL'),
-      documentReconciliations: mergeScopedArray('documentReconciliations', ['incometax', 'utilities'], effectiveAllowed === 'ALL'),
-      documentBatches: hasSuite('incometax') || hasSuite('utilities') || hasSuite('banking')
+      canonicalItrReturns: hasSuite('incometax')
+        ? {
+            ...(base.canonicalItrReturns || {}),
+            ...(rawIncoming.canonicalItrReturns || {}),
+          }
+        : base.canonicalItrReturns,
+      itrGapRegister: Array.isArray(rawIncoming.itrGapRegister) && hasSuite('incometax')
+        ? rawIncoming.itrGapRegister
+        : base.itrGapRegister,
+      itrWorkbenches: hasSuite('incometax') && rawIncoming.itrWorkbenches
+        ? { ...(base.itrWorkbenches || {}), ...rawIncoming.itrWorkbenches }
+        : base.itrWorkbenches,
+      uploadedOfficialSchemas:
+        hasSuite('incometax') &&
+        rawIncoming.uploadedOfficialSchemas &&
+        typeof rawIncoming.uploadedOfficialSchemas === 'object' &&
+        !Array.isArray(rawIncoming.uploadedOfficialSchemas)
+          ? { ...(base.uploadedOfficialSchemas || {}), ...rawIncoming.uploadedOfficialSchemas }
+          : base.uploadedOfficialSchemas,
+      masterDataRecords: mergeScopedArray('masterDataRecords', allDocSuites, true),
+      documentIntelligenceRecords: mergeScopedArray('documentIntelligenceRecords', allDocSuites, extendedAllowed === 'ALL'),
+      documentReconciliations: mergeScopedArray('documentReconciliations', allDocSuites, extendedAllowed === 'ALL'),
+      clientDocumentRequests: mergeScopedArray('clientDocumentRequests', allDocSuites, extendedAllowed === 'ALL'),
+      documentBatches: allDocSuites.some((sid) => hasSuite(sid))
         ? (() => {
             const prevArr: any[] = Array.isArray(base.documentBatches) ? base.documentBatches : [];
             const incArr: any[] = Array.isArray(rawIncoming.documentBatches) ? rawIncoming.documentBatches : prevArr;
-            if (effectiveAllowed === 'ALL') return incArr;
+            if (extendedAllowed === 'ALL') return incArr;
             const belongs = (b: any) => {
               const c = String(b?.selectedClientCode || '').trim().toUpperCase();
-              return Boolean(c && c !== 'AUTO' && effectiveAllowed.has(c));
+              return Boolean(c && (c === 'AUTO' || extendedAllowed.has(c)));
             };
             return [...incArr.filter(belongs), ...prevArr.filter((b) => !belongs(b))];
           })()
         : (base.documentBatches || []),
-      documentErrorLogs: hasSuite('incometax') || hasSuite('utilities') || hasSuite('banking')
+      documentErrorLogs: allDocSuites.some((sid) => hasSuite(sid))
         ? (() => {
             const prevArr: any[] = Array.isArray(base.documentErrorLogs) ? base.documentErrorLogs : [];
             const incArr: any[] = Array.isArray(rawIncoming.documentErrorLogs) ? rawIncoming.documentErrorLogs : prevArr;
-            if (effectiveAllowed === 'ALL') return incArr;
+            if (extendedAllowed === 'ALL') return incArr;
             const docMap = new Map<string, any>(
               [...(Array.isArray(base.documentIntelligenceRecords) ? base.documentIntelligenceRecords : []), ...(Array.isArray(rawIncoming.documentIntelligenceRecords) ? rawIncoming.documentIntelligenceRecords : [])].map((d: any) => [d.docId, d])
             );
             const belongs = (err: any) => {
               const linked = docMap.get(err?.docId);
               const c = String(linked?.clientCode || '').trim().toUpperCase();
-              return Boolean(c && effectiveAllowed.has(c));
+              return !c || extendedAllowed.has(c);
             };
             return [...incArr.filter(belongs), ...prevArr.filter((e) => !belongs(e))];
           })()
@@ -1297,7 +1463,7 @@ export async function createTaxMasterApp(options: CreateTaxMasterAppOptions = {}
               ...Object.fromEntries(
                 Object.entries(rawIncoming.accountingWorkbench?.finalizations || {}).filter(([, fin]: [string, any]) => {
                   const c = String(fin?.clientCode || '').trim().toUpperCase();
-                  return c ? effectiveAllowed === 'ALL' || effectiveAllowed.has(c) : false;
+                  return c ? extendedAllowed === 'ALL' || extendedAllowed.has(c) : false;
                 })
               ),
             },
@@ -1312,6 +1478,7 @@ export async function createTaxMasterApp(options: CreateTaxMasterAppOptions = {}
       dscTokens: mergeScopedArray('dscTokens', ['utilities'], false),
       feeInvoices: mergeScopedArray('feeInvoices', ['utilities', 'mis'], false),
       clientComms: mergeScopedArray('clientComms', ['utilities'], false),
+      complianceTasks: mergeScopedArray('complianceTasks', allDocSuites, true),
       bankAccounts: mergeScopedArray('bankAccounts', ['banking'], false),
       bankStatementLines: mergeScopedArray('bankStatementLines', ['banking'], false),
       bankImportBatches: mergeScopedArray('bankImportBatches', ['banking'], false),
@@ -1323,8 +1490,14 @@ export async function createTaxMasterApp(options: CreateTaxMasterAppOptions = {}
       corporateDisallowances: mergeScopedArray('corporateDisallowances', ['company_tax'], false),
       boardResolutions: mergeScopedArray('boardResolutions', ['company_tax'], false),
       statutoryRegisters: mergeScopedArray('statutoryRegisters', ['company_tax'], false),
-      // Strictly preserve governance & security tables server-side
-      appUsers: base.appUsers,
+      payrollEmployees: hasSuite('payroll') && !isClientPortal && Array.isArray(rawIncoming.payrollEmployees)
+        ? rawIncoming.payrollEmployees
+        : base.payrollEmployees,
+      payrollRuns: hasSuite('payroll') && !isClientPortal && Array.isArray(rawIncoming.payrollRuns)
+        ? rawIncoming.payrollRuns
+        : base.payrollRuns,
+      // Strictly preserve governance & security tables server-side (except creator's own auto-allocated new client codes)
+      appUsers: nextAppUsers,
       governanceRoles: base.governanceRoles,
       dashboardConfigs: base.dashboardConfigs,
       dashboardTemplates: base.dashboardTemplates,
@@ -1499,17 +1672,9 @@ export async function createTaxMasterApp(options: CreateTaxMasterAppOptions = {}
       }
 
       inMemoryState = newState;
-      lastModified = new Date().toISOString();
-      revision++;
-
-      fs.writeFile(DATA_FILE, JSON.stringify(newState, null, 2), 'utf-8', (err) => {
-        if (err) {
-          console.error('[Server] Error saving state to disk:', err);
-        }
-      });
+      persistStateToDiskSync();
 
       if (incomingHasData) {
-        fs.writeFile(BACKUP_FILE, JSON.stringify(newState, null, 2), 'utf-8', () => {});
         try {
           const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
           const snapFile = path.resolve(BACKUPS_DIR, `tds_snap_${timestamp}.json`);
@@ -1527,10 +1692,15 @@ export async function createTaxMasterApp(options: CreateTaxMasterAppOptions = {}
         } catch (_) {}
       }
 
+      const updatedUserRecord = (Array.isArray(inMemoryState.appUsers) ? inMemoryState.appUsers : []).find(
+        (u: any) => u.id === user.id
+      );
+
       res.json({
         success: true,
         lastModified,
         revision,
+        updatedUser: updatedUserRecord ? sanitizeUser(updatedUserRecord) : undefined,
         message: 'State synchronized and safely persisted across all sessions',
       });
     } catch (err: any) {

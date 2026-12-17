@@ -1640,6 +1640,84 @@ export interface MasterWorkbookInput {
     sec89SalaryArrearsRelief: number;
     sec90_91DtaaRelief: number;
   };
+  // Reference Workbook 9-Sheet Metadata (Optional — populated by user or Document Intelligence)
+  referenceProfile?: {
+    fatherName?: string;
+    dateOfBirth?: string;
+    aadhaarNo?: string;
+    mobile?: string;
+    email?: string;
+    addressLine?: string;
+    cityStatePin?: string;
+    bankName?: string;
+    bankAccountNo?: string;
+    ifscCode?: string;
+    accountType?: 'Savings' | 'Current' | 'NRE' | 'NRO';
+    daysInIndiaCy?: number;
+    daysInIndiaPrior4Yrs?: number;
+    foreignCitizenIndianOrigin?: boolean;
+    sec6_1A_deemedResident?: boolean;
+    chXiiA_opted115C_115I?: boolean;
+    sec115G_exemptReturn?: boolean;
+    trcObtained?: boolean;
+    form10FElectronic?: boolean;
+  };
+  advanceTaxQuarters?: {
+    q1Paid: number;
+    q2Paid: number;
+    q3Paid: number;
+    q4Paid: number;
+    seniorResidentNoBusiness?: boolean;
+  };
+  tds26asEntries?: Array<{
+    id: string;
+    deductorName: string;
+    tan: string;
+    section2025: string;
+    amountPaidCredited: number;
+    tdsPer26AS: number;
+    tdsPerBooks: number;
+    remarks?: string;
+  }>;
+  ftcEntries?: Array<{
+    id: string;
+    countryName: string;
+    incomeHead: string;
+    foreignIncomeInr: number;
+    foreignTaxForeignCurrency: number;
+    rbiTtBuyRate: number;
+    foreignTaxInr: number;
+    indianTaxOnSuchIncome: number;
+  }>;
+  foreignAssetEntries?: Array<{
+    id: string;
+    tableCode: 'A1' | 'A2' | 'A3' | 'A4' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G';
+    countryName: string;
+    institutionOrProperty: string;
+    accountOrRefNo: string;
+    peakBalanceInr: number;
+    closingBalanceInr: number;
+    incomeGeneratedInr: number;
+    offeredInItr: boolean;
+  }>;
+  dtaaClaims?: Array<{
+    id: string;
+    country: string;
+    incomeNature: 'Dividend' | 'Interest' | 'Royalty' | 'FTS' | 'Capital Gains' | 'Salary' | 'Other';
+    grossIncome: number;
+    normalActRatePct: number;
+    dtaaArticleRatePct: number;
+    trcVerified: boolean;
+    form10FFiled: boolean;
+  }>;
+  nrIncomeSchedule?: {
+    dividend115A: number;
+    interest115A_FC: number;
+    royaltyFts115A: number;
+    investmentIncome115E: number;
+    ltcgForeignAsset115E: number;
+    otherNrIncome: number;
+  };
   // Evidence Checklist
   evidenceChecked: Record<string, boolean>;
   customNotes: string[];
@@ -2101,12 +2179,11 @@ export function createDefaultMasterWorkbookInput(params?: {
 
   const hasSal = (comp?.salaryIncome || 0) > 0 || (hs?.salary?.basicAndAllowances || 0) > 0;
   const hasBiz = (comp?.businessIncome || 0) > 0 || (hs?.pgbp?.grossTurnoverOrReceipts || 0) > 0;
-  const sampleBiz = !comp && (entityType === 'Domestic Company' || entityType === 'Partnership Firm' || entityType === 'LLP' || entityType === 'Sole Proprietorship');
 
   return {
-    clientCode: client?.code || comp?.code || 'DRAFT01',
-    assesseeName: comp?.assesseeName || client?.name || 'Sample Taxpayer Working',
-    pan: comp?.pan || client?.pan || 'ABCDE1234F',
+    clientCode: client?.code || comp?.code || '',
+    assesseeName: comp?.assesseeName || client?.name || '',
+    pan: comp?.pan || client?.pan || '',
     entityType,
     ageCategory,
     fy,
@@ -2114,19 +2191,19 @@ export function createDefaultMasterWorkbookInput(params?: {
     yearMode,
     residentialStatus: 'ROR',
     accountingPeriod: yearMode === 'ty' ? `01-Apr-${ty.slice(0, 4)} to 31-Mar-${Number(ty.slice(0, 4)) + 1}` : `01-Apr-${fy.slice(0, 4)} to 31-Mar-${Number(fy.slice(0, 4)) + 1}`,
-    preparedBy: params?.preparedBy || 'CA Article / Tax Team',
-    reviewedBy: params?.reviewedBy || 'Engagement Partner',
+    preparedBy: params?.preparedBy || '',
+    reviewedBy: params?.reviewedBy || '',
     selectedRegime: comp?.recommendedRegime || 'New',
     corporateOpt115BAA: entityType === 'Domestic Company',
     coopOpt115BAD: false,
     trustRegistered12AB: entityType === 'Charitable Trust' || entityType === 'Public Trust' || entityType === 'Religious Trust',
     salary: {
-      basicDaBonus: hs?.salary?.basicAndAllowances ?? (hasSal ? comp!.salaryIncome : entityType === 'Individual' && !comp ? 1450000 : 0),
+      basicDaBonus: hs?.salary?.basicAndAllowances ?? (hasSal ? comp!.salaryIncome : 0),
       allowancesBenefits: 0,
       perquisites: hs?.salary?.perquisitesAndProfits || 0,
       retirementBenefits: 0,
       exemptAllowances: (hs?.salary?.exemptAllowancesSec10 || 0) + (hs?.salary?.gratuityLeaveExempt10 || 0),
-      professionalTax: hs?.salary?.professionalTax16iii || (entityType === 'Individual' && !comp ? 2500 : 0),
+      professionalTax: hs?.salary?.professionalTax16iii || 0,
       entertainmentAllowance: hs?.salary?.entertainmentAllowance16ii || 0,
       employerNps80CCD2: hs?.salary?.employerNps80CCD2 || 0,
     },
@@ -2146,8 +2223,8 @@ export function createDefaultMasterWorkbookInput(params?: {
     business: {
       businessDescription: client?.constitution || 'Principal Trade / Profession',
       mode: 'Regular Books',
-      booksProfitBeforeTax: hs?.pgbp?.netProfitAsPerBooks ?? (hasBiz ? comp!.businessIncome : sampleBiz ? 2400000 : 0),
-      grossReceiptsTurnover: hs?.pgbp?.grossTurnoverOrReceipts || (sampleBiz ? 18500000 : 0),
+      booksProfitBeforeTax: hs?.pgbp?.netProfitAsPerBooks ?? (hasBiz ? comp!.businessIncome : 0),
+      grossReceiptsTurnover: hs?.pgbp?.grossTurnoverOrReceipts || 0,
       digitalReceipts: hs?.pgbp?.digitalReceipts || 0,
       cashReceipts: hs?.pgbp?.cashReceipts || 0,
       openingStock: 0,
@@ -2161,7 +2238,7 @@ export function createDefaultMasterWorkbookInput(params?: {
       presumptiveIncomeOverride: hs?.pgbp?.sec44aePresumptive || 0,
       partnerRemunerationInterest: hs?.pgbp?.partnerRemun40b || 0,
       otherAuditAdjustments: 0,
-      bookProfitMat115JB: sampleBiz && entityType === 'Domestic Company' ? 2650000 : 0,
+      bookProfitMat115JB: 0,
     },
     capitalGains: {
       assetClass: 'Listed Equity Shares / Property',
@@ -2181,7 +2258,7 @@ export function createDefaultMasterWorkbookInput(params?: {
       capitalLossesSetOff: hs?.capitalGains?.unlistedBuybackLoss2_22_f || 0,
     },
     otherSources: {
-      savingsInterest: hs?.otherSources?.savingsInterest || (entityType === 'Individual' && !comp ? 18000 : 0),
+      savingsInterest: hs?.otherSources?.savingsInterest || 0,
       fdBondsInterest: hs?.otherSources?.fdAndBondsInterest || (comp && !hs ? comp.otherSources : 0),
       dividendIncome: (hs?.otherSources?.dividendIncome || 0) + (hs?.otherSources?.buybackDeemedDividend2_22_f || 0),
       familyPension: hs?.otherSources?.familyPensionGross || 0,
@@ -2208,10 +2285,10 @@ export function createDefaultMasterWorkbookInput(params?: {
       bfLtcl74: 0,
     },
     deductions: {
-      sec80C: hs?.chapVIA?.sec80C ?? comp?.deductions80C ?? (entityType === 'Individual' && !comp ? 150000 : 0),
+      sec80C: hs?.chapVIA?.sec80C ?? comp?.deductions80C ?? 0,
       sec80CCC: 0,
       sec80CCD1B: hs?.chapVIA?.sec80CCD1B || 0,
-      sec80D: hs?.chapVIA?.sec80D ?? comp?.deductions80D ?? (entityType === 'Individual' && !comp ? 35000 : 0),
+      sec80D: hs?.chapVIA?.sec80D ?? comp?.deductions80D ?? 0,
       sec80DD: 0,
       sec80DDB: 0,
       sec80E: hs?.chapVIA?.sec80E || 0,
@@ -2219,23 +2296,34 @@ export function createDefaultMasterWorkbookInput(params?: {
       sec80GG: 0,
       sec80GGA: 0,
       sec80GGC: 0,
-      sec80TTA_TTB: hs?.chapVIA?.sec80TTA_TTB ?? (entityType === 'Individual' && !comp ? 10000 : 0),
+      sec80TTA_TTB: hs?.chapVIA?.sec80TTA_TTB ?? 0,
       sec80U: 0,
       sec80P_Other: hs?.chapVIA?.otherVia ?? comp?.deductionsOther ?? 0,
     },
     trust: {
-      voluntaryReceiptsAndIncome: entityType.includes('Trust') ? 2500000 : 0,
+      voluntaryReceiptsAndIncome: 0,
       corpusDonations11_1_d: 0,
-      actualApplication85Pct: entityType.includes('Trust') ? 2150000 : 0,
+      actualApplication85Pct: 0,
       form10Accumulation: 0,
       anonymousDonations115BBC: 0,
     },
     creditsAndInterest: {
-      tdsDeducted: params?.tdsFromCredits ?? comp?.tdsAndAdvanceTax ?? (entityType === 'Individual' && !comp ? 95000 : 0),
-      tcsCollected: 0,
+      tdsDeducted:
+        params?.tdsFromCredits ??
+        (comp
+          ? Math.max(
+              0,
+              (comp.tdsAndAdvanceTax || 0) -
+                (comp.advanceTaxPaid || 0) -
+                (comp.selfAssessmentTax || 0) -
+                (comp.tcsCollected || 0) -
+                (comp.foreignTaxCredit || 0)
+            )
+          : 0),
+      tcsCollected: comp?.tcsCollected || 0,
       advanceTaxPaid: comp?.advanceTaxPaid || 0,
       selfAssessmentTaxPaid: comp?.selfAssessmentTax || 0,
-      foreignTaxCreditForm67: 0,
+      foreignTaxCreditForm67: comp?.foreignTaxCredit || 0,
       matOrAmtCreditUtilised: 0,
       delayMonths234A: 0,
       months234B: 0,
@@ -2243,10 +2331,10 @@ export function createDefaultMasterWorkbookInput(params?: {
     },
     salaryDetail: {
       useDetailedSchedule: false,
-      basicSalary: hs?.salary?.basicAndAllowances ?? (hasSal ? comp!.salaryIncome : entityType === 'Individual' && !comp ? 1050000 : 0),
+      basicSalary: hs?.salary?.basicAndAllowances ?? (hasSal ? comp!.salaryIncome : 0),
       dearnessAllowance: 0,
-      bonusCommission: entityType === 'Individual' && !comp ? 150000 : 0,
-      hraReceived: entityType === 'Individual' && !comp ? 250000 : 0,
+      bonusCommission: 0,
+      hraReceived: 0,
       ltaAndOtherAllowances: 0,
       perqRentFreeMotorEsop: hs?.salary?.perquisitesAndProfits || 0,
       perqEmployerPfExcess7_5L: 0,
@@ -2286,11 +2374,36 @@ export function createDefaultMasterWorkbookInput(params?: {
       sec89SalaryArrearsRelief: 0,
       sec90_91DtaaRelief: 0,
     },
+    referenceProfile: {
+      email: client?.email || '',
+      mobile: client?.mobile || '',
+      addressLine: client?.address || '',
+      cityStatePin: [client?.state, client?.pinCode].filter(Boolean).join(' - '),
+    },
+    advanceTaxQuarters: {
+      q1Paid: 0,
+      q2Paid: 0,
+      q3Paid: 0,
+      q4Paid: 0,
+      seniorResidentNoBusiness: false,
+    },
+    tds26asEntries: [],
+    ftcEntries: [],
+    foreignAssetEntries: [],
+    dtaaClaims: [],
+    nrIncomeSchedule: {
+      dividend115A: 0,
+      interest115A_FC: 0,
+      royaltyFts115A: 0,
+      investmentIncome115E: 0,
+      ltcgForeignAsset115E: 0,
+      otherNrIncome: 0,
+    },
     evidenceChecked: {
       form16: hasSal,
-      ais_tis: true,
-      form26as: true,
-      books: hasBiz || sampleBiz,
+      ais_tis: Boolean(comp),
+      form26as: Boolean(comp),
+      books: hasBiz,
     },
     customNotes: [],
   };
@@ -3295,15 +3408,55 @@ export function computeMasterTaxWorkbook(
     const taxAfterRebate = Math.max(0, grossTax - rebate);
     const activeSurBrackets =
       regime === 'New' ? rateCard.newSurchargeBrackets : rateCard.oldSurchargeBrackets;
-    const surCalc = computeSurchargeWithMarginalRelief({
-      taxableIncome: taxable,
-      baseTax: taxAfterRebate,
-      brackets: activeSurBrackets,
-      computeTaxAtThreshold: (thrIncome) => {
-        const thrNormal = Math.max(0, thrIncome - specialRateIncomeTotal);
-        return computeBracketTax(thrNormal, slabList) + specialRateTaxTotal;
-      },
-    });
+    const cgSpecialTax = stcg111ATax + ltcg112ATax + ltcgOtherTax;
+    const normalIncomeExclCg = Math.max(0, taxable - stcg111ATaxableFinal - ltcg112AAfterExempt - ltcgOtherAfterExempt);
+    const rawTotalRatePct = resolveSurchargePct(taxable, activeSurBrackets);
+    const normalRatePct = resolveSurchargePct(normalIncomeExclCg, activeSurBrackets);
+
+    let surCalc: ReturnType<typeof computeSurchargeWithMarginalRelief>;
+    if (cgSpecialTax > 0 && rawTotalRatePct > 15) {
+      // Surcharge on CG u/s 111A/112A/112 is strictly capped at 15% (Finance Act / Cl. 206).
+      const eligibleNormalBase = Math.max(0, taxAfterRebate - cgSpecialTax);
+      const normalOnlyBrackets = activeSurBrackets.map((b) => ({
+        ...b,
+        ratePct: b.aboveAmount >= 20000000 && normalIncomeExclCg <= 20000000 ? 15 : b.ratePct,
+      }));
+      const normSur =
+        normalIncomeExclCg > 20000000
+          ? computeSurchargeWithMarginalRelief({
+              taxableIncome: normalIncomeExclCg,
+              baseTax: eligibleNormalBase,
+              brackets: normalOnlyBrackets,
+              computeTaxAtThreshold: (thrIncome) =>
+                computeBracketTax(Math.max(0, thrIncome - osWinnings - osVda), slabList) + vdaGamingTax,
+            })
+          : computeSurchargeWithMarginalRelief({
+              taxableIncome: taxable,
+              baseTax: eligibleNormalBase,
+              brackets: activeSurBrackets.map((b) => ({ ...b, ratePct: Math.min(b.ratePct, 15) })),
+              computeTaxAtThreshold: (thrIncome) =>
+                computeBracketTax(Math.max(0, thrIncome - specialRateIncomeTotal), slabList) + vdaGamingTax,
+            });
+      const cgSurCapRate = Math.min(15, resolveSurchargePct(taxable, activeSurBrackets));
+      const cgSurcharge = Math.round(cgSpecialTax * (cgSurCapRate / 100));
+      surCalc = {
+        ratePct: normalRatePct > 15 ? normalRatePct : cgSurCapRate,
+        rawSurcharge: normSur.rawSurcharge + cgSurcharge,
+        marginalRelief: normSur.marginalRelief,
+        finalSurcharge: normSur.finalSurcharge + cgSurcharge,
+        note: `G210 Guard: Surcharge on Capital Gains (111A/112A/112) strictly capped at 15% (Rs. ${cgSurcharge.toLocaleString('en-IN')}); balance on normal income.`,
+      };
+    } else {
+      surCalc = computeSurchargeWithMarginalRelief({
+        taxableIncome: taxable,
+        baseTax: taxAfterRebate,
+        brackets: activeSurBrackets,
+        computeTaxAtThreshold: (thrIncome) => {
+          const thrNormal = Math.max(0, thrIncome - specialRateIncomeTotal);
+          return computeBracketTax(thrNormal, slabList) + specialRateTaxTotal;
+        },
+      });
+    }
     const surcharge = surCalc.finalSurcharge;
     const cess = Math.round((taxAfterRebate + surcharge) * (rateCard.cessRatePct / 100));
     const total = round288(taxAfterRebate + surcharge + cess);
@@ -3584,9 +3737,31 @@ export function computeMasterTaxWorkbook(
     Math.round((input.reliefs?.sec89SalaryArrearsRelief || 0) + (input.reliefs?.sec90_91DtaaRelief || 0))
   );
   const taxAfterSecRelief = Math.max(0, activeBlock.totalTax - reliefSec89_90_91);
-  const tdsTcsCredits = Math.max(0, Math.round(ci.tdsDeducted + ci.tcsCollected));
-  const advSatCredits = Math.max(0, Math.round(ci.advanceTaxPaid + ci.selfAssessmentTaxPaid));
-  const ftcMatCredits = Math.max(0, Math.round(ci.foreignTaxCreditForm67 + ci.matOrAmtCreditUtilised));
+  const tdsFromRows = (input.tds26asEntries || []).reduce(
+    (sum, r) => sum + Math.max(0, Math.round(r.tdsPer26AS || r.tdsPerBooks || 0)),
+    0
+  );
+  const advFromQuarters = input.advanceTaxQuarters
+    ? Math.max(
+        0,
+        Math.round(
+          (input.advanceTaxQuarters.q1Paid || 0) +
+            (input.advanceTaxQuarters.q2Paid || 0) +
+            (input.advanceTaxQuarters.q3Paid || 0) +
+            (input.advanceTaxQuarters.q4Paid || 0)
+        )
+      )
+    : 0;
+  const ftcFromEntries = (input.ftcEntries || []).reduce((sum, f) => {
+    const fInr = f.foreignTaxInr || Math.round((f.foreignTaxForeignCurrency || 0) * (f.rbiTtBuyRate || 1));
+    return sum + Math.max(0, Math.min(fInr, f.indianTaxOnSuchIncome || fInr));
+  }, 0);
+  const effectiveTds = Math.max(ci.tdsDeducted, tdsFromRows);
+  const effectiveAdvTax = Math.max(ci.advanceTaxPaid, advFromQuarters);
+  const effectiveFtc = Math.max(ci.foreignTaxCreditForm67, ftcFromEntries);
+  const tdsTcsCredits = Math.max(0, Math.round(effectiveTds + ci.tcsCollected));
+  const advSatCredits = Math.max(0, Math.round(effectiveAdvTax + ci.selfAssessmentTaxPaid));
+  const ftcMatCredits = Math.max(0, Math.round(effectiveFtc + ci.matOrAmtCreditUtilised));
   const assessedTax = Math.max(0, taxAfterSecRelief - tdsTcsCredits - ftcMatCredits);
   const unpaidFor234A = Math.max(0, assessedTax - advSatCredits);
   const int234A = ci.delayMonths234A > 0 ? Math.round(unpaidFor234A * 0.01 * ci.delayMonths234A) : 0;

@@ -1,14 +1,9 @@
 import * as XLSX from 'xlsx';
 import mammoth from 'mammoth';
 import JSZip from 'jszip';
-import * as pdfjsLib from 'pdfjs-dist';
 import { TdsInvoiceAiExtraction, TdsInvoiceRecord, TdsInvoiceSemanticNatureKey } from '../types';
-
-if (typeof (Promise as any).try !== 'function') {
-  (Promise as any).try = function (fn: any, ...args: any[]) {
-    return new Promise((resolve) => resolve(fn(...args)));
-  };
-}
+import { ensurePdfjsWorkerReady, pdfjsLib } from './pdfWorkerInit';
+import { runWithConcurrency } from './suiteUploadKit';
 
 export interface UnpackedInvoiceInput {
   originalFileName: string;
@@ -138,22 +133,13 @@ async function extractTextFromPdfBytes(bytes: Uint8Array): Promise<string> {
   let timer: any = null;
   let loadingTask: any = null;
   try {
-    // Ensure PDF.js v6 has a working handler in browsers even if GlobalWorkerOptions.workerSrc wasn't pre-set
-    if (
-      typeof window !== 'undefined' &&
-      !(pdfjsLib as any)?.GlobalWorkerOptions?.workerSrc &&
-      !(globalThis as any).pdfjsWorker
-    ) {
-      try {
-        (globalThis as any).pdfjsWorker = await import('pdfjs-dist/build/pdf.worker.mjs');
-      } catch {
-        // Ignore if blocked in test runner
-      }
-    }
-
     const workPromise = (async () => {
+      await ensurePdfjsWorkerReady(1500);
       loadingTask = (pdfjsLib as any).getDocument({
         data: bytes.slice(),
+        useSystemFonts: true,
+        isEvalSupported: false,
+        verbosity: 0,
       });
       const pdf = await loadingTask.promise;
       const chunks: string[] = [];
@@ -184,7 +170,7 @@ async function extractTextFromPdfBytes(bytes: Uint8Array): Promise<string> {
           // ignore
         }
         resolve('');
-      }, 3500);
+      }, 3200);
     });
 
     return await Promise.race([workPromise, timeoutPromise]);
@@ -283,12 +269,12 @@ export async function unpackInvoiceFilesForBatch(files: File[]): Promise<{
   const items: UnpackedInvoiceInput[] = [];
   const skipped: Array<{ fileName: string; reason: string }> = [];
 
-  for (const file of files) {
+  await runWithConcurrency(Array.from(files || []), 4, async (file) => {
     const ext = getFileExtension(file.name);
     const bytes = new Uint8Array(await file.arrayBuffer());
     if (bytes.byteLength === 0) {
       skipped.push({ fileName: file.name, reason: 'Empty file (0 bytes).' });
-      continue;
+      return;
     }
 
     if (ext === 'zip') {
@@ -297,19 +283,19 @@ export async function unpackInvoiceFilesForBatch(files: File[]): Promise<{
         const entryNames = Object.keys(zip.files).filter((n) => !zip.files[n].dir && !n.startsWith('__MACOSX'));
         if (entryNames.length === 0) {
           skipped.push({ fileName: file.name, reason: 'ZIP archive contains no readable invoice files.' });
-          continue;
+          return;
         }
-        for (const entryPath of entryNames) {
+        await runWithConcurrency(entryNames, 4, async (entryPath) => {
           const baseName = entryPath.split('/').pop() || entryPath;
           const innerExt = getFileExtension(baseName);
           if (!SUPPORTED_EXTENSIONS.has(innerExt)) {
             skipped.push({ fileName: baseName, reason: `Unsupported format inside ZIP (${innerExt || 'unknown'}).` });
-            continue;
+            return;
           }
           const innerBytes = await zip.files[entryPath].async('uint8array');
           if (innerBytes.byteLength === 0) {
             skipped.push({ fileName: baseName, reason: `Empty file inside ${file.name}.` });
-            continue;
+            return;
           }
           const extracted = await extractSingleFilePayload({
             fileName: baseName,
@@ -317,11 +303,11 @@ export async function unpackInvoiceFilesForBatch(files: File[]): Promise<{
             archivedFromZip: file.name,
           });
           items.push(extracted);
-        }
+        });
       } catch (err: any) {
         skipped.push({ fileName: file.name, reason: err?.message || 'Failed reading ZIP archive.' });
       }
-      continue;
+      return;
     }
 
     if (!SUPPORTED_EXTENSIONS.has(ext) && ext !== '') {
@@ -329,7 +315,7 @@ export async function unpackInvoiceFilesForBatch(files: File[]): Promise<{
         fileName: file.name,
         reason: `Unsupported file extension ".${ext}". Supported: PDF, JPG/PNG/TIFF, XLS/XLSX/CSV, DOC/DOCX, XML, JSON, ZIP.`,
       });
-      continue;
+      return;
     }
 
     const extracted = await extractSingleFilePayload({
@@ -338,7 +324,7 @@ export async function unpackInvoiceFilesForBatch(files: File[]): Promise<{
       bytes,
     });
     items.push(extracted);
-  }
+  });
 
   return { items, skipped };
 }

@@ -22,6 +22,7 @@ import {
   deleteVaultDocFromCloud,
 } from '../../services/payrollCloudSync';
 import { deriveSafeCloudId } from '../../utils/payrollCloudHelpers';
+import { registerRecognizedUploadIntoState } from '../../utils/documentRepositoryEngine';
 import { CloudSyncErrorBoundary } from './CloudSyncErrorBoundary';
 import { SuiteSectionCard } from '../ExecutiveDashboardKit';
 import { useUiFeedback } from '../UiFeedback';
@@ -1205,11 +1206,16 @@ export const EmployeeAdminPanel: React.FC<EmployeeAdminPanelProps> = ({
                   const f = e.target.files?.[0];
                   e.target.value = '';
                   if (!f || !selectedEmp) return;
+                  const bytesPromise = f
+                    .arrayBuffer()
+                    .then((buf) => new Uint8Array(buf))
+                    .catch(() => undefined);
                   const reader = new FileReader();
                   reader.onerror = () => {
                     notify(`Unable to read document "${f.name}".`, 'error');
                   };
-                  reader.onload = () => {
+                  reader.onload = async () => {
+                    const rawBytes = await bytesPromise;
                     const item: PayrollEmployeeDocument = {
                       id: uid(),
                       employeeId: selectedEmp.id,
@@ -1222,10 +1228,36 @@ export const EmployeeAdminPanel: React.FC<EmployeeAdminPanelProps> = ({
                       verified: false,
                       uploadedAt: new Date().toISOString(),
                     };
-                    onUpdateState((prev) => ({
-                      ...prev,
-                      payrollEmployeeDocs: [item, ...(prev.payrollEmployeeDocs || [])],
-                    }));
+                    const empClientHint =
+                      selectedEmp.code && selectedEmp.code !== 'GENERAL'
+                        ? selectedEmp.code
+                        : activeClient && activeClient !== 'GENERAL' && activeClient !== 'ALL'
+                        ? activeClient
+                        : undefined;
+                    onUpdateState((prev) => {
+                      const withDoc: AppState = {
+                        ...prev,
+                        payrollEmployeeDocs: [item, ...(prev.payrollEmployeeDocs || [])],
+                      };
+                      return registerRecognizedUploadIntoState(withDoc, {
+                        fileName: f.name,
+                        mimeType: f.type || 'application/octet-stream',
+                        bytes: rawBytes,
+                        fileSizeBytes: f.size,
+                        localPreviewDataUrl: item.dataUrl,
+                        originSuiteId: 'payroll',
+                        sourceUploader: 'Payroll Employee Document Vault',
+                        clientCodeHint: empClientHint,
+                        fyHint: prev.ui?.fy,
+                        actorName: currentUser?.name,
+                        actorUserId: currentUser?.id,
+                        title: item.title,
+                        remarks: `${item.docCategory} for ${selectedEmp.fullName} (${selectedEmp.empCode})`,
+                        hints: {
+                          pan: selectedEmp.pan || undefined,
+                        },
+                      }).nextState;
+                    });
                     setDocDraft({ ...docDraft, title: '' });
                     notify(`Uploaded ${item.docCategory} for ${selectedEmp.fullName}.`, 'success');
                   };

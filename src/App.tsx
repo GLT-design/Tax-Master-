@@ -66,10 +66,13 @@ import {
   exportToExcel,
   fyFromTy,
   getAllSectionsForRegime,
+  hasMeaningfulAppState,
   hydrateAppState,
   is2025Act,
   isOpen,
+  loadDurableIndexedDbMirror,
   loadStoredState,
+  mergeStatesNonDestructively,
   mkRec,
   nextCode,
   normDed,
@@ -130,7 +133,13 @@ import {
   isAdminUser,
   isClientCodeAllowedForUser,
   isUserAccountLoginAllowed,
+  resolveEffectiveAllowedClientCodes,
 } from './utils/accessGovernanceEngine';
+import {
+  mergeCloudWorkspaceIntoAppState,
+  pullClientMasterWorkspaceFromCloud,
+  tryAutoPushClientWorkspaceToCloud,
+} from './services/clientMasterCloudSync';
 import { TdsReconFilters, TdsReportType } from './utils/tdsReconciliation';
 
 import { Header } from './components/Header';
@@ -351,6 +360,16 @@ function InternalApp() {
   const isPushingToServer = useRef(false);
   const pendingRouteRef = useRef<SuiteId | null>(null);
   const tdsExcelInputRef = useRef<HTMLInputElement>(null);
+  const latestPendingSaveStateRef = useRef<AppState | null>(null);
+  const activeSavePromiseRef = useRef<Promise<void> | null>(null);
+  const hasDirtyUnsyncedStateRef = useRef<boolean>(false);
+  const authenticatedUserRef = useRef<AppUser | null>(null);
+
+  useEffect(() => {
+    authenticatedUserRef.current = authenticatedUser;
+  }, [authenticatedUser]);
+
+  const LAST_SYNCED_UID_KEY = 'taxmaster_last_synced_uid';
 
   const refreshSupportSummary = useCallback(async () => {
     const res = await fetchSupportSummary();
@@ -376,25 +395,93 @@ function InternalApp() {
   }, [authenticatedUser, refreshPendingUpdates]);
 
   const hydrateFromServerSession = useCallback(
-    async (resolvedSuite: SuiteId = 'welcome') => {
+    async (resolvedSuite: SuiteId = 'welcome', sessionUser?: AppUser | null) => {
       setIsSyncing(true);
-      const [res, info] = await Promise.all([fetchServerState(), fetchServerInfo()]);
+      const [res, info, idbMirror, cloudPulled] = await Promise.all([
+        fetchServerState(),
+        fetchServerInfo(),
+        loadDurableIndexedDbMirror().catch(() => null),
+        pullClientMasterWorkspaceFromCloud().catch(() => null),
+      ]);
       if (info) setServerInfo(info);
 
-      if (res.success && res.data && typeof res.data === 'object') {
-        const synced = ensureBaselineCalendarAndSync(res.data);
+      const effectiveUser = sessionUser || authenticatedUserRef.current;
+      let lastSyncedUid: string | null = null;
+      try {
+        lastSyncedUid = localStorage.getItem(LAST_SYNCED_UID_KEY);
+        if (effectiveUser?.id) {
+          localStorage.setItem(LAST_SYNCED_UID_KEY, effectiveUser.id);
+        }
+      } catch {
+        lastSyncedUid = null;
+      }
+
+      const localStored = loadStoredState();
+      const candidateLocal =
+        hasMeaningfulAppState(idbMirror) &&
+        (!hasMeaningfulAppState(localStored) ||
+          (idbMirror?.clients?.length || 0) >= (localStored.clients?.length || 0))
+          ? idbMirror
+          : localStored;
+
+      const serverData = res.success && res.data && typeof res.data === 'object' ? res.data : null;
+      const serverHasData = hasMeaningfulAppState(serverData);
+      const localHasData = hasMeaningfulAppState(candidateLocal);
+      const allowLocalRecovery =
+        localHasData &&
+        (!serverHasData ||
+          (effectiveUser && (!lastSyncedUid || lastSyncedUid === effectiveUser.id)) ||
+          isAdminUser(effectiveUser));
+
+      if (serverData) {
+        let merged = ensureBaselineCalendarAndSync(serverData);
+        const scopedAllowed = effectiveUser
+          ? resolveEffectiveAllowedClientCodes(effectiveUser, merged)
+          : new Set<string>();
+
+        if (allowLocalRecovery && candidateLocal) {
+          const preClientCount = (merged.clients || []).length;
+          const preDocCount = (merged.centralDocuments || []).length + (merged.documentIntelligenceRecords || []).length;
+          merged = ensureBaselineCalendarAndSync(
+            mergeStatesNonDestructively(merged, candidateLocal, {
+              allowedClientCodes: isAdminUser(effectiveUser) ? 'ALL' : scopedAllowed,
+            })
+          );
+          const postClientCount = (merged.clients || []).length;
+          const postDocCount = (merged.centralDocuments || []).length + (merged.documentIntelligenceRecords || []).length;
+          if (!serverHasData || postClientCount > preClientCount || postDocCount > preDocCount) {
+            void saveServerState(merged);
+          }
+        }
+
+        if (cloudPulled) {
+          const withCloud = mergeCloudWorkspaceIntoAppState(merged, cloudPulled);
+          if (withCloud !== merged) {
+            merged = ensureBaselineCalendarAndSync(withCloud);
+            void saveServerState(merged);
+          }
+        }
+
         const targetState: AppState = {
-          ...synced,
-          ui: { ...synced.ui, suite: resolvedSuite },
+          ...merged,
+          ui: { ...merged.ui, suite: resolvedSuite },
         };
         setState(targetState);
         if (res.revision) setServerRevision(res.revision);
         saveState(targetState);
       } else {
-        setState((prev) => ({
-          ...prev,
-          ui: { ...prev.ui, suite: resolvedSuite },
-        }));
+        setState((prev) => {
+          const base = allowLocalRecovery && candidateLocal ? ensureBaselineCalendarAndSync(candidateLocal) : prev;
+          const next = cloudPulled ? ensureBaselineCalendarAndSync(mergeCloudWorkspaceIntoAppState(base, cloudPulled)) : base;
+          saveState(next);
+          if (hasMeaningfulAppState(next)) {
+            void saveServerState(next);
+          }
+          return {
+            ...next,
+            ui: { ...next.ui, suite: resolvedSuite },
+          };
+        });
       }
       await Promise.all([refreshPendingUpdates(), refreshSupportSummary()]);
       setIsSyncing(false);
@@ -509,7 +596,8 @@ function InternalApp() {
           }
 
           pendingRouteRef.current = null;
-          await hydrateFromServerSession(resolvedSuite);
+          authenticatedUserRef.current = bootstrap.user;
+          await hydrateFromServerSession(resolvedSuite, bootstrap.user);
         } else {
           setStoredAuthToken(null);
           setAuthenticatedUser(null);
@@ -527,58 +615,43 @@ function InternalApp() {
     };
   }, [hydrateFromServerSession, notify]);
 
-  const handleLockWorkspace = useCallback((reason?: string) => {
-    try {
-      sessionStorage.removeItem(ACTIVE_SUITE_SESSION_KEY);
-    } catch {
-      // ignore
+  const flushPendingServerSave = useCallback(async () => {
+    if (!authenticatedUserRef.current) return;
+    if (activeSavePromiseRef.current) {
+      await activeSavePromiseRef.current.catch(() => {});
     }
-    pendingRouteRef.current = null;
-    setAuthenticatedUser(null);
-    setLockReason(reason);
-    setIsPrintPreview(false);
-    setAiDrawerOpen(false);
-    setStorageModalOpen(false);
-    setGlobalSearchOpen(false);
-    setShortcutsModalOpen(false);
-    setAdminSupportModalOpen(false);
-    setRecentSearchRecords([]);
-    setOpenSupportCount(0);
-    setState((prev) => ({
-      ...prev,
-      ui: { ...prev.ui, suite: 'welcome' },
-    }));
-    window.history.replaceState({ suite: 'welcome' }, '', '/welcome');
-    void logoutFromServerApi().then(async () => {
-      const b = await fetchAuthBootstrap();
-      if (b) setShowDefaultAdminHint(Boolean(b.showDefaultAdminHint));
-    });
-  }, []);
-
-  const pushToServerDebounced = useCallback(
-    (newState: AppState) => {
-      saveState(newState);
-      if (!authenticatedUser) return;
+    while (latestPendingSaveStateRef.current && authenticatedUserRef.current) {
+      const snapshotToPush = latestPendingSaveStateRef.current;
+      latestPendingSaveStateRef.current = null;
       isPushingToServer.current = true;
       setIsSyncing(true);
-      saveServerState(newState)
+      const pushTask = saveServerState(snapshotToPush)
         .then((res) => {
-          if (res.success && res.revision) {
-            setServerRevision(res.revision);
-          } else if (!res.success) {
+          if (res.success) {
+            hasDirtyUnsyncedStateRef.current = false;
+            if (res.revision) setServerRevision(res.revision);
+            if (res.updatedUser) {
+              setAuthenticatedUser((prev) =>
+                prev && prev.id === res.updatedUser?.id ? res.updatedUser : prev
+              );
+            }
+          } else {
             if (
               res.code === 'SESSION_REVOKED' ||
               res.error?.includes('HTTP 401') ||
               res.error?.includes('HTTP 403')
             ) {
-              handleLockWorkspace(
-                res.error || 'Your workspace session was revoked or suspended by an Administrator.'
+              notify(
+                res.error || 'Your workspace session was revoked or suspended by an Administrator.',
+                'warning'
               );
               return;
             }
             if (res.error) {
-              notify(res.error, 'error');
-              void hydrateFromServerSession(newState.ui.suite || 'welcome');
+              notify(
+                `${res.error} — Saved locally in durable cache and queued for retry.`,
+                'warning'
+              );
             }
           }
         })
@@ -586,17 +659,93 @@ function InternalApp() {
           isPushingToServer.current = false;
           setIsSyncing(false);
         });
+      activeSavePromiseRef.current = pushTask;
+      await pushTask;
+      activeSavePromiseRef.current = null;
+    }
+  }, [notify]);
+
+  const handleLockWorkspace = useCallback(
+    async (reason?: string) => {
+      try {
+        await Promise.race([
+          flushPendingServerSave(),
+          new Promise((resolve) => setTimeout(resolve, 4000)),
+        ]);
+      } catch {
+        // Proceed with lock if server unreachable
+      }
+      try {
+        sessionStorage.removeItem(ACTIVE_SUITE_SESSION_KEY);
+      } catch {
+        // ignore
+      }
+      pendingRouteRef.current = null;
+      setAuthenticatedUser(null);
+      setLockReason(reason);
+      setIsPrintPreview(false);
+      setAiDrawerOpen(false);
+      setStorageModalOpen(false);
+      setGlobalSearchOpen(false);
+      setShortcutsModalOpen(false);
+      setAdminSupportModalOpen(false);
+      setRecentSearchRecords([]);
+      setOpenSupportCount(0);
+      setState((prev) => ({
+        ...prev,
+        ui: { ...prev.ui, suite: 'welcome' },
+      }));
+      window.history.replaceState({ suite: 'welcome' }, '', '/welcome');
+      void logoutFromServerApi().then(async () => {
+        const b = await fetchAuthBootstrap();
+        if (b) setShowDefaultAdminHint(Boolean(b.showDefaultAdminHint));
+      });
     },
-    [authenticatedUser, handleLockWorkspace, hydrateFromServerSession, notify]
+    [flushPendingServerSave]
   );
+
+  const pushToServerDebounced = useCallback(
+    (newState: AppState) => {
+      saveState(newState);
+      hasDirtyUnsyncedStateRef.current = true;
+      latestPendingSaveStateRef.current = newState;
+      if (!authenticatedUserRef.current) return;
+      try {
+        localStorage.setItem(LAST_SYNCED_UID_KEY, authenticatedUserRef.current.id);
+      } catch {
+        // ignore
+      }
+      tryAutoPushClientWorkspaceToCloud(newState);
+      if (!activeSavePromiseRef.current) {
+        void flushPendingServerSave();
+      }
+    },
+    [flushPendingServerSave]
+  );
+
+  useEffect(() => {
+    const handleBeforeUnload = () => {
+      const pending = latestPendingSaveStateRef.current;
+      if (hasDirtyUnsyncedStateRef.current && authenticatedUserRef.current && pending) {
+        saveState(pending);
+        void saveServerState(pending, { keepalive: true });
+      }
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    window.addEventListener('pagehide', handleBeforeUnload);
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      window.removeEventListener('pagehide', handleBeforeUnload);
+    };
+  }, []);
 
   useEffect(() => {
     if (!authenticatedUser) return;
     const timer = setInterval(async () => {
-      if (isPushingToServer.current) return;
+      if (isPushingToServer.current || hasDirtyUnsyncedStateRef.current) return;
       const res = await fetchServerState();
       if (!res.success && (res.status === 401 || res.status === 403)) {
-        handleLockWorkspace(
+        void handleLockWorkspace(
           res.error || 'Your workspace session was revoked or suspended by an Administrator.'
         );
         return;
@@ -606,7 +755,7 @@ function InternalApp() {
           const synced = ensureBaselineCalendarAndSync(res.data);
           const syncedMe = (synced.appUsers || []).find((u) => u.id === authenticatedUser.id);
           if (syncedMe && !isUserAccountLoginAllowed(syncedMe).allowed) {
-            handleLockWorkspace(
+            void handleLockWorkspace(
               isUserAccountLoginAllowed(syncedMe).reason ||
                 'Your operator account access was suspended or expired.'
             );
@@ -642,7 +791,42 @@ function InternalApp() {
 
   const updateStateAndSync = (updater: (prev: AppState) => AppState) => {
     setState((prev) => {
-      const next = updater(prev);
+      let next = updater(prev);
+      // Centralized non-admin creator auto-allocation for newly created clients across ALL suites
+      const actor = authenticatedUserRef.current;
+      if (actor?.id) {
+        const prevCodes = new Set((prev.clients || []).map((c) => String(c.code || '').toUpperCase()));
+        const addedClients = (next.clients || []).filter(
+          (c) => c.code && !prevCodes.has(String(c.code).toUpperCase())
+        );
+        if (addedClients.length > 0) {
+          const addedCodes = addedClients.map((c) => String(c.code).toUpperCase());
+          next = {
+            ...next,
+            clients: (next.clients || []).map((c: any) =>
+              addedCodes.includes(String(c.code || '').toUpperCase()) && !c.createdByUserId
+                ? { ...c, createdByUserId: actor.id }
+                : c
+            ),
+            appUsers: (next.appUsers || []).map((u) => {
+              if (u.id !== actor.id || u.clientAllocation?.mode === 'all') return u;
+              const mergedAlloc = Array.from(
+                new Set([...(u.clientAllocation?.clientCodes || []), ...addedCodes])
+              );
+              const mergedAllowed = Array.from(
+                new Set([...(u.allowedClientCodes || []), ...addedCodes])
+              );
+              return {
+                ...u,
+                allowedClientCodes: mergedAllowed,
+                clientAllocation: u.clientAllocation
+                  ? { ...u.clientAllocation, clientCodes: mergedAlloc }
+                  : { mode: 'selected', clientCodes: mergedAlloc, clientGroupIds: [], departments: [] },
+              };
+            }),
+          };
+        }
+      }
       pushToServerDebounced(next);
       return next;
     });
@@ -672,6 +856,7 @@ function InternalApp() {
   const establishSessionForUser = useCallback(
     async (user: AppUser) => {
       setShowDefaultAdminHint(false);
+      authenticatedUserRef.current = user;
       setAuthenticatedUser(user);
       setLockReason(undefined);
       setIsPrintPreview(false);
@@ -738,7 +923,7 @@ function InternalApp() {
         }
       }
 
-      await hydrateFromServerSession(resolvedSuite);
+      await hydrateFromServerSession(resolvedSuite, user);
 
       setState((prev) => {
         const next: AppState = {
@@ -2570,6 +2755,7 @@ function InternalApp() {
   const utilMenu: SuiteMenuItem[] = [
     { id: 'welcome', label: 'Utilities Home', icon: <LayoutDashboard className="w-3.5 h-3.5" /> },
     { id: 'clients', label: 'Client Master & Merge', badge: (state.clients || []).length, icon: <Users className="w-3.5 h-3.5" /> },
+    { id: 'master_data', label: '20 Governance Masters', badge: (state.masterDataRecords || []).length, icon: <Database className="w-3.5 h-3.5" /> },
     { id: 'vault', label: 'Records Storage Vault', badge: (state.documents || []).length, icon: <FileArchive className="w-3.5 h-3.5" /> },
     { id: 'backup', label: 'Backup & DB Health', badge: (state.backupHistory || []).length, icon: <Database className="w-3.5 h-3.5" /> },
     { id: 'dsc', label: 'DSC Maintenance', badge: (state.dscTokens || []).length, icon: <KeyRound className="w-3.5 h-3.5" /> },
@@ -2653,6 +2839,7 @@ function InternalApp() {
   const companyTaxMenu: SuiteMenuItem[] = [
     { id: 'dashboard', label: 'Corporate Hub', icon: <LayoutDashboard className="w-3.5 h-3.5" /> },
     { id: 'tax_mat', label: 'Tax & MAT (115JB / 115BAA)', badge: (state.companyTaxRecords || []).length, icon: <Calculator className="w-3.5 h-3.5" /> },
+    { id: 'assets_dep', label: 'Fixed Assets & Dep (Sch II / IT)', badge: (state.fixedAssets || []).length, icon: <FileSpreadsheet className="w-3.5 h-3.5" /> },
     { id: 'disallowances', label: '43B(h) · 40(a) · 14A · 197', badge: (state.corporateDisallowances || []).length, icon: <Scale className="w-3.5 h-3.5" /> },
     { id: 'mca_filings', label: 'MCA / ROC Filings', badge: (state.rocFilings || []).length, icon: <Building2 className="w-3.5 h-3.5" /> },
     { id: 'resolutions_registers', label: 'Board & Statutory Registers', badge: (state.boardResolutions || []).length, icon: <BookOpen className="w-3.5 h-3.5" /> },
@@ -2942,6 +3129,7 @@ function InternalApp() {
                 initialTab={aiWorkforceInitialTab}
                 state={state}
                 currentUser={currentUser}
+                onMutateState={updateStateAndSync}
                 onBackToDashboard={() => handleBackToWelcome(true)}
                 onOpenSuite={(suite, subTab) => void handleOpenSuite(suite, subTab)}
                 onNotify={notify}
@@ -3021,6 +3209,7 @@ function InternalApp() {
           }
           onOpenShortcutsHelp={() => setShortcutsModalOpen(true)}
           onOpenAiWorkforce={() => handleOpenAiWorkforce()}
+          onMutateState={updateStateAndSync}
         >
           <GstSuiteWorkspace
             state={state}
@@ -3177,6 +3366,7 @@ function InternalApp() {
           }
           onOpenShortcutsHelp={() => setShortcutsModalOpen(true)}
           onOpenAiWorkforce={() => handleOpenAiWorkforce()}
+          onMutateState={updateStateAndSync}
         >
           <IncomeTaxWorkspace
             state={state}
@@ -3306,7 +3496,36 @@ function InternalApp() {
             onManageChecklists={undefined}
             onMutateState={(updater, auditSummary) =>
               updateStateAndSync((prev) => {
-                const next = updater(prev);
+                let next = updater(prev);
+                const prevCodes = new Set((prev.clients || []).map((c) => c.code));
+                const addedCodes = (next.clients || [])
+                  .filter((c) => !prevCodes.has(c.code))
+                  .map((c) => c.code);
+                if (
+                  addedCodes.length > 0 &&
+                  currentUser?.id &&
+                  currentUser.clientAllocation?.mode === 'selected'
+                ) {
+                  next = {
+                    ...next,
+                    appUsers: (next.appUsers || []).map((u) => {
+                      if (u.id !== currentUser.id) return u;
+                      const mergedAlloc = Array.from(
+                        new Set([...(u.clientAllocation?.clientCodes || []), ...addedCodes])
+                      );
+                      const mergedAllowed = Array.from(
+                        new Set([...(u.allowedClientCodes || []), ...addedCodes])
+                      );
+                      return {
+                        ...u,
+                        allowedClientCodes: mergedAllowed,
+                        clientAllocation: u.clientAllocation
+                          ? { ...u.clientAllocation, clientCodes: mergedAlloc }
+                          : { mode: 'selected', clientCodes: mergedAlloc, clientGroupIds: [], departments: [] },
+                      };
+                    }),
+                  };
+                }
                 return auditSummary
                   ? { ...next, auditLogs: appendLog(next.auditLogs, 'Income Tax', auditSummary) }
                   : next;
@@ -3343,6 +3562,7 @@ function InternalApp() {
           }
           onOpenShortcutsHelp={() => setShortcutsModalOpen(true)}
           onOpenAiWorkforce={() => handleOpenAiWorkforce()}
+          onMutateState={updateStateAndSync}
         >
           <TdsSuiteWorkspace
             state={state}
@@ -3579,6 +3799,7 @@ function InternalApp() {
           }
           onOpenShortcutsHelp={() => setShortcutsModalOpen(true)}
           onOpenAiWorkforce={() => handleOpenAiWorkforce()}
+          onMutateState={updateStateAndSync}
         >
           <CommonUtilitiesWorkspace
             state={state}
@@ -3879,6 +4100,7 @@ function InternalApp() {
           }
           onOpenShortcutsHelp={() => setShortcutsModalOpen(true)}
           onOpenAiWorkforce={() => handleOpenAiWorkforce()}
+          onMutateState={updateStateAndSync}
         >
           <AccountingSuiteWorkspace
             state={state}
@@ -3951,6 +4173,7 @@ function InternalApp() {
           }
           onOpenShortcutsHelp={() => setShortcutsModalOpen(true)}
           onOpenAiWorkforce={() => handleOpenAiWorkforce()}
+          onMutateState={updateStateAndSync}
         >
           <BankingSuiteWorkspace
             state={state}
@@ -3994,6 +4217,7 @@ function InternalApp() {
           }
           onOpenShortcutsHelp={() => setShortcutsModalOpen(true)}
           onOpenAiWorkforce={() => handleOpenAiWorkforce()}
+          onMutateState={updateStateAndSync}
         >
           <ProformaLibraryWorkspace
             state={state}
@@ -4053,6 +4277,7 @@ function InternalApp() {
           }
           onOpenShortcutsHelp={() => setShortcutsModalOpen(true)}
           onOpenAiWorkforce={() => handleOpenAiWorkforce()}
+          onMutateState={updateStateAndSync}
         >
           <AuditSuiteWorkspace
             state={state}
@@ -4125,6 +4350,7 @@ function InternalApp() {
           }
           onOpenShortcutsHelp={() => setShortcutsModalOpen(true)}
           onOpenAiWorkforce={() => handleOpenAiWorkforce()}
+          onMutateState={updateStateAndSync}
         >
           <PayrollSuiteWorkspace
             state={state}
@@ -4204,6 +4430,7 @@ function InternalApp() {
           }
           onOpenShortcutsHelp={() => setShortcutsModalOpen(true)}
           onOpenAiWorkforce={() => handleOpenAiWorkforce()}
+          onMutateState={updateStateAndSync}
         >
           <MisSuiteWorkspace
             state={state}
@@ -4238,6 +4465,7 @@ function InternalApp() {
           }
           onOpenShortcutsHelp={() => setShortcutsModalOpen(true)}
           onOpenAiWorkforce={() => handleOpenAiWorkforce()}
+          onMutateState={updateStateAndSync}
         >
           <GlobalTaxSuiteWorkspace
             state={state}
@@ -4318,6 +4546,7 @@ function InternalApp() {
           }
           onOpenShortcutsHelp={() => setShortcutsModalOpen(true)}
           onOpenAiWorkforce={() => handleOpenAiWorkforce()}
+          onMutateState={updateStateAndSync}
         >
           <CompanyTaxSuiteWorkspace
             state={state}
@@ -4371,6 +4600,7 @@ function InternalApp() {
                 auditLogs: appendLog(prev.auditLogs, 'MCA / ROC', `Logged ${rec.form} (${rec.status})`, rec.code),
               }))
             }
+            onMutateState={updateStateAndSync}
             onOpenItr6Workbench={() => void handleOpenSuite('incometax', 'itr_form_wise', { allowSuiteSwitch: true })}
           />
         </SuiteShell>
@@ -4401,6 +4631,7 @@ function InternalApp() {
           }
           onOpenShortcutsHelp={() => setShortcutsModalOpen(true)}
           onOpenAiWorkforce={() => handleOpenAiWorkforce()}
+          onMutateState={updateStateAndSync}
         >
           <UpdateCenter
             state={state}
@@ -4442,6 +4673,7 @@ function InternalApp() {
         onClose={() => setAiDrawerOpen(false)}
         state={state}
         currentUser={currentUser}
+        onMutateState={updateStateAndSync}
       />
 
       {/* Modals */}

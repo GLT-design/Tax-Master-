@@ -13,6 +13,7 @@ import {
   KeyRound,
   Layers,
   Receipt,
+  Share2,
   ShieldCheck,
   Users,
   Wallet,
@@ -35,7 +36,10 @@ import {
   CENTRAL_REPO_SUBFOLDERS,
   evaluateMissingDocumentsForClient,
   formatFileSize,
+  getShareableSuites,
 } from '../../utils/documentRepositoryEngine';
+import { ShareDocumentsToSuitesModal } from '../shared/ShareDocumentsToSuitesModal';
+import { ClientDocumentCompletenessPanel } from '../documents/ClientDocumentCompletenessPanel';
 
 interface ClientDetail360ViewProps {
   client: ClientMaster;
@@ -45,6 +49,7 @@ interface ClientDetail360ViewProps {
   onEditClient: (client: ClientMaster) => void;
   onOpenPortalVault: (client: ClientMaster) => void;
   onOpenDocumentRepository: (clientCode: string) => void;
+  onUpdateState?: (updater: (prev: AppState) => AppState) => void;
 }
 
 type DetailTabId =
@@ -71,9 +76,19 @@ export const ClientDetail360View: React.FC<ClientDetail360ViewProps> = ({
   onEditClient,
   onOpenPortalVault,
   onOpenDocumentRepository,
+  onUpdateState,
 }) => {
   const [activeTab, setActiveTab] = useState<DetailTabId>('overview');
+  const [selectedDocIds, setSelectedDocIds] = useState<string[]>([]);
+  const [shareModalDocs, setShareModalDocs] = useState<CentralDocumentRecord[]>([]);
+  const [shareBanner, setShareBanner] = useState('');
   const fy = state.ui?.fy || '2026-27';
+  const actorName = currentUser?.name || 'Practice Admin';
+  const suiteLabelMap = useMemo(() => {
+    const map = new Map<string, string>();
+    getShareableSuites().forEach((s) => map.set(s.id, s.shortName));
+    return map;
+  }, []);
 
   const canEditClient = hasClientPermission(currentUser, 'editClient');
   const canViewPortalCreds = hasClientPermission(currentUser, 'viewPortalCredentials');
@@ -274,35 +289,89 @@ export const ClientDetail360View: React.FC<ClientDetail360ViewProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* Structured Sections A–E Client 360 Summary */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                 <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 space-y-2">
-                  <div className="font-bold text-[#0f2145] dark:text-white">Single-Source Identity Summary</div>
+                  <div className="font-bold text-[#0f2145] dark:text-white border-b border-slate-100 pb-1.5">
+                    Section A · Identity, Constitution &amp; Statutory KYC
+                  </div>
                   <div className="grid grid-cols-2 gap-y-1.5 text-xs">
                     <span className="text-slate-500">Constitution Category:</span>
                     <span className="font-semibold">{constitutionLabel}</span>
                     <span className="text-slate-500">Subtype:</span>
                     <span>{client.constitutionSubtype || client.constitution}</span>
-                    <span className="text-slate-500">Residential Status:</span>
-                    <span>{client.residentialStatus || 'Resident'}</span>
-                    <span className="text-slate-500">Client Group:</span>
-                    <span>{client.relationshipMeta?.clientGroupName || 'Standalone'}</span>
-                    <span className="text-slate-500">Assigned Manager:</span>
-                    <span>{client.relationshipMeta?.assignedManager || 'Unassigned'}</span>
-                    <span className="text-slate-500">Sync State:</span>
-                    <span className="font-mono text-emerald-700 dark:text-emerald-300">
-                      {client.syncState || 'Synced'}
-                    </span>
+                    <span className="text-slate-500">PAN / TAN:</span>
+                    <span className="font-mono">{client.pan || '—'} / {client.tan || '—'}</span>
+                    <span className="text-slate-500">GSTIN / CIN-LLPIN:</span>
+                    <span className="font-mono">{client.gstin || '—'} / {client.cin || client.statutoryNumbers?.llpin || '—'}</span>
+                    <span className="text-slate-500">KYC &amp; Residential:</span>
+                    <span>{client.kycStatus || 'Pending KYC'} · {client.residentialStatus || 'Resident'}</span>
                   </div>
                 </div>
 
                 <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 space-y-2">
-                  <div className="font-bold text-[#0f2145] dark:text-white">Active Suite Synchronization</div>
-                  <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
-                    {buildSyncedSuiteNames(client).join(' · ')}
-                  </p>
-                  <div className="text-[11px] text-slate-500 pt-1">
-                    Last Synced: <span className="font-mono">{client.lastSyncedAt || client.updatedAt}</span>
+                  <div className="font-bold text-[#0f2145] dark:text-white border-b border-slate-100 pb-1.5">
+                    Section B · Addresses &amp; Primary Contacts
                   </div>
+                  <div className="grid grid-cols-2 gap-y-1.5 text-xs">
+                    <span className="text-slate-500">Contact Person:</span>
+                    <span className="font-semibold">{client.contactPerson || '—'}</span>
+                    <span className="text-slate-500">Mobile / Email:</span>
+                    <span className="truncate font-mono">{[client.mobile, client.email].filter(Boolean).join(' · ') || '—'}</span>
+                    <span className="text-slate-500">Registered Address:</span>
+                    <span className="truncate" title={client.addresses?.registeredAddress || client.address}>{client.addresses?.registeredAddress || client.address || '—'}</span>
+                    <span className="text-slate-500">State / PIN:</span>
+                    <span className="font-mono">{[client.state, client.pinCode].filter(Boolean).join(' - ') || '—'}</span>
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 space-y-2">
+                  <div className="font-bold text-[#0f2145] dark:text-white border-b border-slate-100 pb-1.5">
+                    Section C · Authorizations, Signatories &amp; Portals
+                  </div>
+                  <div className="grid grid-cols-2 gap-y-1.5 text-xs">
+                    <span className="text-slate-500">Primary Signatory:</span>
+                    <span className="font-semibold">{client.authorizedSignatory || client.authorizedPersons?.[0]?.name || '—'}</span>
+                    <span className="text-slate-500">Board / Partners / Karta:</span>
+                    <span className="font-mono">{(client.authorizedPersons || []).length} profile(s)</span>
+                    <span className="text-slate-500">Linked Portals:</span>
+                    <span className="font-mono">{portalCreds.length} ({portalCreds.filter((p) => p.status === 'Active').length} active)</span>
+                    <span className="text-slate-500">DSC Tokens Monitored:</span>
+                    <span className="font-mono">{(state.dscTokens || []).filter((d) => d.code === client.code).length}</span>
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 space-y-2">
+                  <div className="font-bold text-[#0f2145] dark:text-white border-b border-slate-100 pb-1.5">
+                    Section D · Suite Synchronization &amp; Bank Accounts
+                  </div>
+                  <div className="text-slate-600 dark:text-slate-300 leading-relaxed">
+                    <strong>Synced Suites:</strong> {buildSyncedSuiteNames(client).join(' · ')}
+                  </div>
+                  <div className="text-xs text-slate-600 dark:text-slate-300">
+                    <strong>Bank Accounts:</strong> {(client.clientBankAccounts || []).length} masked account(s)
+                    {client.clientBankAccounts?.[0]
+                      ? ` (${client.clientBankAccounts[0].bankName} ${client.clientBankAccounts[0].accountNumberMasked})`
+                      : ''}
+                  </div>
+                </div>
+              </div>
+
+              <div className="p-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/30 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="font-bold text-[#0f2145] dark:text-white">
+                    Section E · Governance, Client Group &amp; Sync Audit
+                  </div>
+                  <div className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">
+                    Group: <strong>{client.relationshipMeta?.clientGroupName || 'Standalone'}</strong> · Manager:{' '}
+                    <strong>{client.relationshipMeta?.assignedManager || 'Unassigned'}</strong> · Team Lead:{' '}
+                    <strong>{client.relationshipMeta?.assignedTeamLeader || 'Unassigned'}</strong> · Billing:{' '}
+                    <strong>{client.relationshipMeta?.billingStatus || 'Current'}</strong>
+                  </div>
+                </div>
+                <div className="text-right font-mono text-[11px]">
+                  <div className="font-bold text-emerald-700 dark:text-emerald-300">{client.syncState || 'Synced'}</div>
+                  <div className="text-slate-500">Last Synced: {(client.lastSyncedAt || client.updatedAt).slice(0, 19).replace('T', ' ')}</div>
                 </div>
               </div>
             </div>
@@ -638,6 +707,16 @@ export const ClientDetail360View: React.FC<ClientDetail360ViewProps> = ({
                 </button>
               </div>
 
+              {onUpdateState && (
+                <ClientDocumentCompletenessPanel
+                  state={state}
+                  actorName={actorName}
+                  initialClientCode={client.code}
+                  onMutateState={onUpdateState}
+                  onTriggerUploadForClient={() => onOpenDocumentRepository(client.code)}
+                />
+              )}
+
               {/* Automated Missing Document Tracker (Current FY) */}
               <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -705,20 +784,128 @@ export const ClientDetail360View: React.FC<ClientDetail360ViewProps> = ({
               </div>
 
               {clientDocs.length > 0 && (
-                <div className="divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-lg">
-                  {clientDocs.slice(0, 8).map((doc) => (
-                    <div key={doc.id} className="px-3 py-2 flex items-center justify-between">
-                      <div>
-                        <span className="font-semibold">{doc.fileName}</span>
-                        <span className="mx-2 text-slate-400">·</span>
-                        <span className="text-slate-500">{doc.subfolderName}</span>
-                      </div>
-                      <span className="font-mono text-slate-500">
-                        {doc.fy} · v{doc.versionNumber} · {formatFileSize(doc.fileSizeBytes)}
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs">
+                      <span className="font-bold text-[#0f2145] dark:text-white">
+                        Client Repository Files ({clientDocs.length})
                       </span>
+                      {onUpdateState && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSelectedDocIds((prev) =>
+                              prev.length === clientDocs.length ? [] : clientDocs.map((d) => d.id)
+                            )
+                          }
+                          className="px-2 py-0.5 rounded border border-slate-300 dark:border-slate-700 text-[11px] font-semibold cursor-pointer"
+                        >
+                          {selectedDocIds.length === clientDocs.length ? 'Clear Selection' : 'Select All'}
+                        </button>
+                      )}
                     </div>
-                  ))}
+                    {onUpdateState && (
+                      <button
+                        type="button"
+                        disabled={selectedDocIds.length === 0}
+                        onClick={() => {
+                          const picked = clientDocs.filter((d) => selectedDocIds.includes(d.id));
+                          if (picked.length > 0) setShareModalDocs(picked);
+                        }}
+                        className="px-3 py-1 rounded bg-[#0f2145] text-white text-[11px] font-semibold flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
+                      >
+                        <Share2 className="w-3.5 h-3.5" />
+                        <span>Share Selected to Suites ({selectedDocIds.length})</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {shareBanner && (
+                    <div className="px-3 py-2 rounded bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-300 text-[11px] text-emerald-800 dark:text-emerald-200 flex items-center justify-between">
+                      <span>{shareBanner}</span>
+                      <button type="button" onClick={() => setShareBanner('')}>
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-lg max-h-80 overflow-y-auto">
+                    {clientDocs.map((doc) => {
+                      const activeGrants = (doc.sharedWithSuites || []).filter((g) => !g.revoked);
+                      const checked = selectedDocIds.includes(doc.id);
+                      return (
+                        <div key={doc.id} className="px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-start gap-2 min-w-0 flex-1">
+                            {onUpdateState && (
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={(e) =>
+                                  setSelectedDocIds((prev) =>
+                                    e.target.checked
+                                      ? [...prev, doc.id]
+                                      : prev.filter((id) => id !== doc.id)
+                                  )
+                                }
+                                className="mt-1 shrink-0 cursor-pointer"
+                              />
+                            )}
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-semibold truncate">{doc.fileName}</span>
+                                <span className="text-slate-400">·</span>
+                                <span className="text-slate-500 text-[11px]">{doc.subfolderName}</span>
+                              </div>
+                              {activeGrants.length > 0 && (
+                                <div className="flex flex-wrap gap-1 mt-1">
+                                  {activeGrants.map((g) => (
+                                    <span
+                                      key={g.suiteId}
+                                      className="px-1.5 py-0.5 rounded bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 text-[10px] font-semibold text-[#0f2145] dark:text-sky-200"
+                                    >
+                                      {suiteLabelMap.get(g.suiteId) || g.suiteId} ({g.accessLevel})
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="font-mono text-[11px] text-slate-500">
+                              {doc.fy} · v{doc.versionNumber} · {formatFileSize(doc.fileSizeBytes)}
+                            </span>
+                            {onUpdateState && (
+                              <button
+                                type="button"
+                                onClick={() => setShareModalDocs([doc])}
+                                className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                                title="Share this document to Suites with access control"
+                              >
+                                <Share2 className="w-3 h-3 text-[#881337]" />
+                                <span>Share</span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
+              )}
+
+              {onUpdateState && (
+                <ShareDocumentsToSuitesModal
+                  open={shareModalDocs.length > 0}
+                  onClose={() => setShareModalDocs([])}
+                  documents={shareModalDocs}
+                  state={state}
+                  actorName={actorName}
+                  onCommitState={(updater, msg) => {
+                    onUpdateState(updater);
+                    setSelectedDocIds([]);
+                    if (msg) setShareBanner(msg);
+                  }}
+                />
               )}
             </div>
           )}

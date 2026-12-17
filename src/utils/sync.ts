@@ -280,11 +280,13 @@ export async function fetchServerState(): Promise<ServerSyncResponse> {
  * Save synchronized state to Express backend
  */
 export async function saveServerState(
-  state: AppState
-): Promise<{ success: boolean; revision?: number; error?: string; code?: string }> {
+  state: AppState,
+  opts?: { keepalive?: boolean }
+): Promise<{ success: boolean; revision?: number; updatedUser?: AppUser; error?: string; code?: string }> {
   try {
     const res = await apiFetch('/api/tds/state', {
       method: 'POST',
+      keepalive: opts?.keepalive,
       headers: {
         'Content-Type': 'application/json',
       },

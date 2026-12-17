@@ -1,0 +1,925 @@
+# MASTER IMPLEMENTATION COMMAND
+## TAXMASTER PRO PRACTICE HUB – DOCUMENT INTELLIGENCE, FORM 168, HIGH-SPEED DOCUMENT PROCESSING & PROFESSIONAL ACCOUNTING AND FINANCIAL REPORTING REDESIGN
+
+**Implementation instruction:** Upgrade the existing TAXMASTER PRO PRACTICE HUB in Google AI Studio. This is an enhancement and correction of existing modules, not a request to create a new application.
+
+Preserve all existing working features, databases, Firebase integrations, authentication, user permissions, client records, suite navigation, locking screen, CA branding and existing dashboard identity.
+
+Do not remove or replace working features. First inspect the existing implementation, identify the actual causes of the problems, and then implement the following requirements.
+
+# PART 1 – COMPLETE CORRECTION OF MULTI-FILE PRE-FILLED DATA, FORM 26AS & DOCUMENT INTELLIGENCE
+
+## 1. Correct the existing document extraction problem
+
+Currently, documents are uploaded and scanned successfully, but the actual details are not being extracted and displayed completely.
+
+The existing scanner is working. The problem is in the extraction, interpretation, field mapping, client identification, database storage and final presentation stages.
+
+Correct the complete processing chain.
+
+The system must identify and extract, wherever available in the uploaded documents:
+
+### A. Client identification and contact particulars
+
+- Full name of the client.
+- PAN.
+- TAN, wherever applicable.
+- Aadhaar number, where lawfully required and available.
+- GSTIN.
+- Date of birth or date of incorporation.
+- Constitution/entity type.
+- Registered address.
+- Residential address.
+- Office address.
+- Email ID.
+- Mobile number.
+- Telephone number.
+- Contact person.
+- Authorised signatory.
+- Relevant financial year, assessment year or tax year.
+- Relevant tax period.
+- Departmental acknowledgement/reference number.
+
+Do not assume that all these details will be present in every document.
+
+Extract available information from the document and clearly identify missing information.
+
+### B. Financial and tax particulars
+
+Recognise and extract all relevant particulars according to the document type, including:
+
+- Gross income.
+- Salary income.
+- House property income.
+- Business or professional income.
+- Capital gains.
+- Other sources of income.
+- Exempt income.
+- Deductions.
+- Taxable income.
+- Gross total income.
+- Tax payable.
+- Advance tax.
+- Self-assessment tax.
+- TDS.
+- TCS.
+- Refunds.
+- Demands.
+- Interest.
+- Penalties.
+- Tax credits.
+- Bank account information, where relevant.
+- Transaction dates and amounts.
+- Reporting entity and source of information.
+
+For accounting documents, identify debit, credit, opening balance, closing balance, ledger particulars, voucher details and supporting schedules.
+
+### C. Document-specific extraction
+
+The engine must identify each document independently and apply the appropriate extraction template.
+
+Support the following documents:
+
+1. Form 26AS.
+2. Form 168 – Annual Information Statement.
+3. AIS.
+4. TIS.
+5. Form 16 Part A.
+6. Form 16 Part B.
+7. Form 16A.
+8. TDS certificates.
+9. TDS returns and supporting files.
+10. Income Tax Returns and acknowledgements.
+11. Tax computation statements.
+12. Advance tax and self-assessment tax challans.
+13. Demand notices.
+14. Intimations.
+15. Assessment orders.
+16. Refund orders and communications.
+17. Bank statements.
+18. Interest certificates.
+19. Salary statements.
+20. Capital gain statements.
+21. Mutual fund statements.
+22. Share and securities transaction statements.
+23. Property transaction documents.
+24. Financial statements.
+25. Trial Balance.
+26. GST returns and GST statements.
+27. Other documents downloaded from departmental portals or third-party professional software.
+
+The document engine must not use one generic extraction template for every document.
+
+# PART 2 – FORM 168: NEW ANNUAL INFORMATION STATEMENT MODULE
+
+Add a dedicated **Form 168 – Annual Information Statement (AIS)** document recognition, extraction and reconciliation feature within the existing Income Tax Suite.
+
+Do not create a separate application or duplicate the existing Form 26AS/AIS/TIS module.
+
+### 1. Statutory-period recognition
+
+Implement the following distinction:
+
+- Form 26AS: legacy regime, relevant up to AY 2026–27.
+- Form 168: Annual Information Statement under the Income-tax Act, 2025 framework, applicable from Tax Year 2026–27 onwards.
+- AIS and TIS: recognise their respective document types and preserve their individual transaction-level and summary-level information.
+
+The system must not confuse:
+- Form 168 with Rule 168.
+- Form 168 with Form 16 or Form 16A.
+- Form 168 with TIS.
+- Form 168 with the old Form 26AS merely because some information overlaps.
+
+### 2. Form 168 extraction
+
+Extract and organise the information available in Form 168, including:
+
+- Taxpayer name.
+- PAN.
+- Tax Year.
+- TDS information.
+- TCS information.
+- Taxes paid.
+- Advance tax.
+- Self-assessment tax.
+- Regular assessment tax.
+- Specified Financial Transactions (SFT).
+- Financial transaction details.
+- Demand information.
+- Refund information.
+- Pending proceedings.
+- Completed proceedings.
+- Other reported information.
+
+Retain the original reporting source, transaction reference, date, amount and available feedback or status particulars.
+
+### 3. Form 168 dashboard
+
+Create a dedicated dashboard tab inside the existing Income Tax Document Intelligence section.
+
+Display:
+
+- Form 168 upload and document status.
+- Taxpayer particulars.
+- Tax Year.
+- TDS/TCS summary.
+- Tax payment summary.
+- SFT summary.
+- Demand and refund summary.
+- Source-wise transaction details.
+- Missing information.
+- Duplicate entries.
+- Reconciliation differences.
+- Items requiring professional verification.
+
+Provide comparison facilities with the applicable bank statements, TDS/TCS records, AIS/TIS, ITR data and tax payment records.
+
+Do not automatically treat every difference as an error. Identify the source and nature of the difference.
+
+# PART 3 – COMPLETE DOCUMENT DATA MAPPING AND CLIENT MASTER INTEGRATION
+
+This is a critical correction.
+
+The information extracted from an uploaded document must go to the correct field, section, client folder and applicable suite.
+
+### 1. Central Client Master integration
+
+Connect the existing Document Intelligence engine with the existing Centralised Client Master.
+
+Once the document is analysed:
+
+- Identify the client using PAN, GSTIN, TAN or other reliable identifiers.
+- Match the extracted name with the existing Client Master.
+- Display the identified client.
+- Link the document to the correct client folder.
+- Identify the applicable financial year, assessment year or tax year.
+- Identify the correct suite and document category.
+
+The same client must not be unnecessarily created again in GST, Income Tax and TDS.
+
+### 2. Client matching safeguards
+
+If PAN or another unique identifier matches an existing client, show the proposed match for verification.
+
+If the extracted client name and PAN do not agree with the existing record, flag the conflict.
+
+If the system cannot confidently identify the client, place the document in an Unassigned Documents / Manual Review section.
+
+Never automatically attach an uncertain document to the wrong client.
+
+### 3. Correct field-level mapping
+
+Create and verify a central document-to-field mapping engine.
+
+Examples:
+
+| Extracted information | Correct destination |
+|---|---|
+| Client name | Central Client Master – Name |
+| PAN | Central Client Master – PAN |
+| Email | Client Contact Details – Email |
+| Phone | Client Contact Details – Mobile |
+| GSTIN | GST Registration Details |
+| TAN | TDS Deductor Details |
+| Form 16 salary particulars | Income Tax – Salary Details |
+| Form 26AS tax credits | Income Tax – Tax Credit Reconciliation |
+| Form 168 information | Income Tax – Annual Information Statement |
+| AIS transactions | Income Tax – AIS Transaction Register |
+| TIS totals | Income Tax – TIS Summary |
+| Form 16A details | TDS Certificates / Other Income |
+| Bank transactions | Accounting – Bank Reconciliation |
+| Trial Balance | Accounting – Trial Balance |
+| GST data | GST – Relevant Return and Reconciliation Records |
+
+These are destination examples. The actual mapping must follow the document's content and the existing application's data model.
+
+Do not transfer an amount into an unrelated field merely because the field names appear similar.
+
+### 4. Original and interpreted descriptions
+
+For every important extracted item, preserve:
+
+- Original description as shown in the document.
+- Standardised description.
+- Interpreted transaction category.
+- Source document.
+- Page, sheet, row or location, wherever available.
+- Extracted value.
+- Confidence level.
+- Validation status.
+
+The original description must never be overwritten by the standardised description.
+
+# PART 4 – NEW PROFESSIONAL DOCUMENT INTELLIGENCE DASHBOARD INSIDE ALL SUITES
+
+Redesign the existing document upload and analysis presentation into a professional, consistent document intelligence experience.
+
+Implement it within all existing suites wherever document uploading is available:
+
+- Income Tax.
+- TDS/TCS.
+- GST.
+- Accounting and Financial Reporting.
+- Audit.
+- Payroll.
+- Company Compliance.
+- Other existing modules with document upload facilities.
+
+Do not create a duplicate uploader for every suite. Use a common document processing engine with suite-specific document categories and destination mapping.
+
+### Dashboard design
+
+Create the following sections:
+
+**A. Upload Documents**
+
+- Drag and drop.
+- Browse and select.
+- Multi-file upload.
+- Folder upload, where supported.
+- Supported-format display.
+- File size and format validation.
+
+**B. Processing Status**
+
+Show clear stages:
+
+1. Uploaded.
+2. File type identified.
+3. Document recognised.
+4. Text/tables extracted.
+5. Details analysed.
+6. Client identified.
+7. Data mapped.
+8. Validation completed.
+9. Ready for review.
+10. Successfully saved.
+
+**C. Extracted Client Information**
+
+Display client name, PAN, email, phone, GSTIN, TAN and other available particulars.
+
+**D. Extracted Document Information**
+
+Display all relevant document-specific information in organised tables.
+
+**E. Destination Mapping**
+
+Show where each extracted field will be saved.
+
+**F. Review and Correction**
+
+Allow authorised users to correct an incorrectly extracted field before saving.
+
+**G. Processing History**
+
+Show upload date, original filename, client, document type, status, processing time and user.
+
+### Visual design
+
+Maintain the existing TAXMASTER PRO visual identity:
+
+- Deep royal blue.
+- White.
+- Champagne gold.
+- Premium professional dashboard.
+- Clear typography.
+- Structured tables.
+- Properly organised information.
+- Responsive layouts.
+- Subtle professional animations.
+
+Do not use oversized decorative elements that reduce the space available for financial data.
+
+# PART 5 – LIGHTNING-FAST DOCUMENT PROCESSING ACROSS ALL SUITES
+
+This is a major performance requirement.
+
+Currently, document analysis takes too much time, especially in the TDS Suite and other areas where document uploads are available.
+
+Optimise the complete processing engine to deliver the fastest technically practical processing speed.
+
+Do not merely add a loading animation or display a completed status before analysis actually finishes.
+
+### 1. Identify and eliminate the actual performance bottleneck
+
+Inspect:
+
+- OCR processing.
+- PDF extraction.
+- Image processing.
+- Excel parsing.
+- JSON/XML parsing.
+- AI model response time.
+- Repeated model calls.
+- Large prompt sizes.
+- Database writes.
+- Firebase reads.
+- Duplicate processing.
+- Network delays.
+- Sequential processing that could safely run in parallel.
+- Frontend rendering of large extracted datasets.
+
+Provide a technical performance report identifying the actual bottlenecks.
+
+### 2. Introduce an optimised document-processing pipeline
+
+Use the appropriate extraction method for each format:
+
+- Searchable PDF: native text extraction.
+- Scanned PDF: OCR with page and table recognition.
+- Images: image OCR and layout recognition.
+- Excel: native workbook and worksheet parsing.
+- CSV: delimiter-aware parsing.
+- TXT: structured text and pattern recognition.
+- XML: schema-aware extraction.
+- JSON: structured data extraction.
+- Word: native document extraction.
+- HTML: structured content extraction.
+- ZIP: safe extraction and independent file processing.
+
+Do not use OCR for formats where native data extraction is more accurate.
+
+### 3. Processing optimisation
+
+Implement:
+
+- Asynchronous processing.
+- Parallel processing of independent files.
+- Page-wise processing for large documents.
+- Batch extraction where appropriate.
+- Caching of reusable document metadata.
+- Incremental database writes.
+- Efficient data indexing.
+- Optimised table rendering.
+- Duplicate-file detection.
+- Retry handling for temporary failures.
+- Processing queues for large uploads.
+- Progressive display of verified extracted results.
+
+Do not make the user wait for every file in a multi-file batch before showing the results of a successfully processed file.
+
+### 4. Fast response without loss of accuracy
+
+Show the extracted information progressively as it becomes available.
+
+Display separate processing times for:
+- File recognition.
+- Extraction.
+- AI interpretation.
+- Data validation.
+- Database saving.
+
+Provide a clear indication of which stage is taking time.
+
+Never reduce OCR quality, omit pages, skip validation or truncate records merely to improve speed.
+
+### 5. Performance acceptance targets
+
+Set measurable performance objectives based on file size, page count, complexity and available processing resources.
+
+Test representative small, medium and large files.
+
+Record actual processing times and identify the remaining limitations.
+
+Do not promise impossible fixed processing times or claim lightning-fast performance unless the measured results support that claim.
+
+The same optimised engine must be used by the TDS Suite and every other applicable document upload feature.
+
+# PART 6 – COMPLETE REDESIGN OF PROFESSIONAL ACCOUNTING & FINANCIAL REPORTING
+
+## Start Books – Tally, Zoho, SAP XML and Trial Balance Import
+
+The existing Start Books feature needs a complete professional functional redesign.
+
+Retain the existing Start Books entry point but upgrade its interface, import processing, accounting logic, mapping, financial statements and reporting.
+
+### 1. Professional Start Books dashboard
+
+Create a full-fledged accounting dashboard with the following sections:
+
+1. Import Accounting Data.
+2. Upload Trial Balance.
+3. Import Tally Data.
+4. Import Zoho Books Data.
+5. Import SAP XML / Supported SAP Exports.
+6. Import Excel and CSV.
+7. Ledger Mapping.
+8. Account Group Mapping.
+9. Opening Balances.
+10. Closing Balances.
+11. Journal and Adjustment Entries.
+12. Trial Balance Verification.
+13. Financial Statements.
+14. Schedules and Notes.
+15. Reconciliation.
+16. Finalisation and Export.
+
+Support the actual file formats and exports produced by the respective accounting systems. Do not claim direct integration with a product unless its connection has been implemented and tested.
+
+### 2. Upload and import functionality
+
+Allow authorised users to upload:
+
+- Tally XML.
+- Tally-supported exports and backups where supported.
+- Zoho Books exports.
+- SAP XML and supported accounting exports.
+- Excel XLS/XLSX.
+- CSV.
+- JSON.
+- Other supported accounting files.
+
+Detect the file format automatically.
+
+Identify:
+- Company name.
+- Financial year.
+- Accounting period.
+- Ledger names.
+- Ledger groups.
+- Opening balances.
+- Debit balances.
+- Credit balances.
+- Transactions.
+- Closing balances.
+- Voucher types.
+- Voucher numbers.
+- Dates.
+- Narrations.
+- Tax particulars.
+
+For Excel workbooks, inspect all relevant worksheets and allow the user to select the correct sheet or table if multiple accounting datasets are present.
+
+### 3. Correct Trial Balance extraction
+
+This is a critical requirement.
+
+Once a Trial Balance is uploaded, the system must not merely show a successful upload message.
+
+It must extract and display the complete Trial Balance.
+
+Show:
+
+- Serial number.
+- Ledger name.
+- Ledger group.
+- Opening debit.
+- Opening credit.
+- Current-period debit.
+- Current-period credit.
+- Closing debit.
+- Closing credit.
+- Relevant account classification.
+- Source worksheet or file reference.
+
+Preserve the actual ledger names from the uploaded file.
+
+Do not replace names with generic labels.
+
+Do not lose amounts during import.
+
+Do not shift debit balances into credit columns or vice versa.
+
+Do not silently exclude ledger accounts.
+
+### 4. Ledger and account mapping
+
+Create a professional ledger mapping facility.
+
+Map imported ledger groups to the appropriate financial statement classifications.
+
+Examples:
+
+- Capital.
+- Reserves and Surplus.
+- Share Capital.
+- Long-Term Borrowings.
+- Short-Term Borrowings.
+- Fixed Assets.
+- Investments.
+- Inventories.
+- Trade Receivables.
+- Cash and Bank Balances.
+- Trade Payables.
+- Loans and Advances.
+- Revenue from Operations.
+- Other Income.
+- Cost of Materials.
+- Employee Benefits.
+- Finance Costs.
+- Depreciation.
+- Other Expenses.
+- Direct and Indirect Taxes.
+
+The mapping must be editable and reusable for the same client in future financial years.
+
+Provide an Unmapped Ledgers report.
+
+Do not classify an unknown ledger automatically without displaying its proposed classification and confidence for review.
+
+### 5. Trial Balance verification and accounting controls
+
+Implement the following checks:
+
+- Total debit and credit balances.
+- Opening balance reconciliation.
+- Closing balance reconciliation.
+- Missing ledger names.
+- Duplicate ledger names.
+- Duplicate transaction references.
+- Unmapped accounts.
+- Suspense accounts.
+- Unusual negative balances.
+- Missing account groups.
+- Period mismatches.
+- Differences between source and imported totals.
+
+The source file must remain unchanged.
+
+Maintain a complete import log and allow authorised users to review and correct mappings.
+
+# PART 7 – COMPLETE PROFESSIONAL FINANCIAL STATEMENT REDESIGN
+
+Redesign the existing Financial Reporting presentation into a professional Chartered Accountant-style financial reporting system.
+
+The output must be suitable for professional review, client presentation, audit working papers and financial statement preparation.
+
+## A. Balance Sheet
+
+Prepare a complete structured Balance Sheet with appropriate classifications.
+
+### Equity and Liabilities
+
+- Share Capital.
+- Reserves and Surplus.
+- Share Application Money, where applicable.
+- Long-Term Borrowings.
+- Deferred Tax Liabilities.
+- Other Long-Term Liabilities.
+- Long-Term Provisions.
+- Short-Term Borrowings.
+- Trade Payables.
+- Other Current Liabilities.
+- Short-Term Provisions.
+
+### Assets
+
+- Property, Plant and Equipment.
+- Intangible Assets.
+- Capital Work-in-Progress.
+- Intangible Assets under Development.
+- Non-Current Investments.
+- Deferred Tax Assets.
+- Long-Term Loans and Advances.
+- Other Non-Current Assets.
+- Current Investments.
+- Inventories.
+- Trade Receivables.
+- Cash and Cash Equivalents.
+- Short-Term Loans and Advances.
+- Other Current Assets.
+
+Provide proper schedules, notes, previous-year figures and current-year figures.
+
+Use the applicable Schedule III format and classification based on the entity type and applicable Division.
+
+Do not apply a company Schedule III format to a partnership, LLP, trust or individual without checking the relevant reporting requirements.
+
+## B. Profit and Loss Account
+
+Provide a complete structured statement with:
+
+- Revenue from Operations.
+- Other Income.
+- Total Income.
+- Cost of Materials Consumed.
+- Purchases.
+- Changes in Inventories.
+- Employee Benefit Expenses.
+- Finance Costs.
+- Depreciation and Amortisation.
+- Other Expenses.
+- Total Expenses.
+- Profit Before Tax.
+- Current Tax.
+- Deferred Tax.
+- Profit After Tax.
+- Earnings Per Share, where applicable.
+
+Provide detailed schedules and supporting ledger references.
+
+## C. Cash Flow Statement
+
+Provide:
+
+- Operating Activities.
+- Investing Activities.
+- Financing Activities.
+- Net Increase or Decrease in Cash.
+- Opening Cash and Cash Equivalents.
+- Closing Cash and Cash Equivalents.
+
+Follow the applicable accounting standards and statutory presentation requirements.
+
+## D. Statement of Changes in Equity
+
+Where applicable, provide:
+
+- Opening equity.
+- Additions.
+- Profit or loss.
+- Other comprehensive income, where applicable.
+- Dividends and distributions.
+- Adjustments.
+- Closing equity.
+
+## E. Other Financial Statements
+
+Provide the applicable statements based on the entity's constitution:
+
+- Income and Expenditure Account.
+- Receipts and Payments Account.
+- Partnership Capital Accounts.
+- Partners' Current Accounts.
+- Proprietor's Capital Account.
+- HUF Capital/Member-related accounts, where relevant.
+- LLP financial statements.
+- Trust financial statements.
+- Supporting financial schedules.
+
+Do not force every entity into a company-format Balance Sheet.
+
+# PART 8 – COMPLETE SCHEDULES AND NOTES TO ACCOUNTS
+
+Every financial statement must have properly organised schedules and notes.
+
+Create schedule numbering and cross-referencing between the main statement and the supporting schedules.
+
+Examples:
+
+| Schedule | Particulars |
+|---|---|
+| 1 | Share Capital / Capital Account |
+| 2 | Reserves and Surplus |
+| 3 | Long-Term Borrowings |
+| 4 | Short-Term Borrowings |
+| 5 | Fixed Assets |
+| 6 | Investments |
+| 7 | Inventories |
+| 8 | Trade Receivables |
+| 9 | Cash and Bank Balances |
+| 10 | Loans and Advances |
+| 11 | Trade Payables |
+| 12 | Revenue from Operations |
+| 13 | Other Income |
+| 14 | Employee Benefit Expenses |
+| 15 | Finance Costs |
+| 16 | Depreciation |
+| 17 | Other Expenses |
+| 18 | Taxation |
+
+This is a configurable illustrative schedule structure, not a mandatory universal schedule numbering system. Apply the actual reporting framework and entity requirements.
+
+### Schedule functionality
+
+Every schedule must:
+
+- Show detailed ledger-wise balances.
+- Display current-year amounts.
+- Display previous-year amounts.
+- Link to the relevant Balance Sheet or Profit and Loss item.
+- Show the source ledger or imported data reference.
+- Permit authorised adjustments.
+- Show a reconciliation of the schedule total with the main statement.
+- Retain notes and explanations.
+- Provide supporting working papers.
+
+If a schedule is incomplete, clearly identify the missing information.
+
+# PART 9 – FINANCIAL ANALYSIS AND PROFESSIONAL REPORTING
+
+Add the following features to the existing Financial Reporting module:
+
+### 1. Financial ratios
+
+Calculate relevant ratios, including:
+
+- Current Ratio.
+- Quick Ratio.
+- Debt-Equity Ratio.
+- Gross Profit Ratio.
+- Net Profit Ratio.
+- Operating Profit Ratio.
+- Return on Capital Employed.
+- Return on Equity.
+- Inventory Turnover Ratio.
+- Debtors Turnover Ratio.
+- Creditors Turnover Ratio.
+- Interest Coverage Ratio.
+- Other applicable ratios.
+
+Use the correct accounting data and definitions. Clearly identify ratios that cannot be calculated because the required information is unavailable.
+
+### 2. Comparative statements
+
+Provide:
+
+- Current-year versus previous-year comparison.
+- Horizontal analysis.
+- Vertical analysis.
+- Variance analysis.
+- Significant movement identification.
+- Unusual balance identification.
+
+### 3. Notes and disclosures
+
+Provide a structured Notes to Accounts section covering applicable disclosures under the relevant reporting framework.
+
+Use entity-specific applicability checks.
+
+Do not fabricate disclosures, balances, accounting policies or statutory confirmations.
+
+### 4. Professional export and presentation
+
+Provide:
+
+- Excel working papers.
+- PDF financial statements.
+- Print-ready reports.
+- Detailed schedules.
+- Trial Balance.
+- Ledger-wise supporting data.
+- Financial ratios.
+- Comparative statements.
+
+Use professional CA-firm presentation with clear headings, appropriate alignment, consistent decimal formatting, page numbering, reporting periods, entity details and schedule cross-references.
+
+# PART 10 – FINANCIAL STATEMENT VALIDATION AND FINALISATION
+
+Before a financial statement is marked final, run validation checks.
+
+Check:
+
+1. Trial Balance debit and credit totals.
+2. Balance Sheet agreement.
+3. Profit and Loss account agreement.
+4. Schedule totals.
+5. Current-year and previous-year figures.
+6. Cash flow reconciliation.
+7. Opening and closing balances.
+8. Unmapped ledger balances.
+9. Suspense balances.
+10. Missing supporting schedules.
+11. Incorrect classifications.
+12. Duplicate imports.
+13. Adjustments not posted.
+14. Unresolved reconciliation differences.
+
+Do not force the Balance Sheet to balance by inserting an unexplained adjustment.
+
+If a difference exists, display the exact difference and its likely source.
+
+Maintain a separate adjustment journal with user, date, reason and approval history.
+
+Finalisation must require authorised review.
+
+# PART 11 – DATABASE, SECURITY AND MULTI-FILE SAFEGUARDS
+
+Apply the existing security and permission framework.
+
+Ensure:
+
+- Every document is associated with the correct client.
+- Every document has a unique Document ID.
+- Original filenames are preserved.
+- Multiple uploaded files never overwrite each other's details.
+- Data from different PANs never mixes.
+- Data from different financial years never mixes.
+- Different worksheets are processed independently.
+- Original files remain available.
+- Reprocessed files retain version history.
+- Duplicate detection does not delete original evidence.
+- All edits and corrections are recorded.
+- Access follows the existing Admin-controlled user permissions.
+
+Use appropriate Firebase security rules, server-side validation, secure storage and audit logging.
+
+Do not expose confidential client documents to unauthorised users.
+
+# PART 12 – COMPLETE TESTING AND IMPLEMENTATION ACCEPTANCE
+
+Do not declare the implementation complete merely because the upload button works or the scanner identifies a file.
+
+Perform real end-to-end tests.
+
+### Document Intelligence tests
+
+- Form 26AS in PDF and TXT formats.
+- Form 168 in available official formats.
+- AIS and TIS.
+- Form 16 Part A and Part B.
+- Form 16A.
+- Excel and CSV documents.
+- Scanned PDFs.
+- Bank statements.
+- Multiple files belonging to different clients.
+- Documents containing multiple pages.
+- Documents containing tables.
+- Documents containing missing or conflicting client particulars.
+
+Verify that names, PAN, email, phone, dates, amounts, descriptions and other available information are extracted and mapped correctly.
+
+### Performance tests
+
+Test:
+- Single document upload.
+- Multiple document upload.
+- Large PDF.
+- Large Excel workbook.
+- Multi-sheet workbook.
+- Multiple simultaneous uploads.
+- TDS document upload.
+- Accounting import.
+
+Record actual processing time and extraction accuracy.
+
+### Accounting tests
+
+Test:
+- Tally import.
+- Zoho import.
+- SAP-supported export import.
+- Trial Balance import.
+- Ledger mapping.
+- Opening and closing balances.
+- Debit and credit totals.
+- Balance Sheet.
+- Profit and Loss.
+- Cash Flow.
+- Schedules and Notes.
+- Financial ratios.
+- Excel and PDF exports.
+
+Compare the final imported figures with the original uploaded accounting data.
+
+Do not use demo data to demonstrate a successful result.
+
+# FINAL NON-NEGOTIABLE IMPLEMENTATION INSTRUCTIONS
+
+1. Upgrade the existing TAXMASTER PRO PRACTICE HUB. Do not create another disconnected application.
+2. Correct the existing Document Intelli extraction and destination mapping problems.
+3. Ensure client name, PAN, email, phone and all available particulars are displayed properly.
+4. Introduce the correct Form 168 Annual Information Statement recognition and processing workflow.
+5. Create a consistent professional document dashboard inside all existing suites.
+6. Make document analysis as fast as technically possible without sacrificing extraction accuracy.
+7. Apply the same performance improvements to TDS and every other document uploader.
+8. Completely upgrade Start Books and Professional Accounting & Financial Reporting.
+9. Ensure Trial Balance imports display complete and correct ledger names and amounts.
+10. Redesign Balance Sheet, Profit and Loss, Cash Flow, schedules, notes and supporting statements professionally.
+11. Preserve original source documents and maintain a complete audit trail.
+12. Preserve all existing working dashboards, integrations, authentication and client records.
+
+**Before finishing, provide a module-wise implementation report showing what was corrected, what was added, actual tests performed, extraction results, processing times, accounting reconciliation results and all unresolved issues.**
+
+Do not report a feature as completed until it has actually been implemented and tested.

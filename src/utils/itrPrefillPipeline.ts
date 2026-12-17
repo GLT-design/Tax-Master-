@@ -818,7 +818,45 @@ export async function ingestPrefillToCanonicalReturn(params: {
     };
   }
 
-  // Standard CBDT Prefilled / Filed ITR JSON detection
+  return mapRawItrJsonToCanonicalReturn({
+    rawJson,
+    sha256,
+    fileName: params.fileName,
+    fileSizeBytes: params.buffer.byteLength,
+    uploader: params.uploader,
+    currentReturn: params.currentReturn,
+    client: params.client,
+    overrideSourceTag: params.overrideSourceTag,
+    uploadedSchemas: params.uploadedSchemas,
+  });
+}
+
+/**
+ * Synchronous, full-schedule CBDT ITR JSON -> CanonicalItrReturnRecord mapper.
+ * Used both by the async File Ingestion Drawer and by Document Intelligence sync.
+ */
+export function mapRawItrJsonToCanonicalReturn(params: {
+  rawJson: any;
+  sha256?: string;
+  fileName: string;
+  fileSizeBytes?: number;
+  uploader: string;
+  currentReturn?: CanonicalItrReturnRecord;
+  client?: ClientMaster | Deductor;
+  overrideSourceTag?: FieldProvenanceSource;
+  uploadedSchemas?: Record<string, UploadedOfficialSchemaPack>;
+}): {
+  record: CanonicalItrReturnRecord;
+  archiveMeta: PrefillUploadArchiveMeta;
+  isDuplicateUpload: boolean;
+  schemaViolations: Draft04ValidationViolation[];
+  emptyFieldsCount: number;
+  conflictsDetected: number;
+} {
+  const { rawJson } = params;
+  const sha256 =
+    params.sha256 ||
+    `sync-${params.fileName}-${params.fileSizeBytes ?? JSON.stringify(rawJson || {}).length}`;
   const detected = detectItrFromJsonContent(rawJson);
   if (!detected.supported) {
     throw new Error(detected.rejectionReason || 'Unsupported schema version.');
@@ -1371,7 +1409,7 @@ export async function ingestPrefillToCanonicalReturn(params: {
     id: `arch-${uid()}`,
     sha256,
     fileName: params.fileName,
-    fileSizeBytes: params.buffer.byteLength,
+    fileSizeBytes: params.fileSizeBytes ?? JSON.stringify(rawJson || {}).length,
     format: 'JSON',
     detectedForm: detected.formType,
     detectedAy: detected.ay,

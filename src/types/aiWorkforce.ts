@@ -1190,3 +1190,202 @@ export interface DeptNPracticeSummaryReport {
   workingPaper: AiWorkingPaper;
   createdAt: string;
 }
+
+/* ---------- CENTRAL AI PRACTICE MANAGER (ENTERPRISE UPGRADE) ---------- */
+
+export type PracticePriorityTier = 'P0' | 'P1' | 'P2' | 'P3';
+
+export type PracticeAssignmentStatus =
+  | 'New'
+  | 'Received'
+  | 'Analysing'
+  | 'Assigned'
+  | 'In Progress'
+  | 'Waiting for Documents'
+  | 'Waiting for Client'
+  | 'Waiting for Department'
+  | 'Awaiting Review'
+  | 'Awaiting Approval'
+  | 'Completed'
+  | 'Overdue'
+  | 'Blocked'
+  | 'Cancelled';
+
+export type PracticeWhoMustAct =
+  | 'AI Agent'
+  | 'Employee'
+  | 'Team Leader'
+  | 'Manager'
+  | 'Partner / Admin'
+  | 'Client'
+  | 'Department'
+  | 'None';
+
+export type PracticeGatedActionType =
+  | 'Filing Return'
+  | 'Submitting Statutory Form'
+  | 'Making Tax Payment'
+  | 'Signing Document'
+  | 'Using DSC'
+  | 'Sending Legal Communication'
+  | 'Material Client Record Update'
+  | 'Delete or Replace Original Document'
+  | 'Irreversible Change';
+
+export interface PracticeApprovalRequest {
+  id: string;
+  actionType: PracticeGatedActionType;
+  summary: string;
+  targetSuite: string;
+  targetRecordRef?: string;
+  requiresOtpOrDsc?: boolean;
+  requestedBy: string;
+  requestedAt: string;
+  status: 'Pending Approval' | 'Approved' | 'Rejected';
+  decidedBy?: string;
+  decidedAt?: string;
+  decisionNote?: string;
+}
+
+export interface PracticeEscalationEvent {
+  id: string;
+  level: 1 | 2 | 3 | 4; // 1=Employee, 2=Team Leader, 3=Manager, 4=Admin
+  targetRole: 'Employee' | 'Team Leader' | 'Manager' | 'Admin';
+  targetUserName: string;
+  reason: string;
+  triggeredAt: string;
+  acknowledgedBy?: string;
+}
+
+export interface PracticeAssignmentActivity {
+  id: string;
+  timestamp: string;
+  actor: string;
+  action: string;
+  detail: string;
+}
+
+export interface PracticeCompletionEvidence {
+  outputSummary: string;
+  workingPaperRef?: string;
+  validationPassed: boolean;
+  verifiedBy: string;
+  verifiedAt: string;
+  portalAckOrRef?: string;
+}
+
+export interface PracticeAssignmentRecord {
+  assignmentId: string;
+  clientCode: string;
+  clientName: string;
+  panOrGstinOrTan: string;
+  suite: ManagedSuiteId | 'cross_suite' | 'client_master' | 'doc_repo';
+  category: string;
+  description: string;
+  fy: string;
+  assessmentOrTaxYear: string;
+  periodLabel: string;
+  responsiblePerson: string;
+  assignedStaffId?: string;
+  assignedStaff: string;
+  assignedManager?: string;
+  teamLeader?: string;
+  priority: PracticePriorityTier;
+  priorityScore: number;
+  priorityReasons: string[];
+  priorityOverride?: {
+    tier: PracticePriorityTier;
+    reason: string;
+    overriddenBy: string;
+    overriddenAt: string;
+  };
+  creationDate: string;
+  startDate: string;
+  dueDate: string;
+  expectedCompletionDate: string;
+  status: PracticeAssignmentStatus;
+  whoMustActNext: PracticeWhoMustAct;
+  nextActionRequired: string;
+  nextActionDueDate: string;
+  pendingReason?: string;
+  requiredDocuments: string[];
+  missingDocuments: string[];
+  completedActivities: string[];
+  pendingActivities: string[];
+  dependencies: string[];
+  sourceRecordRef?: string;
+  aiWorkingNote?: string;
+  aiCompletionReport?: string;
+  failedJobDetail?: string;
+  interruptedAt?: string;
+  recoveryCount?: number;
+  estimatedMinutes?: number;
+  timeSpentMinutes?: number;
+  escalationLevel: 0 | 1 | 2 | 3 | 4;
+  escalationHistory: PracticeEscalationEvent[];
+  approvalRequest?: PracticeApprovalRequest;
+  completionEvidence?: PracticeCompletionEvidence;
+  reviewer: string;
+  finalApprovalStatus: 'Not Started' | 'Pending Review' | 'Pending Approval' | 'Approved' | 'Rejected';
+  lastUpdate: string;
+  activityLog: PracticeAssignmentActivity[];
+}
+
+export interface PracticeEscalationConfig {
+  employeeReminderHours: number;
+  teamLeaderEscalationHours: number;
+  managerEscalationHours: number;
+  adminCriticalEscalationHours: number;
+  autoEscalateP0Immediately: boolean;
+  updatedAt: string;
+  updatedBy: string;
+}
+
+export type PracticeNotificationEventType =
+  | 'Assignment received'
+  | 'Assignment allocated'
+  | 'Document uploaded'
+  | 'Document analysis completed'
+  | 'Extraction failed'
+  | 'Reconciliation difference'
+  | 'Client documents pending'
+  | 'Statutory deadline approaching'
+  | 'Return ready for review'
+  | 'Approval pending'
+  | 'Payment awaiting confirmation'
+  | 'Departmental response received'
+  | 'Assignment overdue'
+  | 'Task completed';
+
+export interface PracticeNotificationRecord {
+  id: string;
+  eventType: PracticeNotificationEventType;
+  severity: 'critical' | 'warning' | 'info' | 'success';
+  title: string;
+  message: string;
+  clientCode?: string;
+  suite?: string;
+  assignmentId?: string;
+  targetUserName?: string;
+  escalationLevel?: 0 | 1 | 2 | 3 | 4;
+  requiresApprovalToSendEmail?: boolean;
+  read: boolean;
+  createdAt: string;
+}
+
+export interface PracticeCommunicationEntry {
+  id: string;
+  clientCode: string;
+  clientName: string;
+  recipientEmail: string;
+  channel: 'Email' | 'Portal Alert' | 'WhatsApp Draft';
+  subject: string;
+  bodyPreview: string;
+  assignmentId?: string;
+  approvalStatus: 'Draft' | 'Awaiting Approval' | 'Approved & Sent' | 'Rejected';
+  createdBy: string;
+  createdAt: string;
+  approvedBy?: string;
+  sentAt?: string;
+}
+

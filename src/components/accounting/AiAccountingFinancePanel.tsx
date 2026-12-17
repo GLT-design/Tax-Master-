@@ -20,6 +20,7 @@ import {
 import {
   AiAuditException,
   AiWorkingPaper,
+  AppState,
   AppUser,
   CalculationTrace,
   DeptGAccountingReport,
@@ -32,6 +33,8 @@ import {
   runDeptIFinancialAnalysisApi,
   runDeptMErpSyncApi,
 } from '../../utils/sync';
+import { uploadFileToServerVault } from '../../utils/fileVaultClient';
+import { registerRecognizedUploadIntoState } from '../../utils/documentRepositoryEngine';
 import { fmtD, money } from '../../utils/tds';
 
 interface AiAccountingFinancePanelProps {
@@ -39,6 +42,7 @@ interface AiAccountingFinancePanelProps {
   clientName: string;
   activeFy: string;
   currentUser?: AppUser | null;
+  onMutateState?: (updater: (prev: AppState) => AppState, auditSummary?: string) => void;
 }
 
 type AgentView = 'dept_g' | 'dept_m' | 'dept_i';
@@ -155,6 +159,7 @@ export const AiAccountingFinancePanel: React.FC<AiAccountingFinancePanelProps> =
   clientName,
   activeFy,
   currentUser,
+  onMutateState,
 }) => {
   const canDeptG = Boolean(currentUser && isUserAuthorizedForAiDepartment(currentUser, 'G_ACCOUNTING'));
   const canDeptM = Boolean(currentUser && isUserAuthorizedForAiDepartment(currentUser, 'M_ERP_SYNC'));
@@ -212,6 +217,42 @@ export const AiAccountingFinancePanel: React.FC<AiAccountingFinancePanelProps> =
     } else {
       const base64Data = await fileToBase64(f);
       setStagedErpFile({ fileName: f.name, base64Data });
+    }
+    try {
+      const rawBytes = new Uint8Array(await f.arrayBuffer());
+      let serverFileId: string | undefined;
+      try {
+        const up = await uploadFileToServerVault({
+          fileName: f.name,
+          mimeType: f.type || 'application/octet-stream',
+          bytes: rawBytes,
+          suite: 'Accounting',
+          clientCode: activeClient || 'GENERAL',
+          fy: activeFy,
+          remarks: 'Dept M AI ERP Sync Evidence',
+        });
+        if (up.ok) serverFileId = up.meta?.fileId;
+      } catch {
+        // offline fallback
+      }
+      onMutateState?.((prev) =>
+        registerRecognizedUploadIntoState(prev, {
+          fileName: f.name,
+          mimeType: f.type || 'application/octet-stream',
+          bytes: rawBytes,
+          serverFileId,
+          originSuiteId: 'accounting',
+          sourceUploader: 'Dept M AI ERP Sync',
+          clientCodeHint: activeClient && activeClient !== 'GENERAL' ? activeClient : undefined,
+          fyHint: activeFy,
+          actorName: currentUser?.name || 'Practice Operator',
+          actorUserId: currentUser?.id,
+          hints: { entityName: clientName || undefined },
+          remarks: 'Dept M ERP Sync Evidence',
+        }).nextState
+      );
+    } catch {
+      // keep staging non-blocking
     }
   };
 

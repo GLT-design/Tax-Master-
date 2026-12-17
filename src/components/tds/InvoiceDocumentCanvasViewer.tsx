@@ -1,8 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfjsWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-import * as XLSX from 'xlsx';
 import {
+  AlertTriangle,
   ChevronLeft,
   ChevronRight,
   Download,
@@ -10,9 +10,15 @@ import {
   ZoomIn,
   ZoomOut,
   RotateCcw,
+  RotateCw,
   RefreshCw,
 } from 'lucide-react';
 import { decodeTextBufferSmart, formatBytesCompact } from '../../utils/suiteUploadKit';
+import {
+  InspectedExcelWorkbookResult,
+  inspectExcelWorkbookComprehensive,
+} from '../../utils/excelWorkbookInspector';
+import { DocumentExtractedCellMeta } from '../../types';
 
 if (typeof (Promise as any).try !== 'function') {
   (Promise as any).try = function (fn: any, ...args: any[]) {
@@ -32,6 +38,9 @@ interface InvoiceDocumentCanvasViewerProps {
   onRequestVaultFetch?: () => void;
   hasVaultFile?: boolean;
   maxHeightClass?: string;
+  initialPage?: number;
+  initialSheetName?: string;
+  highlightCellRef?: string;
 }
 
 function getExtLower(name: string): string {
@@ -48,16 +57,24 @@ export const InvoiceDocumentCanvasViewer: React.FC<InvoiceDocumentCanvasViewerPr
   onRequestVaultFetch,
   hasVaultFile = false,
   maxHeightClass = 'h-[560px]',
+  initialPage,
+  initialSheetName,
+  highlightCellRef,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [pdfDoc, setPdfDoc] = useState<any>(null);
   const [numPages, setNumPages] = useState<number>(1);
-  const [pageNum, setPageNum] = useState<number>(1);
+  const [pageNum, setPageNum] = useState<number>(initialPage && initialPage > 0 ? initialPage : 1);
   const [zoomPct, setZoomPct] = useState<number>(100);
+  const [imgRotation, setImgRotation] = useState<number>(0);
   const [renderMode, setRenderMode] = useState<'worker' | 'in-thread' | null>(null);
   const [pdfError, setPdfError] = useState<string>('');
   const [imageUrl, setImageUrl] = useState<string | null>(null);
-  const [sheetRows, setSheetRows] = useState<string[][] | null>(null);
+  const [excelResult, setExcelResult] = useState<InspectedExcelWorkbookResult | null>(null);
+  const [activeSheetIdx, setActiveSheetIdx] = useState<number>(0);
+  const [sheetPageIdx, setSheetPageIdx] = useState<number>(0);
+  const [selectedCellMeta, setSelectedCellMeta] = useState<DocumentExtractedCellMeta | null>(null);
+  const [csvRows, setCsvRows] = useState<string[][] | null>(null);
   const [textPreview, setTextPreview] = useState<string>('');
 
   const ext = getExtLower(fileName);
@@ -65,8 +82,27 @@ export const InvoiceDocumentCanvasViewer: React.FC<InvoiceDocumentCanvasViewerPr
   const isPdf = ext === 'pdf' || effectiveMime.includes('pdf');
   const isImage =
     effectiveMime.startsWith('image/') ||
-    ['png', 'jpg', 'jpeg', 'webp', 'tif', 'tiff', 'gif'].includes(ext);
-  const isSpreadsheet = ['csv', 'xlsx', 'xls'].includes(ext);
+    ['png', 'jpg', 'jpeg', 'webp', 'tif', 'tiff', 'gif', 'bmp'].includes(ext);
+  const isExcel = ['xlsx', 'xlsm', 'xls'].includes(ext);
+  const isCsv = ['csv', 'tsv'].includes(ext);
+
+  useEffect(() => {
+    if (initialPage && initialPage >= 1 && initialPage <= numPages) {
+      setPageNum(initialPage);
+    }
+  }, [initialPage, numPages]);
+
+  useEffect(() => {
+    if (initialSheetName && excelResult) {
+      const foundIdx = excelResult.worksheets.findIndex(
+        (w) => w.name.toLowerCase() === initialSheetName.toLowerCase()
+      );
+      if (foundIdx >= 0) {
+        setActiveSheetIdx(foundIdx);
+        setSheetPageIdx(0);
+      }
+    }
+  }, [initialSheetName, excelResult]);
 
   // Load source Blob whenever file changes
   useEffect(() => {
@@ -76,12 +112,17 @@ export const InvoiceDocumentCanvasViewer: React.FC<InvoiceDocumentCanvasViewerPr
 
     setPdfDoc(null);
     setNumPages(1);
-    setPageNum(1);
+    setPageNum(initialPage && initialPage > 0 ? initialPage : 1);
     setPdfError('');
     setRenderMode(null);
     setImageUrl(null);
-    setSheetRows(null);
+    setExcelResult(null);
+    setActiveSheetIdx(0);
+    setSheetPageIdx(0);
+    setSelectedCellMeta(null);
+    setCsvRows(null);
     setTextPreview('');
+    setImgRotation(0);
 
     if (!blob) {
       return;
@@ -99,7 +140,6 @@ export const InvoiceDocumentCanvasViewer: React.FC<InvoiceDocumentCanvasViewerPr
         const u8 = new Uint8Array(ab);
 
         if (isPdf) {
-          // 1) Try local bundled pdf.js worker; 2) fall back to in-thread WorkerMessageHandler
           let doc: any = null;
           try {
             if ((pdfjsLib as any).GlobalWorkerOptions) {
@@ -123,41 +163,52 @@ export const InvoiceDocumentCanvasViewer: React.FC<InvoiceDocumentCanvasViewerPr
           }
           activePdf = doc;
           setPdfDoc(doc);
-          setNumPages(doc.numPages || 1);
-          setPageNum(1);
+          const totalP = doc.numPages || 1;
+          setNumPages(totalP);
+          if (initialPage && initialPage >= 1 && initialPage <= totalP) {
+            setPageNum(initialPage);
+          } else {
+            setPageNum(1);
+          }
           return;
         }
 
-        if (isSpreadsheet) {
+        if (isExcel) {
           try {
-            const wb = XLSX.read(u8, { type: 'array' });
-            const firstSheet = wb.SheetNames[0];
-            if (firstSheet) {
-              const rows = XLSX.utils.sheet_to_json<any[]>(wb.Sheets[firstSheet], {
-                header: 1,
-                defval: '',
-              });
-              if (!cancelled) {
-                setSheetRows(rows.slice(0, 120).map((r) => (Array.isArray(r) ? r.map((c) => String(c ?? '')) : [])));
+            const inspected = await inspectExcelWorkbookComprehensive(ab);
+            if (!cancelled && inspected.worksheets.length > 0) {
+              setExcelResult(inspected);
+              if (initialSheetName) {
+                const idx = inspected.worksheets.findIndex(
+                  (w) => w.name.toLowerCase() === initialSheetName.toLowerCase()
+                );
+                if (idx >= 0) setActiveSheetIdx(idx);
               }
               return;
             }
           } catch {
-            // fall through to text preview
+            // fallback to text preview
           }
         }
 
         const decoded = decodeTextBufferSmart(u8);
+        if (isCsv) {
+          const delim = ext === 'tsv' ? '\t' : ',';
+          const lines = decoded.split(/\r?\n/).filter((l) => l.trim().length > 0);
+          const parsed = lines.map((line) => line.split(delim).map((c) => c.replace(/^"|"$/g, '').trim()));
+          if (!cancelled) setCsvRows(parsed);
+          return;
+        }
         if (ext === 'json') {
           try {
             const formatted = JSON.stringify(JSON.parse(decoded), null, 2);
-            if (!cancelled) setTextPreview(formatted.slice(0, 40000));
+            if (!cancelled) setTextPreview(formatted.slice(0, 60000));
             return;
           } catch {
             // keep raw
           }
         }
-        if (!cancelled) setTextPreview(decoded.slice(0, 40000));
+        if (!cancelled) setTextPreview(decoded.slice(0, 60000));
       } catch (err: any) {
         if (!cancelled) {
           setPdfError(err?.message || 'Unable to render preview for this document format.');
@@ -174,7 +225,7 @@ export const InvoiceDocumentCanvasViewer: React.FC<InvoiceDocumentCanvasViewerPr
         void activePdf.destroy();
       }
     };
-  }, [blob, ext, isImage, isPdf, isSpreadsheet]);
+  }, [blob, ext, isImage, isPdf, isExcel, isCsv]);
 
   // Render active PDF page onto HiDPI canvas
   useEffect(() => {
@@ -222,12 +273,37 @@ export const InvoiceDocumentCanvasViewer: React.FC<InvoiceDocumentCanvasViewerPr
     };
   }, [pdfDoc, pageNum, zoomPct]);
 
+  const activeWorksheet = useMemo(
+    () => (excelResult && excelResult.worksheets[activeSheetIdx]) || null,
+    [excelResult, activeSheetIdx]
+  );
+
+  const SHEET_PAGE_SIZE = 100;
+  const totalTabularRows = activeWorksheet ? activeWorksheet.rows.length : csvRows ? csvRows.length : 0;
+  const maxSheetPages = Math.max(1, Math.ceil(totalTabularRows / SHEET_PAGE_SIZE));
+  const safeSheetPage = Math.min(sheetPageIdx, maxSheetPages - 1);
+
+  const visibleExcelSlice = useMemo(() => {
+    if (!activeWorksheet) return { rows: [] as string[][], cellRefs: [] as DocumentExtractedCellMeta[][] };
+    const start = safeSheetPage * SHEET_PAGE_SIZE;
+    return {
+      rows: activeWorksheet.rows.slice(start, start + SHEET_PAGE_SIZE),
+      cellRefs: activeWorksheet.cellRefs.slice(start, start + SHEET_PAGE_SIZE),
+    };
+  }, [activeWorksheet, safeSheetPage]);
+
+  const visibleCsvSlice = useMemo(() => {
+    if (!csvRows) return [] as string[][];
+    const start = safeSheetPage * SHEET_PAGE_SIZE;
+    return csvRows.slice(start, start + SHEET_PAGE_SIZE);
+  }, [csvRows, safeSheetPage]);
+
   const handleDownloadSource = () => {
     if (!blob) return;
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = fileName || 'invoice-source';
+    a.download = fileName || 'document-source';
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
@@ -249,6 +325,11 @@ export const InvoiceDocumentCanvasViewer: React.FC<InvoiceDocumentCanvasViewerPr
           {renderMode && isPdf && (
             <span className="text-[10.5px] text-slate-500 whitespace-nowrap">
               · PDF ({renderMode === 'worker' ? 'Worker' : 'Fallback'})
+            </span>
+          )}
+          {excelResult && (
+            <span className="text-[10.5px] font-mono text-slate-500 whitespace-nowrap">
+              · {excelResult.engine} · {excelResult.worksheets.length} sheet(s) · {excelResult.totalFormulasCount} formulas
             </span>
           )}
         </div>
@@ -278,6 +359,17 @@ export const InvoiceDocumentCanvasViewer: React.FC<InvoiceDocumentCanvasViewerPr
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
             </div>
+          )}
+
+          {isImage && blob && (
+            <button
+              type="button"
+              onClick={() => setImgRotation((r) => (r + 90) % 360)}
+              className="px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+              title="Rotate 90 degrees"
+            >
+              <RotateCw className="w-3 h-3" /> 90°
+            </button>
           )}
 
           {(isPdf || isImage) && blob && (
@@ -323,6 +415,65 @@ export const InvoiceDocumentCanvasViewer: React.FC<InvoiceDocumentCanvasViewerPr
           )}
         </div>
       </div>
+
+      {/* Excel Interactive Worksheet Switcher & Formula Bar */}
+      {excelResult && activeWorksheet && (
+        <div className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 px-3 py-2 space-y-1.5 text-[11px]">
+          <div className="flex flex-wrap items-center gap-1">
+            {excelResult.worksheets.map((ws, idx) => (
+              <button
+                key={ws.name}
+                type="button"
+                onClick={() => {
+                  setActiveSheetIdx(idx);
+                  setSheetPageIdx(0);
+                  setSelectedCellMeta(null);
+                }}
+                className={`px-2 py-1 rounded font-semibold cursor-pointer whitespace-nowrap ${
+                  activeSheetIdx === idx
+                    ? 'bg-[#0f2145] text-white'
+                    : 'border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300'
+                }`}
+              >
+                {ws.name}
+                {ws.state !== 'visible' ? ` (${ws.state})` : ''}
+              </button>
+            ))}
+          </div>
+
+          {activeWorksheet.hiddenRowCount > 0 && (
+            <div className="flex items-center gap-1.5 text-amber-800 dark:text-amber-300 font-semibold">
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                {activeWorksheet.hiddenRowCount} hidden row(s) detected in &quot;{activeWorksheet.name}&quot; — flagged below for audit verification.
+              </span>
+            </div>
+          )}
+
+          {(selectedCellMeta || highlightCellRef) && (
+            <div className="px-2.5 py-1 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono flex flex-wrap items-center gap-2 text-[11px]">
+              <span className="font-bold text-[#0f2145] dark:text-[#f5d061]">
+                {activeWorksheet.name}!{selectedCellMeta?.address || highlightCellRef}
+              </span>
+              {selectedCellMeta?.formula && (
+                <span className="text-emerald-700 dark:text-emerald-400">
+                  fx {selectedCellMeta.formula}
+                </span>
+              )}
+              {selectedCellMeta?.evaluatedValue !== undefined && (
+                <span className="text-slate-600 dark:text-slate-300">
+                  → Evaluated: {selectedCellMeta.evaluatedValue}
+                </span>
+              )}
+              {selectedCellMeta?.isHiddenRow && (
+                <span className="text-amber-700 dark:text-amber-400 font-semibold">
+                  Hidden Row Cell
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Viewport */}
       <div className={`${maxHeightClass} overflow-auto bg-slate-100 dark:bg-slate-950 p-3 flex flex-col items-center justify-start`}>
@@ -379,37 +530,152 @@ export const InvoiceDocumentCanvasViewer: React.FC<InvoiceDocumentCanvasViewerPr
             src={imageUrl}
             alt={fileName}
             referrerPolicy="no-referrer"
-            style={{ width: `${zoomPct}%` }}
-            className="max-w-none object-contain rounded border border-slate-300 dark:border-slate-700 bg-white"
+            style={{ width: `${zoomPct}%`, transform: `rotate(${imgRotation}deg)` }}
+            className="max-w-none object-contain rounded border border-slate-300 dark:border-slate-700 bg-white transition-transform"
           />
         )}
 
-        {!loading && blob && sheetRows && (
-          <div className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-auto">
-            <table className="w-full text-[11px] font-mono tabular-nums border-collapse">
-              <tbody>
-                {sheetRows.map((row, rIdx) => (
-                  <tr
-                    key={rIdx}
-                    className={
-                      rIdx === 0
-                        ? 'bg-slate-100 dark:bg-slate-800 font-bold border-b border-slate-300 dark:border-slate-700'
-                        : 'border-b border-slate-100 dark:border-slate-800/70'
-                    }
-                  >
-                    {row.map((cell, cIdx) => (
-                      <td key={cIdx} className="px-2 py-1 whitespace-nowrap">
-                        {cell}
-                      </td>
+        {!loading && blob && activeWorksheet && (
+          <div className="w-full space-y-2">
+            <div className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-auto">
+              <table className="w-full text-[11px] font-mono tabular-nums border-collapse">
+                <thead className="bg-slate-100 dark:bg-slate-800 font-bold border-b border-slate-300 dark:border-slate-700">
+                  <tr>
+                    <th className="px-2 py-1 text-left text-slate-500">#</th>
+                    {activeWorksheet.headers.map((h, hIdx) => (
+                      <th key={hIdx} className="px-2 py-1 text-left whitespace-nowrap">
+                        {h}
+                      </th>
                     ))}
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {visibleExcelSlice.rows.map((row, rIdx) => {
+                    const rowMeta = visibleExcelSlice.cellRefs[rIdx] || [];
+                    const isHidden = rowMeta.some((c) => c?.isHiddenRow);
+                    return (
+                      <tr
+                        key={rIdx}
+                        className={`border-b border-slate-100 dark:border-slate-800/70 ${
+                          isHidden ? 'bg-amber-50/70 dark:bg-amber-950/20' : ''
+                        }`}
+                      >
+                        <td className="px-2 py-1 text-slate-400 whitespace-nowrap">
+                          {safeSheetPage * SHEET_PAGE_SIZE + rIdx + 1}
+                          {isHidden ? ' (Hidden)' : ''}
+                        </td>
+                        {row.map((cell, cIdx) => {
+                          const meta = rowMeta[cIdx];
+                          const isTarget =
+                            Boolean(highlightCellRef) &&
+                            meta?.address?.toUpperCase() === highlightCellRef?.toUpperCase();
+                          return (
+                            <td
+                              key={cIdx}
+                              onClick={() => meta && setSelectedCellMeta(meta)}
+                              title={meta?.formula ? `${meta.address}: ${meta.formula}` : meta?.address}
+                              className={`px-2 py-1 whitespace-nowrap cursor-pointer hover:bg-sky-50 dark:hover:bg-sky-950/30 ${
+                                isTarget ? 'bg-sky-100 dark:bg-sky-900/50 font-bold ring-1 ring-inset ring-sky-500' : ''
+                              }`}
+                            >
+                              {cell}
+                              {meta?.formula && (
+                                <span className="ml-1 text-[9.5px] text-emerald-600 dark:text-emerald-400">
+                                  fx
+                                </span>
+                              )}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            {maxSheetPages > 1 && (
+              <div className="flex items-center justify-between text-[11px] font-mono text-slate-600 dark:text-slate-300">
+                <span>
+                  Showing rows {safeSheetPage * SHEET_PAGE_SIZE + 1}–
+                  {Math.min((safeSheetPage + 1) * SHEET_PAGE_SIZE, totalTabularRows)} of {totalTabularRows}
+                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={safeSheetPage <= 0}
+                    onClick={() => setSheetPageIdx((p) => Math.max(0, p - 1))}
+                    className="px-2 py-0.5 rounded border border-slate-300 dark:border-slate-700 disabled:opacity-40 cursor-pointer"
+                  >
+                    Prev
+                  </button>
+                  <button
+                    type="button"
+                    disabled={safeSheetPage >= maxSheetPages - 1}
+                    onClick={() => setSheetPageIdx((p) => Math.min(maxSheetPages - 1, p + 1))}
+                    className="px-2 py-0.5 rounded border border-slate-300 dark:border-slate-700 disabled:opacity-40 cursor-pointer"
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         )}
 
-        {!loading && blob && !isPdf && !isImage && !sheetRows && textPreview && (
+        {!loading && blob && !activeWorksheet && csvRows && (
+          <div className="w-full space-y-2">
+            <div className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-auto">
+              <table className="w-full text-[11px] font-mono tabular-nums border-collapse">
+                <tbody>
+                  {visibleCsvSlice.map((row, rIdx) => (
+                    <tr
+                      key={rIdx}
+                      className={
+                        rIdx === 0 && safeSheetPage === 0
+                          ? 'bg-slate-100 dark:bg-slate-800 font-bold border-b border-slate-300 dark:border-slate-700'
+                          : 'border-b border-slate-100 dark:border-slate-800/70'
+                      }
+                    >
+                      {row.map((cell, cIdx) => (
+                        <td key={cIdx} className="px-2 py-1 whitespace-nowrap">
+                          {cell}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {maxSheetPages > 1 && (
+              <div className="flex items-center justify-between text-[11px] font-mono text-slate-600 dark:text-slate-300">
+                <span>
+                  Showing rows {safeSheetPage * SHEET_PAGE_SIZE + 1}–
+                  {Math.min((safeSheetPage + 1) * SHEET_PAGE_SIZE, totalTabularRows)} of {totalTabularRows}
+                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={safeSheetPage <= 0}
+                    onClick={() => setSheetPageIdx((p) => Math.max(0, p - 1))}
+                    className="px-2 py-0.5 rounded border border-slate-300 dark:border-slate-700 disabled:opacity-40 cursor-pointer"
+                  >
+                    Prev
+                  </button>
+                  <button
+                    type="button"
+                    disabled={safeSheetPage >= maxSheetPages - 1}
+                    onClick={() => setSheetPageIdx((p) => Math.min(maxSheetPages - 1, p + 1))}
+                    className="px-2 py-0.5 rounded border border-slate-300 dark:border-slate-700 disabled:opacity-40 cursor-pointer"
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {!loading && blob && !isPdf && !isImage && !activeWorksheet && !csvRows && textPreview && (
           <pre className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3 text-[11px] font-mono text-slate-800 dark:text-slate-200 overflow-auto whitespace-pre-wrap">
             {textPreview}
           </pre>

@@ -1,13 +1,27 @@
 import * as XLSX from 'xlsx';
 import {
   AppState,
+  AppUser,
+  AppUserRole,
   CentralDocumentRecord,
   CentralRepoSubfolderCode,
   ClientConstitutionCategory,
   ClientMaster,
+  ClientSyncLogEntry,
   ComplianceDocument,
   DocumentAuditEntry,
+  ManagedSuiteId,
+  SuiteDocumentAccessLevel,
+  SuiteDocumentShareGrant,
 } from '../types';
+import { SUITE_REGISTRY } from '../config/suiteRegistry';
+import {
+  deriveClientId,
+  extractStateCodeFromGstin,
+  inferCategory,
+  syncClientsAndDeductors,
+} from './masterSync';
+import { nextCode, okGstin, okPan, okTan, uid } from './tds';
 import { decodeUploadedTextBuffer } from './xmlFinancialEngine';
 
 export interface CentralRepoCategoryMeta {
@@ -164,24 +178,27 @@ export function mapSuiteAndDocToSubfolder(
   } else if (combined.includes('notice') || combined.includes('appeal') || combined.includes('litigation') || combined.includes('demand') || combined.includes('143(') || combined.includes('drc-')) {
     code = '13';
     suiteName = 'Legal & Litigation';
-  } else if (s.includes('gst') || combined.includes('gstr') || combined.includes('2b') || combined.includes('cmp-08')) {
-    code = '05';
-    suiteName = 'GST';
-  } else if (s.includes('income tax') || s === 'itr' || combined.includes('itr') || combined.includes('ais') || combined.includes('26as') || combined.includes('computation') || combined.includes('challan 280')) {
-    code = '06';
-    suiteName = 'Income Tax';
-  } else if (s.includes('tds') || combined.includes('24q') || combined.includes('26q') || combined.includes('27q') || combined.includes('27eq') || combined.includes('form 16') || combined.includes('fvu') || combined.includes('csi')) {
-    code = '07';
-    suiteName = 'TDS/TCS';
   } else if (s.includes('audit') || combined.includes('3cd') || combined.includes('3ca') || combined.includes('3cb') || combined.includes('10b') || combined.includes('udin')) {
     code = '08';
     suiteName = 'Audit';
   } else if (s.includes('bank') || combined.includes('bank statement') || combined.includes('brs') || combined.includes('cancelled cheque')) {
     code = '10';
     suiteName = 'Banking';
-  } else if (s.includes('payroll') || combined.includes('epf') || combined.includes('esic') || combined.includes('payslip') || combined.includes('salary')) {
+  } else if (combined.includes('24q') || combined.includes('26q') || combined.includes('27q') || combined.includes('27eq') || combined.includes('form 16') || combined.includes('form16') || combined.includes('form130') || combined.includes('form131') || combined.includes('form132') || combined.includes('form133') || combined.includes('fvu') || combined.includes('csi')) {
+    code = '07';
+    suiteName = 'TDS/TCS';
+  } else if (s.includes('payroll') || combined.includes('epf') || combined.includes('esic') || combined.includes('payslip') || combined.includes('salaryslip')) {
     code = '14';
     suiteName = 'Payroll';
+  } else if (s.includes('gst') || combined.includes('gstr') || combined.includes('2b') || combined.includes('cmp-08')) {
+    code = '05';
+    suiteName = 'GST';
+  } else if (s.includes('income tax') || s === 'itr' || combined.includes('itr') || combined.includes('ais') || combined.includes('tis') || combined.includes('26as') || combined.includes('168') || combined.includes('computation') || combined.includes('challan 280')) {
+    code = '06';
+    suiteName = 'Income Tax';
+  } else if (s.includes('tds')) {
+    code = '07';
+    suiteName = 'TDS/TCS';
   } else if (s.includes('company') || combined.includes('roc') || combined.includes('mca') || combined.includes('aoc-4') || combined.includes('mgt-7')) {
     code = '04';
     suiteName = 'Company Tax / ROC';
@@ -282,14 +299,29 @@ export function legacyComplianceDocToCentral(
   doc: ComplianceDocument,
   client?: ClientMaster
 ): CentralDocumentRecord {
-  const mapping = mapSuiteAndDocToSubfolder(doc.suite, doc.category, doc.title);
+  const mapping = mapSuiteAndDocToSubfolder(doc.suite, doc.category, `${doc.form || ''} ${doc.title || ''}`);
   const fy = mapping.hasFySubfolders ? doc.fy || '2026-27' : 'Permanent';
   const fileName = doc.fileName || `${doc.title || doc.category || 'document'}.pdf`;
   const clientCode = doc.code || client?.code || 'GENERAL';
   const clientId = client?.clientId || `CL-${clientCode}`;
-  const sha256Hash = computeSyncFallbackHash([clientCode, mapping.subfolderCode, fy, fileName, doc.refNo || '', doc.id]);
+  const sha256Hash =
+    doc.sha256Hash ||
+    computeSyncFallbackHash([clientCode, mapping.subfolderCode, fy, fileName, doc.refNo || '', doc.id]);
 
   const extDoc = doc as ComplianceDocument & { preparedBy?: string; reviewedBy?: string };
+  const resolvedOriginSuite: ManagedSuiteId | undefined =
+    doc.suite === 'GST'
+      ? 'gst'
+      : doc.suite === 'Income Tax'
+      ? 'incometax'
+      : doc.suite === 'TDS/TCS'
+      ? 'tds'
+      : doc.suite === 'Accounting'
+      ? 'accounting'
+      : doc.suite === 'Banking'
+      ? 'banking'
+      : 'utilities';
+  const nowIso = new Date().toISOString();
 
   return {
     id: `cdoc-${doc.id}`,
@@ -303,17 +335,19 @@ export function legacyComplianceDocToCentral(
     fy,
     ay: fy === 'Permanent' ? 'Permanent' : computeAyFromFy(fy),
     docCategory: doc.category || 'Statutory',
-    docType: doc.category || 'Compliance Artifact',
+    docType: doc.detectedIdentifiers?.docType || doc.form || doc.category || 'Compliance Artifact',
     title: doc.title || fileName,
     fileName,
-    mimeType: fileName.endsWith('.json')
-      ? 'application/json'
-      : fileName.endsWith('.xml')
-      ? 'application/xml'
-      : fileName.endsWith('.xlsx') || fileName.endsWith('.csv')
-      ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-      : 'application/pdf',
-    fileSizeBytes: Math.max(1024, (doc.remarks || doc.title || '').length * 64),
+    mimeType:
+      doc.mimeType ||
+      (fileName.endsWith('.json')
+        ? 'application/json'
+        : fileName.endsWith('.xml')
+        ? 'application/xml'
+        : fileName.endsWith('.xlsx') || fileName.endsWith('.csv')
+        ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        : 'application/pdf'),
+    fileSizeBytes: doc.fileSizeBytes ?? Math.max(1024, (doc.remarks || doc.title || '').length * 64),
     sha256Hash,
     versionNumber: doc.version || 1,
     versionHistory: [
@@ -321,12 +355,12 @@ export function legacyComplianceDocToCentral(
         versionNumber: doc.version || 1,
         fileName,
         sha256Hash,
-        uploadedAt: doc.docDate ? `${doc.docDate}T00:00:00.000Z` : new Date().toISOString(),
+        uploadedAt: doc.docDate ? `${doc.docDate}T00:00:00.000Z` : nowIso,
         uploadedBy: extDoc.preparedBy || 'System Sync',
         remarks: doc.remarks,
       },
     ],
-    uploadDate: doc.docDate || new Date().toISOString().slice(0, 10),
+    uploadDate: doc.docDate || nowIso.slice(0, 10),
     preparedBy: extDoc.preparedBy || 'Practice Staff',
     reviewedBy: extDoc.reviewedBy,
     approvalStatus:
@@ -338,12 +372,28 @@ export function legacyComplianceDocToCentral(
         ? 'Pending Review'
         : 'Draft',
     documentStatus: doc.status || 'Issued / Filed',
-    tags: [doc.suite || 'Common', doc.q || '', doc.refNo || ''].filter(Boolean),
+    tags: [doc.suite || 'Common', doc.q || '', doc.form || '', doc.refNo || ''].filter(Boolean),
     remarks: doc.remarks || '',
+    analysisSummary: doc.analysisSummary,
+    detectedIdentifiers: doc.detectedIdentifiers,
     isArchived: Boolean(doc.archived || doc.status === 'Archived'),
     linkedLegacyDocId: doc.id,
     serverFileId: doc.serverFileId,
-    updatedAt: new Date().toISOString(),
+    originSuiteId: resolvedOriginSuite,
+    sourceUploader: `${mapping.suiteName} Compliance`,
+    sharedWithSuites: [
+      {
+        suiteId: resolvedOriginSuite,
+        accessLevel: 'Full Access',
+        canView: true,
+        canDownload: true,
+        canImportData: true,
+        sharedBy: extDoc.preparedBy || 'Practice Staff',
+        sharedAt: doc.docDate ? `${doc.docDate}T00:00:00.000Z` : nowIso,
+        remarks: `Origin Suite (${mapping.suiteName})`,
+      },
+    ],
+    updatedAt: nowIso,
   };
 }
 
@@ -412,6 +462,8 @@ export function syncSuiteDocToCentralRepo(
             isArchived: candidate.isArchived,
             subfolderCode: candidate.isArchived ? '18' : d.subfolderCode,
             subfolderName: candidate.isArchived ? getSubfolderMeta('18').fullLabel : d.subfolderName,
+            analysisSummary: candidate.analysisSummary ?? d.analysisSummary,
+            detectedIdentifiers: candidate.detectedIdentifiers ?? d.detectedIdentifiers,
             remarks: candidate.remarks,
             updatedAt: new Date().toISOString(),
           };
@@ -892,6 +944,10 @@ export interface RepositoryFileAnalysisResult {
   detectedPan?: string;
   detectedTan?: string;
   detectedGstin?: string;
+  detectedCin?: string;
+  detectedIfsc?: string;
+  detectedEntityName?: string;
+  suggestedConstitution?: string;
   recordCount: number;
   keyMetrics: string[];
   autoTags: string[];
@@ -910,6 +966,113 @@ function extractReadablePdfTextLite(bytes: Uint8Array): string {
   return chunks.join(' ');
 }
 
+function inferConstitutionFromPanOrName(pan?: string, entityName?: string): string | undefined {
+  const cleanPan = (pan || '').trim().toUpperCase();
+  if (cleanPan.length === 10) {
+    const code = cleanPan[3];
+    if (code === 'C') return 'Private Limited Company';
+    if (code === 'H') return 'Hindu Undivided Family (HUF)';
+    if (code === 'F') {
+      return /\bLLP\b/i.test(entityName || '') ? 'Limited Liability Partnership (LLP)' : 'Partnership Firm';
+    }
+    if (code === 'T') return 'Trust / Society';
+    if (code === 'A') return 'AOP / BOI';
+    if (code === 'B') return 'BOI';
+    if (code === 'G') return 'Government Body';
+    if (code === 'L') return 'Local Authority';
+    if (code === 'P') return 'Individual / Sole Proprietor';
+  }
+  if (entityName) {
+    if (/\bLLP\b/i.test(entityName)) return 'Limited Liability Partnership (LLP)';
+    if (/\b(PVT\.?\s*LTD|PRIVATE\s+LIMITED|LIMITED|LTD\.?)\b/i.test(entityName)) return 'Private Limited Company';
+    if (/\bHUF\b/i.test(entityName)) return 'Hindu Undivided Family (HUF)';
+    if (/\bTRUST|FOUNDATION|SOCIETY\b/i.test(entityName)) return 'Trust / Society';
+  }
+  return undefined;
+}
+
+function extractEntityNameFromJson(jsonObj: any): string | undefined {
+  if (!jsonObj || typeof jsonObj !== 'object') return undefined;
+  const directCandidates = [
+    jsonObj.lgnm,
+    jsonObj.tradeNam,
+    jsonObj.legalName,
+    jsonObj.LegalName,
+    jsonObj.entityName,
+    jsonObj.EntityName,
+    jsonObj.companyName,
+    jsonObj.CompanyName,
+    jsonObj.deductorName,
+    jsonObj.DeductorName,
+    jsonObj.assesseeName,
+    jsonObj.AssesseeName,
+    jsonObj.taxpayerName,
+    jsonObj.TaxpayerName,
+    jsonObj.clientName,
+    jsonObj.ClientName,
+    jsonObj.accountHolderName,
+    jsonObj.name,
+    jsonObj.Name,
+  ];
+  for (const cand of directCandidates) {
+    if (typeof cand === 'string' && cand.trim().length >= 3) {
+      return cand.trim().slice(0, 140);
+    }
+  }
+  // Check common ITR JSON nested PersonalInfo / AssesseeName paths
+  const itrRoot = jsonObj.ITR || jsonObj;
+  for (const key of Object.keys(itrRoot)) {
+    const node = itrRoot[key];
+    if (!node || typeof node !== 'object') continue;
+    const pi =
+      node.PersonalInfo ||
+      node.PartA_GEN1?.PersonalInfo ||
+      node.PARTA_GEN1?.PersonalInfo ||
+      node.CreationInfo;
+    if (pi?.AssesseeName) {
+      const an = pi.AssesseeName;
+      if (typeof an === 'string' && an.trim().length >= 3) return an.trim().slice(0, 140);
+      const parts = [an.FirstName, an.MiddleName, an.SurNameOrOrgName]
+        .map((x) => String(x || '').trim())
+        .filter(Boolean);
+      if (parts.length > 0) return parts.join(' ').slice(0, 140);
+    }
+    if (typeof node.PartA_GEN1?.OrgFirmInfo?.AssesseeName?.SurNameOrOrgName === 'string') {
+      return node.PartA_GEN1.OrgFirmInfo.AssesseeName.SurNameOrOrgName.trim().slice(0, 140);
+    }
+  }
+  if (jsonObj.data?.lgnm) return String(jsonObj.data.lgnm).trim().slice(0, 140);
+  if (jsonObj.data?.tradeNam) return String(jsonObj.data.tradeNam).trim().slice(0, 140);
+  return undefined;
+}
+
+function extractEntityNameFromText(text: string): string | undefined {
+  if (!text) return undefined;
+  const xmlMatches = [
+    text.match(/<SVCURRENTCOMPANY[^>]*>([^<]{3,120})<\/SVCURRENTCOMPANY>/i),
+    text.match(/<COMPANYNAME[^>]*>([^<]{3,120})<\/COMPANYNAME>/i),
+    text.match(/<AssesseeName[^>]*>([^<]{3,120})<\/AssesseeName>/i),
+    text.match(/<LegalName[^>]*>([^<]{3,120})<\/LegalName>/i),
+    text.match(/<DeductorName[^>]*>([^<]{3,120})<\/DeductorName>/i),
+    text.match(/<COMPANY[^>]*>[\s\S]{0,200}?<NAME[^>]*>([^<]{3,120})<\/NAME>/i),
+  ];
+  for (const m of xmlMatches) {
+    if (m?.[1]?.trim()) return m[1].replace(/\s+/g, ' ').trim().slice(0, 140);
+  }
+
+  const labelMatches = [
+    text.match(/(?:Assessee|Taxpayer|Legal|Trade|Company|Entity|Deductor|Account\s*Holder)\s*Name\s*[:\-]\s*([A-Za-z0-9 &.,()\/'-]{3,90})/i),
+    text.match(/Name\s+of\s+(?:the\s+)?(?:Assessee|Deductor|Entity|Taxpayer|Client)\s*[:\-]\s*([A-Za-z0-9 &.,()\/'-]{3,90})/i),
+  ];
+  for (const m of labelMatches) {
+    if (m?.[1]?.trim()) {
+      const cleaned = m[1].split(/\r?\n|\s{3,}|\b(?:PAN|TAN|GSTIN|FY|AY|Date)\b/i)[0].trim();
+      if (cleaned.length >= 3) return cleaned.slice(0, 140);
+    }
+  }
+  return undefined;
+}
+
 export function analyzeRepositoryDocumentFile(params: {
   fileName: string;
   mimeType: string;
@@ -926,6 +1089,7 @@ export function analyzeRepositoryDocumentFile(params: {
   let textSample = '';
   let rowCount = 0;
   let sheetHeaders: string[] = [];
+  let firstSheetRow: Record<string, any> | undefined;
 
   if (lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls') || lowerName.endsWith('.xlsm')) {
     try {
@@ -934,6 +1098,7 @@ export function analyzeRepositoryDocumentFile(params: {
       if (firstSheet) {
         const rows = XLSX.utils.sheet_to_json(firstSheet, { defval: '' }) as Record<string, any>[];
         rowCount = rows.length;
+        firstSheetRow = rows[0];
         sheetHeaders = rows[0] ? Object.keys(rows[0]) : [];
         textSample = [sheetHeaders.join(' '), ...rows.slice(0, 25).map((r) => Object.values(r).join(' '))].join('\n');
       }
@@ -942,11 +1107,8 @@ export function analyzeRepositoryDocumentFile(params: {
     }
   } else if (isPdf) {
     textSample = extractReadablePdfTextLite(bytes);
-  } else if (!isBinaryOffice) {
-    textSample = decodeUploadedTextBuffer(bytes.slice().buffer as ArrayBuffer).slice(
-      0,
-      40_000
-    );
+  } else if (!isBinaryOffice && bytes.byteLength > 0) {
+    textSample = decodeUploadedTextBuffer(bytes.slice().buffer as ArrayBuffer).slice(0, 50_000);
   }
 
   const combined = `${fileName}\n${textSample}`;
@@ -955,6 +1117,9 @@ export function analyzeRepositoryDocumentFile(params: {
   const panMatch = upper.match(/\b([A-Z]{5}[0-9]{4}[A-Z])\b/);
   const tanMatch = upper.match(/\b([A-Z]{4}[0-9]{5}[A-Z])\b/);
   const gstinMatch = upper.match(/\b([0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z])\b/);
+  const cinMatch = upper.match(/\b([LU][0-9]{5}[A-Z]{2}[0-9]{4}[A-Z]{3}[0-9]{6})\b/);
+  const ifscMatch = upper.match(/\b([A-Z]{4}0[A-Z0-9]{6})\b/);
+
   const fyRegex = upper.match(/(?:^|[^A-Z0-9])FY[\s:_-]*(20\d{2}[-/]\d{2})(?:$|[^0-9])/);
   const ayRegex = upper.match(/(?:^|[^A-Z0-9])AY[\s:_-]*(20\d{2})[-/](\d{2})(?:$|[^0-9])/);
   const allYearPairs = Array.from(upper.matchAll(/(?:^|[^0-9])(20\d{2})-(\d{2})(?=$|[^0-9])/g)).find((m) => {
@@ -988,6 +1153,18 @@ export function analyzeRepositoryDocumentFile(params: {
       jsonObj = JSON.parse(textSample.trim());
     } catch {
       jsonObj = null;
+    }
+  }
+
+  let detectedEntityName = extractEntityNameFromJson(jsonObj) || extractEntityNameFromText(textSample);
+  if (!detectedEntityName && firstSheetRow) {
+    const entityCol = Object.keys(firstSheetRow).find((k) =>
+      /^(company|entity|client|assessee|taxpayer|deductor|accountholder|legal)name$/i.test(
+        k.replace(/[^a-z0-9]/gi, '')
+      )
+    );
+    if (entityCol && String(firstSheetRow[entityCol] || '').trim().length >= 3) {
+      detectedEntityName = String(firstSheetRow[entityCol]).trim().slice(0, 140);
     }
   }
 
@@ -1030,15 +1207,23 @@ export function analyzeRepositoryDocumentFile(params: {
   }
 
   if (suggestedSubfolder === '17') {
-    if (/(FORM[\s_-]?16|26Q|24Q|27Q|27EQ|CHALLAN[\s_-]?281|TRACES|FVU|TDS)/.test(upper)) {
-      detectedDocType = /FVU/.test(upper) ? 'NSDL TDS FVU / RPU Return' : 'TDS Return / Form 16 / Challan';
+    if (/(FORM[\s_-]?16|FORM[\s_-]?13|26Q|24Q|27Q|27EQ|CHALLAN[\s_-]?281|TRACES|FVU|CONSO|JUSTIFICATION|LDC[\s_-]?197|TDS)/.test(upper)) {
+      detectedDocType = /FVU/.test(upper)
+        ? 'NSDL TDS FVU / RPU Return'
+        : /CONSO/.test(upper)
+        ? 'TRACES Consolidated TDS File'
+        : /JUSTIFICATION/.test(upper)
+        ? 'TRACES Justification Report'
+        : /LDC|197/.test(upper)
+        ? 'Lower Deduction Certificate (Sec 197/195)'
+        : 'TDS Return / Form 16 / Challan';
       suggestedSubfolder = '07';
       autoTags.push('TDS/TCS');
-    } else if (/(26AS|AIS|TIS|ITR[-_ ]?[1-7U]|ACKNOWLEDGEMENT|COMPUTATION|ADVANCE TAX|CHALLAN 280)/.test(upper)) {
-      detectedDocType = /26AS|AIS|TIS/.test(upper) ? 'TRACES 26AS / AIS / TIS' : 'Income Tax Return / Working';
+    } else if (/(26AS|AIS|TIS|FORM[\s_-]?168|ITR[-_ ]?[1-7U]|ACKNOWLEDGEMENT|COMPUTATION|ADVANCE TAX|CHALLAN[\s_-]?280)/.test(upper)) {
+      detectedDocType = /26AS|AIS|TIS|168/.test(upper) ? 'TRACES 26AS / AIS / Form 168' : 'Income Tax Return / Working';
       suggestedSubfolder = '06';
       autoTags.push('Income Tax');
-    } else if (/(GSTR|GST[\s_-]?REG|REG-06|HSN|IGST|CGST|SGST|E-?WAY|E-?INVOICE)/.test(upper)) {
+    } else if (/(GSTR|GST[\s_-]?REG|REG-06|PMT-06|HSN|IGST|CGST|SGST|E-?WAY|E-?INVOICE)/.test(upper)) {
       detectedDocType = /REG-06|REGISTRATION/.test(upper) ? 'GSTIN Registration Certificate' : 'GST Return / ITC Recon';
       suggestedSubfolder = /REG-06|REGISTRATION/.test(upper) ? '02' : '05';
       autoTags.push('GST');
@@ -1090,16 +1275,26 @@ export function analyzeRepositoryDocumentFile(params: {
   if (rowCount > 0 && !keyMetrics.some((k) => k.includes('row') || k.includes('Ledgers') || k.includes('Journals'))) {
     keyMetrics.push(`${rowCount} extracted record(s)`);
   }
-  if (panMatch?.[1]) autoTags.push(`PAN:${panMatch[1]}`);
-  if (gstinMatch?.[1]) autoTags.push(`GSTIN:${gstinMatch[1]}`);
+  const detectedPan = panMatch?.[1] && okPan(panMatch[1]) ? panMatch[1] : undefined;
+  const detectedTan = tanMatch?.[1] && okTan(tanMatch[1]) ? tanMatch[1] : undefined;
+  const detectedGstin = gstinMatch?.[1] && okGstin(gstinMatch[1]) ? gstinMatch[1] : undefined;
+  const detectedCin = cinMatch?.[1];
+  const detectedIfsc = ifscMatch?.[1];
 
+  if (detectedPan) autoTags.push(`PAN:${detectedPan}`);
+  if (detectedGstin) autoTags.push(`GSTIN:${detectedGstin}`);
+  if (detectedTan) autoTags.push(`TAN:${detectedTan}`);
+  if (detectedCin) autoTags.push(`CIN:${detectedCin}`);
+
+  const suggestedConstitution = inferConstitutionFromPanOrName(detectedPan, detectedEntityName);
   const sfMeta = getSubfolderMeta(suggestedSubfolder);
   const effectiveFy = sfMeta.hasFySubfolders ? suggestedFy : 'Permanent';
   const metricsStr = keyMetrics.length > 0 ? ` · ${keyMetrics.join(', ')}` : '';
   const idStr = [
-    panMatch?.[1] ? `PAN ${panMatch[1]}` : '',
-    tanMatch?.[1] ? `TAN ${tanMatch[1]}` : '',
-    gstinMatch?.[1] ? `GSTIN ${gstinMatch[1]}` : '',
+    detectedEntityName ? `Entity ${detectedEntityName}` : '',
+    detectedPan ? `PAN ${detectedPan}` : '',
+    detectedTan ? `TAN ${detectedTan}` : '',
+    detectedGstin ? `GSTIN ${detectedGstin}` : '',
   ]
     .filter(Boolean)
     .join(' · ');
@@ -1109,13 +1304,1118 @@ export function analyzeRepositoryDocumentFile(params: {
     detectedDocType,
     suggestedSubfolder,
     suggestedFy: effectiveFy,
-    detectedPan: panMatch?.[1],
-    detectedTan: tanMatch?.[1],
-    detectedGstin: gstinMatch?.[1],
+    detectedPan,
+    detectedTan,
+    detectedGstin,
+    detectedCin,
+    detectedIfsc,
+    detectedEntityName,
+    suggestedConstitution,
     recordCount: rowCount,
     keyMetrics,
     autoTags: Array.from(new Set(autoTags)),
     summary: `${detectedDocType} -> ${sfMeta.fullLabel} (${effectiveFy})${idStr ? ` · ${idStr}` : ''}${metricsStr}`,
   };
 }
+
+// ============================================================================
+// UNIVERSAL DOCUMENT RECOGNITION, CLIENT LINKING & CROSS-SUITE SHARING ENGINE
+// ============================================================================
+
+export const SUITE_ACCESS_LEVEL_PRESETS: Record<
+  SuiteDocumentAccessLevel,
+  { canView: boolean; canDownload: boolean; canImportData: boolean; description: string }
+> = {
+  'View Only': {
+    canView: true,
+    canDownload: false,
+    canImportData: false,
+    description: 'Preview metadata & file viewer only (download & import locked).',
+  },
+  'Use & Import': {
+    canView: true,
+    canDownload: true,
+    canImportData: true,
+    description: 'Preview, download & import/apply records into target Suite.',
+  },
+  'Full Access': {
+    canView: true,
+    canDownload: true,
+    canImportData: true,
+    description: 'Full suite access (preview, download, import & downstream cross-filing).',
+  },
+};
+
+export function getShareableSuites() {
+  return SUITE_REGISTRY.filter((s) => s.id !== 'updates');
+}
+
+export function mapSuiteIdToClientMasterKey(
+  suiteId?: ManagedSuiteId
+): keyof ClientMaster['suitesActive'] | undefined {
+  switch (suiteId) {
+    case 'accounting':
+      return 'accounting';
+    case 'incometax':
+      return 'incometax';
+    case 'gst':
+      return 'gst';
+    case 'tds':
+      return 'tds';
+    case 'payroll':
+      return 'payroll';
+    case 'audit':
+      return 'audit';
+    case 'banking':
+      return 'banking';
+    case 'company_tax':
+      return 'company_tax';
+    case 'global_tax':
+      return 'global_tax';
+    default:
+      return undefined;
+  }
+}
+
+export function mapSuiteIdToCentralDocSuiteName(
+  suiteId?: ManagedSuiteId
+): CentralDocumentRecord['suiteName'] {
+  switch (suiteId) {
+    case 'gst':
+      return 'GST';
+    case 'incometax':
+    case 'global_tax':
+      return 'Income Tax';
+    case 'tds':
+      return 'TDS/TCS';
+    case 'payroll':
+      return 'Payroll';
+    case 'accounting':
+    case 'proformas':
+    case 'mis':
+      return 'Accounting';
+    case 'audit':
+      return 'Audit';
+    case 'banking':
+      return 'Banking';
+    case 'company_tax':
+      return 'Company Tax / ROC';
+    case 'utilities':
+      return 'Client Master';
+    default:
+      return 'Common';
+  }
+}
+
+function sanitizeDerivedEntityName(rawName: string | undefined, fileName: string, pan?: string, gstin?: string, tan?: string): string {
+  const clean = String(rawName || '').trim();
+  if (clean && clean.length >= 3 && !/^(taxmaster|imported|general|unknown|default|document|file)$/i.test(clean)) {
+    return clean;
+  }
+  const stem = String(fileName || '')
+    .replace(/\.[^.]+$/, '')
+    .replace(/[_-]+/g, ' ')
+    .replace(/\b(24q|26q|27q|27eq|gstr1|gstr2b|gstr3b|itr[1-7u]?|ais|tis|26as|fvu|conso|statement|prefill|fy\s*\d{2,4}|ay\s*\d{2,4})\b/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (stem.length >= 3) {
+    return stem.replace(/\b\w/g, (ch) => ch.toUpperCase()).slice(0, 120);
+  }
+  if (pan) return `Assessee ${pan}`;
+  if (gstin) return `GST Entity ${gstin}`;
+  if (tan) return `Deductor ${tan}`;
+  return `Entity (${fileName.slice(0, 40) || 'Uploaded Doc'})`;
+}
+
+export interface UniversalRecognizedUploadParams {
+  fileName: string;
+  mimeType?: string;
+  bytes?: Uint8Array;
+  textSample?: string;
+  fileSizeBytes?: number;
+  sha256Hash?: string;
+  serverFileId?: string;
+  localPreviewDataUrl?: string;
+  originSuiteId?: ManagedSuiteId;
+  sourceUploader?: string;
+  clientCodeHint?: string;
+  fyHint?: string;
+  overrideSubfolder?: CentralRepoSubfolderCode;
+  title?: string;
+  remarks?: string;
+  tags?: string[];
+  trackerKey?: string;
+  replaceDocId?: string;
+  linkedLegacyDocId?: string;
+  actorName?: string;
+  actorUserId?: string;
+  autoShareOriginSuite?: boolean;
+  hints?: {
+    pan?: string;
+    tan?: string;
+    gstin?: string;
+    cin?: string;
+    ifsc?: string;
+    entityName?: string;
+    constitution?: string;
+    address?: string;
+    state?: string;
+    email?: string;
+    mobile?: string;
+  };
+}
+
+export interface UniversalRecognizedUploadOutcome {
+  nextState: AppState;
+  record: CentralDocumentRecord;
+  analysis: RepositoryFileAnalysisResult;
+  resolvedClient: ClientMaster;
+  clientCreated: boolean;
+  status: 'Stored' | 'Version Updated' | 'Duplicate Skipped';
+}
+
+/**
+ * Universal Recognition, Analysis, Client Master Linking/Creation & Central Repository Archiving.
+ * Pure & synchronous so it can run safely inside any suite's functional state updater `prev => ...`.
+ */
+export function registerRecognizedUploadIntoState(
+  prev: AppState,
+  params: UniversalRecognizedUploadParams
+): UniversalRecognizedUploadOutcome {
+  const now = new Date().toISOString();
+  const actor = params.actorName || 'Practice Operator';
+  const defaultFy = params.fyHint || prev.ui?.fy || '2026-27';
+  const rawBytes =
+    params.bytes && params.bytes.byteLength > 0
+      ? params.bytes
+      : params.textSample
+      ? new TextEncoder().encode(params.textSample.slice(0, 60_000))
+      : new Uint8Array(0);
+
+  const rawAnalysis = analyzeRepositoryDocumentFile({
+    fileName: params.fileName,
+    mimeType: params.mimeType || 'application/octet-stream',
+    bytes: rawBytes,
+    defaultFy,
+  });
+
+  // Merge explicit caller hints cleanly with parsed file analysis
+  const hintPan = params.hints?.pan?.toUpperCase().trim();
+  const hintTan = params.hints?.tan?.toUpperCase().trim();
+  const hintGstin = params.hints?.gstin?.toUpperCase().trim();
+  const hintCin = params.hints?.cin?.toUpperCase().trim();
+  const hintIfsc = params.hints?.ifsc?.toUpperCase().trim();
+
+  const resolvedGstin =
+    (hintGstin && okGstin(hintGstin) ? hintGstin : undefined) || rawAnalysis.detectedGstin;
+  const gstDerivedPan =
+    resolvedGstin && okGstin(resolvedGstin) && okPan(resolvedGstin.slice(2, 12))
+      ? resolvedGstin.slice(2, 12)
+      : undefined;
+  const resolvedPan =
+    (hintPan && okPan(hintPan) ? hintPan : undefined) || rawAnalysis.detectedPan || gstDerivedPan;
+  const resolvedTan =
+    (hintTan && okTan(hintTan) ? hintTan : undefined) || rawAnalysis.detectedTan;
+  const resolvedCin = hintCin || rawAnalysis.detectedCin;
+  const resolvedIfsc = hintIfsc || rawAnalysis.detectedIfsc;
+  const resolvedEntityName =
+    (params.hints?.entityName?.trim() && params.hints.entityName.trim().length >= 2
+      ? params.hints.entityName.trim()
+      : undefined) || rawAnalysis.detectedEntityName;
+
+  const analysis: RepositoryFileAnalysisResult = {
+    ...rawAnalysis,
+    detectedPan: resolvedPan,
+    detectedTan: resolvedTan,
+    detectedGstin: resolvedGstin,
+    detectedCin: resolvedCin,
+    detectedIfsc: resolvedIfsc,
+    detectedEntityName: resolvedEntityName,
+    suggestedConstitution:
+      params.hints?.constitution ||
+      rawAnalysis.suggestedConstitution ||
+      inferConstitutionFromPanOrName(resolvedPan, resolvedEntityName),
+  };
+
+  // Sync existing clients & deductors before resolution so matching has full 1:1 view
+  const syncedInit = syncClientsAndDeductors(prev.deductors || [], prev.clients || []);
+  let workingClients = [...syncedInit.clients];
+  let workingDeductors = [...syncedInit.deductors];
+
+  const replaceTarget = params.replaceDocId
+    ? (prev.centralDocuments || []).find((d) => d.id === params.replaceDocId)
+    : undefined;
+
+  const cleanCodeHint =
+    params.clientCodeHint && params.clientCodeHint !== 'GENERAL'
+      ? params.clientCodeHint.trim()
+      : undefined;
+
+  // Match client deterministically: explicit tax IDs > exact name > non-conflicting clientCodeHint
+  let matchedClient: ClientMaster | undefined;
+  if (replaceTarget) {
+    matchedClient = workingClients.find((c) => c.code === replaceTarget.clientCode);
+  }
+  if (!matchedClient && resolvedGstin) {
+    matchedClient = workingClients.find(
+      (c) => (c.gstin || '').toUpperCase().trim() === resolvedGstin
+    );
+  }
+  if (!matchedClient && resolvedPan) {
+    matchedClient = workingClients.find(
+      (c) => (c.pan || '').toUpperCase().trim() === resolvedPan
+    );
+  }
+  if (!matchedClient && resolvedTan) {
+    matchedClient = workingClients.find(
+      (c) => (c.tan || '').toUpperCase().trim() === resolvedTan
+    );
+  }
+  if (!matchedClient && resolvedCin) {
+    matchedClient = workingClients.find(
+      (c) => (c.cin || '').toUpperCase().trim() === resolvedCin
+    );
+  }
+  if (!matchedClient && resolvedEntityName && resolvedEntityName.length >= 3) {
+    const normName = resolvedEntityName.toLowerCase();
+    matchedClient = workingClients.find(
+      (c) =>
+        (c.name || '').trim().toLowerCase() === normName ||
+        (c.tradeName || '').trim().toLowerCase() === normName
+    );
+  }
+  if (!matchedClient && cleanCodeHint) {
+    const byCode = workingClients.find(
+      (c) => c.code.toUpperCase() === cleanCodeHint.toUpperCase()
+    );
+    if (byCode) {
+      const hasConflictingId =
+        (resolvedPan && byCode.pan && byCode.pan.toUpperCase() !== resolvedPan) ||
+        (resolvedGstin && byCode.gstin && byCode.gstin.toUpperCase() !== resolvedGstin) ||
+        (resolvedTan && byCode.tan && byCode.tan.toUpperCase() !== resolvedTan);
+      if (!hasConflictingId) {
+        matchedClient = byCode;
+      }
+    }
+  }
+
+  const originSuiteKey = mapSuiteIdToClientMasterKey(params.originSuiteId);
+  let clientCreated = false;
+  let resolvedClient: ClientMaster;
+
+  if (matchedClient) {
+    const updatedSuitesActive: ClientMaster['suitesActive'] = {
+      ...matchedClient.suitesActive,
+      ...(originSuiteKey ? { [originSuiteKey]: true } : {}),
+      ...(resolvedGstin ? { gst: true } : {}),
+      ...(resolvedPan ? { incometax: true } : {}),
+      ...(resolvedTan ? { tds: true } : {}),
+    };
+    const enrichedPan = matchedClient.pan || resolvedPan || '';
+    const enrichedTan = matchedClient.tan || resolvedTan || '';
+    const enrichedGstin = matchedClient.gstin || resolvedGstin || '';
+    const enrichedCin = matchedClient.cin || resolvedCin || '';
+    const enrichedAddress = matchedClient.address || params.hints?.address || '';
+    const enrichedState = matchedClient.state || params.hints?.state || '';
+    const enrichedEmail = matchedClient.email || params.hints?.email || '';
+    const enrichedMobile = matchedClient.mobile || params.hints?.mobile || '';
+
+    const didEnrich =
+      enrichedPan !== matchedClient.pan ||
+      enrichedTan !== matchedClient.tan ||
+      enrichedGstin !== matchedClient.gstin ||
+      enrichedCin !== (matchedClient.cin || '') ||
+      (originSuiteKey && !matchedClient.suitesActive?.[originSuiteKey]);
+
+    resolvedClient = {
+      ...matchedClient,
+      pan: enrichedPan,
+      tan: enrichedTan,
+      gstin: enrichedGstin,
+      cin: enrichedCin,
+      gstStateCode:
+        matchedClient.gstStateCode || extractStateCodeFromGstin(enrichedGstin) || '',
+      address: enrichedAddress,
+      state: enrichedState,
+      email: enrichedEmail,
+      mobile: enrichedMobile,
+      suitesActive: updatedSuitesActive,
+      lastSyncedAt: now,
+      syncState: 'Synced',
+      updatedAt: didEnrich ? now : matchedClient.updatedAt,
+      auditHistory: didEnrich
+        ? [
+            {
+              id: uid(),
+              timestamp: now,
+              action: 'Updated' as const,
+              fieldSummary: `Enriched from upload "${params.fileName}"${
+                params.originSuiteId ? ` (${params.originSuiteId})` : ''
+              }`,
+              actor,
+            },
+            ...(matchedClient.auditHistory || []),
+          ].slice(0, 60)
+        : matchedClient.auditHistory,
+    };
+    workingClients = workingClients.map((c) =>
+      c.code === matchedClient!.code ? resolvedClient : c
+    );
+  } else {
+    clientCreated = true;
+    const usedList = [
+      ...workingDeductors,
+      ...workingClients.map((c) => ({ code: c.code })),
+    ];
+    const generatedCode = nextCode(usedList as any);
+    const derivedName = sanitizeDerivedEntityName(
+      resolvedEntityName,
+      params.fileName,
+      resolvedPan,
+      resolvedGstin,
+      resolvedTan
+    );
+    const derivedConstitution =
+      analysis.suggestedConstitution || 'Individual / Sole Proprietor';
+    const derivedCategory = inferCategory(derivedConstitution);
+
+    resolvedClient = {
+      clientId: deriveClientId(generatedCode),
+      code: generatedCode,
+      name: derivedName,
+      tradeName: derivedName,
+      pan: resolvedPan || '',
+      tan: resolvedTan || '',
+      gstin: resolvedGstin || '',
+      cin: resolvedCin || '',
+      gstStateCode: extractStateCodeFromGstin(resolvedGstin) || '',
+      constitution: derivedConstitution,
+      constitutionCategory: inferClientCategoryFolder({
+        constitution: derivedConstitution,
+        category: derivedCategory,
+      }),
+      address: params.hints?.address || '',
+      state: params.hints?.state || '',
+      pinCode: '',
+      contactPerson: derivedName,
+      mobile: params.hints?.mobile || '',
+      email: params.hints?.email || '',
+      dateOfIncorporation: '',
+      category: derivedCategory,
+      lifecycleStatus: 'Active',
+      kycStatus: resolvedPan || resolvedGstin ? 'Verified' : 'Incomplete',
+      active: true,
+      archived: false,
+      suitesActive: {
+        gst: Boolean(resolvedGstin) || params.originSuiteId === 'gst',
+        incometax: Boolean(resolvedPan) || params.originSuiteId === 'incometax',
+        tds: Boolean(resolvedTan) || params.originSuiteId === 'tds',
+        accounting: params.originSuiteId === 'accounting',
+        audit: params.originSuiteId === 'audit',
+        banking: params.originSuiteId === 'banking',
+        payroll: params.originSuiteId === 'payroll',
+        company_tax: params.originSuiteId === 'company_tax',
+        global_tax: params.originSuiteId === 'global_tax',
+      },
+      lastSyncedAt: now,
+      syncState: 'Synced',
+      createdAt: now,
+      updatedAt: now,
+      auditHistory: [
+        {
+          id: uid(),
+          timestamp: now,
+          action: 'Created' as const,
+          fieldSummary: `Auto-recognized & created from upload "${params.fileName}"${
+            params.sourceUploader ? ` via ${params.sourceUploader}` : ''
+          }`,
+          actor,
+        },
+      ],
+    };
+    workingClients = [resolvedClient, ...workingClients];
+  }
+
+  const reSynced = syncClientsAndDeductors(workingDeductors, workingClients);
+  workingClients = reSynced.clients;
+  workingDeductors = reSynced.deductors;
+
+  // Ensure selected-scope uploader/operator immediately gets visibility of auto-created client
+  let nextUsers = prev.appUsers;
+  if (clientCreated && params.actorUserId && Array.isArray(prev.appUsers)) {
+    nextUsers = prev.appUsers.map((u) => {
+      if (u.id !== params.actorUserId) return u;
+      if (u.clientAllocation?.mode !== 'selected') return u;
+      const existingAlloc = u.clientAllocation.clientCodes || [];
+      const existingLegacy = u.allowedClientCodes || [];
+      return {
+        ...u,
+        clientAllocation: {
+          ...u.clientAllocation,
+          clientCodes: Array.from(new Set([...existingAlloc, resolvedClient.code])),
+        },
+        allowedClientCodes: Array.from(new Set([...existingLegacy, resolvedClient.code])),
+      };
+    });
+  }
+
+  // Append Client Master 1:1 Sync Log
+  const activeSuiteNames = Object.entries(resolvedClient.suitesActive || {})
+    .filter(([, v]) => Boolean(v))
+    .map(([k]) => k.toUpperCase());
+  const syncLog: ClientSyncLogEntry = {
+    id: `csync-${uid()}`,
+    timestamp: now,
+    clientId: resolvedClient.clientId,
+    clientCode: resolvedClient.code,
+    clientName: resolvedClient.name,
+    action: clientCreated ? 'Create Sync' : 'Update Sync',
+    suitesSynced: activeSuiteNames.length > 0 ? activeSuiteNames : ['CLIENT_MASTER'],
+    status: 'Success',
+    retryCount: 0,
+    actor,
+  };
+
+  // Step C: Archive / Deduplicate / Version in Master Data & Document Repository
+  const subfolderCode: CentralRepoSubfolderCode =
+    params.overrideSubfolder || analysis.suggestedSubfolder || '17';
+  const sfMeta = getSubfolderMeta(subfolderCode);
+  const fy = sfMeta.hasFySubfolders ? analysis.suggestedFy || defaultFy : 'Permanent';
+  const ay = fy === 'Permanent' ? 'Permanent' : computeAyFromFy(fy);
+  const fileSizeBytes = params.fileSizeBytes ?? Math.max(1024, rawBytes.byteLength);
+  const sha256Hash =
+    params.sha256Hash ||
+    computeSyncFallbackHash([
+      resolvedClient.code,
+      subfolderCode,
+      fy,
+      params.fileName,
+      String(fileSizeBytes),
+      params.textSample?.slice(0, 512) || '',
+    ]);
+
+  const docSuiteName =
+    params.originSuiteId && !params.overrideSubfolder
+      ? mapSuiteIdToCentralDocSuiteName(params.originSuiteId)
+      : sfMeta.defaultSuite;
+
+  const existingDocs = prev.centralDocuments || [];
+  const defaultOriginGrant: SuiteDocumentShareGrant | undefined =
+    params.originSuiteId && params.autoShareOriginSuite !== false
+      ? {
+          suiteId: params.originSuiteId,
+          accessLevel: 'Full Access',
+          canView: true,
+          canDownload: true,
+          canImportData: true,
+          sharedBy: actor,
+          sharedAt: now,
+          remarks: `Auto-granted to origin suite (${params.sourceUploader || params.originSuiteId})`,
+        }
+      : undefined;
+
+  const mergeGrants = (
+    current: SuiteDocumentShareGrant[] | undefined,
+    extra: SuiteDocumentShareGrant | undefined
+  ): SuiteDocumentShareGrant[] | undefined => {
+    if (!extra) return current;
+    const base = [...(current || [])];
+    const idx = base.findIndex((g) => g.suiteId === extra.suiteId);
+    if (idx >= 0) {
+      if (base[idx].revoked) {
+        base[idx] = extra;
+      }
+      return base;
+    }
+    return [...base, extra];
+  };
+
+  const detectedIdentifiers: CentralDocumentRecord['detectedIdentifiers'] = {
+    pan: resolvedPan,
+    tan: resolvedTan,
+    gstin: resolvedGstin,
+    cin: resolvedCin,
+    ifsc: resolvedIfsc,
+    entityName: resolvedEntityName || resolvedClient.name,
+    constitutionHint: analysis.suggestedConstitution,
+    fy,
+    docType: analysis.detectedDocType,
+    keyMetrics: analysis.keyMetrics,
+  };
+
+  const mergedTags = Array.from(
+    new Set([
+      ...(analysis.autoTags || []),
+      ...(params.tags || []),
+      ...(params.originSuiteId ? [params.originSuiteId.toUpperCase()] : []),
+    ])
+  ).slice(0, 16);
+
+  const duplicateByHash = !replaceTarget
+    ? existingDocs.find(
+        (d) =>
+          !d.isArchived &&
+          d.clientCode === resolvedClient.code &&
+          d.sha256Hash === sha256Hash
+      )
+    : undefined;
+
+  let nextCentralDocs: CentralDocumentRecord[] = existingDocs;
+  let storedRecord: CentralDocumentRecord;
+  let status: UniversalRecognizedUploadOutcome['status'] = 'Stored';
+  let nextDocAudits = prev.documentAuditLogs || [];
+
+  if (duplicateByHash) {
+    status = 'Duplicate Skipped';
+    storedRecord = {
+      ...duplicateByHash,
+      serverFileId: params.serverFileId || duplicateByHash.serverFileId,
+      localPreviewDataUrl:
+        params.localPreviewDataUrl || duplicateByHash.localPreviewDataUrl,
+      analysisSummary: analysis.summary || duplicateByHash.analysisSummary,
+      detectedIdentifiers: {
+        ...duplicateByHash.detectedIdentifiers,
+        ...detectedIdentifiers,
+      },
+      sourceUploader: duplicateByHash.sourceUploader || params.sourceUploader,
+      originSuiteId: duplicateByHash.originSuiteId || params.originSuiteId,
+      sharedWithSuites: mergeGrants(duplicateByHash.sharedWithSuites, defaultOriginGrant),
+      tags: Array.from(new Set([...(duplicateByHash.tags || []), ...mergedTags])),
+      updatedAt: now,
+    };
+    nextCentralDocs = existingDocs.map((d) =>
+      d.id === duplicateByHash.id ? storedRecord : d
+    );
+  } else {
+    const versionMatch =
+      replaceTarget ||
+      existingDocs.find(
+        (d) =>
+          !d.isArchived &&
+          d.clientCode === resolvedClient.code &&
+          d.subfolderCode === subfolderCode &&
+          d.fy === fy &&
+          d.fileName.toLowerCase() === params.fileName.toLowerCase()
+      );
+
+    if (versionMatch) {
+      status = 'Version Updated';
+      const nextVer = (versionMatch.versionNumber || 1) + 1;
+      storedRecord = {
+        ...versionMatch,
+        fileName: params.fileName,
+        mimeType: params.mimeType || versionMatch.mimeType,
+        fileSizeBytes,
+        sha256Hash,
+        versionNumber: nextVer,
+        versionHistory: [
+          {
+            versionNumber: nextVer,
+            fileName: params.fileName,
+            sha256Hash,
+            uploadedAt: now,
+            uploadedBy: actor,
+            remarks: params.remarks || `Auto-versioned v${nextVer} from ${params.sourceUploader || 'Uploader'}`,
+          },
+          ...(versionMatch.versionHistory || []),
+        ],
+        uploadDate: now.slice(0, 10),
+        preparedBy: actor,
+        analysisSummary: analysis.summary,
+        detectedIdentifiers,
+        tags: Array.from(new Set([...(versionMatch.tags || []), ...mergedTags])),
+        remarks: params.remarks || versionMatch.remarks || analysis.summary,
+        sourceUploader: params.sourceUploader || versionMatch.sourceUploader,
+        originSuiteId: params.originSuiteId || versionMatch.originSuiteId,
+        sharedWithSuites: mergeGrants(versionMatch.sharedWithSuites, defaultOriginGrant),
+        serverFileId: params.serverFileId || versionMatch.serverFileId,
+        vaultOriginalFileName: params.fileName,
+        localPreviewDataUrl: params.localPreviewDataUrl || versionMatch.localPreviewDataUrl,
+        missingTrackerKey: params.trackerKey || versionMatch.missingTrackerKey,
+        linkedLegacyDocId: params.linkedLegacyDocId || versionMatch.linkedLegacyDocId,
+        updatedAt: now,
+      };
+      nextCentralDocs = existingDocs.map((d) =>
+        d.id === versionMatch.id ? storedRecord : d
+      );
+      nextDocAudits = appendDocAudit(nextDocAudits, {
+        documentId: storedRecord.id,
+        clientId: resolvedClient.clientId,
+        clientCode: resolvedClient.code,
+        fileName: storedRecord.fileName,
+        action: 'Version Updated',
+        actor,
+        details: `Updated to v${nextVer} in ${sfMeta.fullLabel} (${fy})${
+          params.sourceUploader ? ` via ${params.sourceUploader}` : ''
+        }`,
+      });
+    } else {
+      status = 'Stored';
+      storedRecord = {
+        id: `cdoc-${uid()}`,
+        clientId: resolvedClient.clientId,
+        clientCode: resolvedClient.code,
+        clientName: resolvedClient.name,
+        categoryFolder: inferClientCategoryFolder(resolvedClient),
+        subfolderCode,
+        subfolderName: sfMeta.fullLabel,
+        suiteName: docSuiteName,
+        fy,
+        ay,
+        docCategory: analysis.detectedDocType || sfMeta.name,
+        docType:
+          params.fileName.split('.').pop()?.toUpperCase() ||
+          analysis.detectedDocType ||
+          'FILE',
+        title: params.title || params.fileName,
+        fileName: params.fileName,
+        mimeType: params.mimeType || 'application/octet-stream',
+        fileSizeBytes,
+        sha256Hash,
+        versionNumber: 1,
+        versionHistory: [
+          {
+            versionNumber: 1,
+            fileName: params.fileName,
+            sha256Hash,
+            uploadedAt: now,
+            uploadedBy: actor,
+            remarks: params.remarks || `Recognized & placed via ${params.sourceUploader || docSuiteName}`,
+          },
+        ],
+        uploadDate: now.slice(0, 10),
+        preparedBy: actor,
+        approvalStatus: 'Approved',
+        documentStatus: 'Verified',
+        tags: mergedTags,
+        remarks: params.remarks || analysis.summary,
+        analysisSummary: analysis.summary,
+        detectedIdentifiers,
+        sharedWithSuites: defaultOriginGrant ? [defaultOriginGrant] : [],
+        originSuiteId: params.originSuiteId,
+        sourceUploader: params.sourceUploader,
+        recognizedClientCreated: clientCreated,
+        isArchived: false,
+        missingTrackerKey: params.trackerKey,
+        linkedLegacyDocId: params.linkedLegacyDocId,
+        serverFileId: params.serverFileId,
+        vaultOriginalFileName: params.fileName,
+        localPreviewDataUrl: params.localPreviewDataUrl,
+        updatedAt: now,
+      };
+      nextCentralDocs = [storedRecord, ...existingDocs];
+      nextDocAudits = appendDocAudit(nextDocAudits, {
+        documentId: storedRecord.id,
+        clientId: resolvedClient.clientId,
+        clientCode: resolvedClient.code,
+        fileName: storedRecord.fileName,
+        action: 'Uploaded',
+        actor,
+        details: `Recognized (${analysis.detectedDocType}) & archived to ${sfMeta.fullLabel} (${fy})${
+          params.sourceUploader ? ` via ${params.sourceUploader}` : ''
+        }`,
+      });
+    }
+  }
+
+  if (clientCreated) {
+    nextDocAudits = appendDocAudit(nextDocAudits, {
+      documentId: storedRecord.id,
+      clientId: resolvedClient.clientId,
+      clientCode: resolvedClient.code,
+      fileName: storedRecord.fileName,
+      action: 'Client Auto-Linked',
+      actor,
+      details: `Auto-created Client Master ${resolvedClient.code} (${resolvedClient.name}) from recognized document identifiers`,
+    });
+  }
+
+  const nextState: AppState = {
+    ...prev,
+    clients: workingClients,
+    deductors: workingDeductors,
+    ...(nextUsers !== prev.appUsers ? { appUsers: nextUsers } : {}),
+    centralDocuments: nextCentralDocs,
+    documentAuditLogs: nextDocAudits,
+    clientSyncLogs: [syncLog, ...(prev.clientSyncLogs || [])].slice(0, 300),
+  };
+
+  return {
+    nextState,
+    record: storedRecord,
+    analysis,
+    resolvedClient,
+    clientCreated,
+    status,
+  };
+}
+
+export function shareCentralDocumentsToSuites(
+  prev: AppState,
+  params: {
+    documentIds: string[];
+    targetSuites: ManagedSuiteId[];
+    accessLevel: SuiteDocumentAccessLevel;
+    permissionsOverride?: {
+      canView?: boolean;
+      canDownload?: boolean;
+      canImportData?: boolean;
+    };
+    allowedRoles?: AppUserRole[];
+    expiresAt?: string;
+    remarks?: string;
+    alsoActivateClientSuites?: boolean;
+    actorName?: string;
+  }
+): AppState {
+  const {
+    documentIds,
+    targetSuites,
+    accessLevel,
+    permissionsOverride,
+    allowedRoles,
+    expiresAt,
+    remarks,
+    alsoActivateClientSuites = true,
+  } = params;
+  const actor = params.actorName || 'Practice Admin';
+  const now = new Date().toISOString();
+  const idSet = new Set(documentIds);
+  const cleanSuites = Array.from(
+    new Set((targetSuites || []).filter((s) => s !== 'updates'))
+  ) as ManagedSuiteId[];
+  if (idSet.size === 0 || cleanSuites.length === 0) return prev;
+
+  const preset = SUITE_ACCESS_LEVEL_PRESETS[accessLevel] || SUITE_ACCESS_LEVEL_PRESETS['View Only'];
+  const canView = permissionsOverride?.canView ?? preset.canView;
+  const canDownload = permissionsOverride?.canDownload ?? preset.canDownload;
+  const canImportData = permissionsOverride?.canImportData ?? preset.canImportData;
+  const cleanRoles =
+    allowedRoles && allowedRoles.length > 0 ? Array.from(new Set(allowedRoles)) : undefined;
+
+  let nextAudits = prev.documentAuditLogs || [];
+  const touchedClientCodes = new Set<string>();
+
+  const nextCentralDocs = (prev.centralDocuments || []).map((doc) => {
+    if (!idSet.has(doc.id) || doc.isArchived) return doc;
+    touchedClientCodes.add(doc.clientCode);
+
+    const existingGrants = [...(doc.sharedWithSuites || [])];
+    let updatedExistingCount = 0;
+    let addedNewCount = 0;
+
+    for (const suiteId of cleanSuites) {
+      const idx = existingGrants.findIndex((g) => g.suiteId === suiteId);
+      const previous = idx >= 0 ? existingGrants[idx] : undefined;
+      const grant: SuiteDocumentShareGrant = {
+        suiteId,
+        accessLevel,
+        canView,
+        canDownload,
+        canImportData,
+        allowedRoles: cleanRoles,
+        expiresAt: expiresAt?.trim() || undefined,
+        sharedBy: previous && !previous.revoked ? previous.sharedBy : actor,
+        sharedAt: previous && !previous.revoked ? previous.sharedAt : now,
+        updatedAt: now,
+        revoked: false,
+        remarks: remarks?.trim() || undefined,
+      };
+      if (idx >= 0) {
+        existingGrants[idx] = grant;
+        updatedExistingCount++;
+      } else {
+        existingGrants.push(grant);
+        addedNewCount++;
+      }
+    }
+
+    const suiteLabels = cleanSuites
+      .map((s) => SUITE_REGISTRY.find((r) => r.id === s)?.shortName || s)
+      .join(', ');
+    nextAudits = appendDocAudit(nextAudits, {
+      documentId: doc.id,
+      clientId: doc.clientId,
+      clientCode: doc.clientCode,
+      fileName: doc.fileName,
+      action: updatedExistingCount > 0 && addedNewCount === 0 ? 'Access Updated' : 'Shared',
+      actor,
+      details: `Shared to [${suiteLabels}] · Level: ${accessLevel} (View:${canView ? 'Y' : 'N'}, DL:${
+        canDownload ? 'Y' : 'N'
+      }, Import:${canImportData ? 'Y' : 'N'})${cleanRoles ? ` · Roles: ${cleanRoles.join('/')}` : ''}${
+        expiresAt ? ` · Exp: ${expiresAt}` : ''
+      }`,
+    });
+
+    return {
+      ...doc,
+      sharedWithSuites: existingGrants,
+      updatedAt: now,
+    };
+  });
+
+  let nextClients = prev.clients || [];
+  let nextDeductors = prev.deductors || [];
+  const syncLogs: ClientSyncLogEntry[] = [];
+
+  if (alsoActivateClientSuites && touchedClientCodes.size > 0) {
+    const suiteKeys = cleanSuites
+      .map((s) => mapSuiteIdToClientMasterKey(s))
+      .filter((k): k is keyof ClientMaster['suitesActive'] => Boolean(k));
+
+    if (suiteKeys.length > 0) {
+      nextClients = nextClients.map((client) => {
+        if (!touchedClientCodes.has(client.code)) return client;
+        const nextSuitesActive = { ...client.suitesActive };
+        let changed = false;
+        for (const k of suiteKeys) {
+          if (!nextSuitesActive[k]) {
+            nextSuitesActive[k] = true;
+            changed = true;
+          }
+        }
+        if (!changed) return client;
+        syncLogs.push({
+          id: `csync-${uid()}`,
+          timestamp: now,
+          clientId: client.clientId,
+          clientCode: client.code,
+          clientName: client.name,
+          action: 'Update Sync',
+          suitesSynced: suiteKeys.map((k) => k.toUpperCase()),
+          status: 'Success',
+          retryCount: 0,
+          actor,
+        });
+        return {
+          ...client,
+          suitesActive: nextSuitesActive,
+          lastSyncedAt: now,
+          syncState: 'Synced',
+          updatedAt: now,
+        };
+      });
+      const synced = syncClientsAndDeductors(nextDeductors, nextClients);
+      nextClients = synced.clients;
+      nextDeductors = synced.deductors;
+    }
+  }
+
+  return {
+    ...prev,
+    centralDocuments: nextCentralDocs,
+    documentAuditLogs: nextAudits,
+    clients: nextClients,
+    deductors: nextDeductors,
+    ...(syncLogs.length > 0
+      ? { clientSyncLogs: [...syncLogs, ...(prev.clientSyncLogs || [])].slice(0, 300) }
+      : {}),
+  };
+}
+
+export function revokeCentralDocSuiteAccess(
+  prev: AppState,
+  params: {
+    documentId: string;
+    suiteId: ManagedSuiteId;
+    actorName?: string;
+    reason?: string;
+  }
+): AppState {
+  const actor = params.actorName || 'Practice Admin';
+  const now = new Date().toISOString();
+  const targetDoc = (prev.centralDocuments || []).find((d) => d.id === params.documentId);
+  if (!targetDoc) return prev;
+
+  const nextDocs = (prev.centralDocuments || []).map((doc) => {
+    if (doc.id !== params.documentId) return doc;
+    const grants = (doc.sharedWithSuites || []).map((g) =>
+      g.suiteId === params.suiteId
+        ? {
+            ...g,
+            revoked: true,
+            revokedBy: actor,
+            revokedAt: now,
+            updatedAt: now,
+          }
+        : g
+    );
+    return {
+      ...doc,
+      sharedWithSuites: grants,
+      updatedAt: now,
+    };
+  });
+
+  const suiteLabel =
+    SUITE_REGISTRY.find((r) => r.id === params.suiteId)?.shortName || params.suiteId;
+  const nextAudits = appendDocAudit(prev.documentAuditLogs, {
+    documentId: targetDoc.id,
+    clientId: targetDoc.clientId,
+    clientCode: targetDoc.clientCode,
+    fileName: targetDoc.fileName,
+    action: 'Access Revoked',
+    actor,
+    details: `Revoked access for ${suiteLabel}${params.reason ? ` — ${params.reason}` : ''}`,
+  });
+
+  return {
+    ...prev,
+    centralDocuments: nextDocs,
+    documentAuditLogs: nextAudits,
+  };
+}
+
+export function getActiveGrantForSuite(
+  doc: CentralDocumentRecord,
+  suiteId: ManagedSuiteId,
+  currentUser?: Pick<AppUser, 'role'> | null,
+  todayDateIso = new Date().toISOString().slice(0, 10)
+): SuiteDocumentShareGrant | undefined {
+  if (!doc || doc.isArchived || doc.approvalStatus === 'Rejected') return undefined;
+  const grant = (doc.sharedWithSuites || []).find((g) => g.suiteId === suiteId);
+  if (!grant || grant.revoked) return undefined;
+  if (grant.expiresAt && grant.expiresAt.trim() && grant.expiresAt.slice(0, 10) < todayDateIso) {
+    return undefined;
+  }
+  if (
+    grant.allowedRoles &&
+    grant.allowedRoles.length > 0 &&
+    currentUser &&
+    currentUser.role !== 'Super Admin' &&
+    currentUser.role !== 'Admin' &&
+    !grant.allowedRoles.includes(currentUser.role)
+  ) {
+    return undefined;
+  }
+  return grant;
+}
+
+export function getSharedDocumentsForSuite(
+  state: AppState,
+  suiteId: ManagedSuiteId,
+  options?: {
+    clientCode?: string;
+    currentUser?: AppUser | null;
+    includeAllClients?: boolean;
+    todayDateIso?: string;
+  }
+): Array<{ doc: CentralDocumentRecord; grant: SuiteDocumentShareGrant }> {
+  const today = options?.todayDateIso || new Date().toISOString().slice(0, 10);
+  const docs = state.centralDocuments || [];
+  const results: Array<{ doc: CentralDocumentRecord; grant: SuiteDocumentShareGrant }> = [];
+
+  // Resolve client allocation scope cleanly inline without circular imports
+  const user = options?.currentUser;
+  let allowedClients: 'ALL' | Set<string> = 'ALL';
+  if (user && user.role !== 'Super Admin') {
+    const isClientPortal =
+      user.designationTemplate === 'client_login' ||
+      String(user.designation || '').toLowerCase() === 'client login';
+    const alloc = user.clientAllocation;
+    if (isClientPortal || alloc?.mode === 'selected') {
+      const codes = alloc?.clientCodes?.length ? alloc.clientCodes : user.allowedClientCodes || [];
+      allowedClients = new Set(codes.map((c) => String(c).trim().toUpperCase()).filter(Boolean));
+    } else if (!alloc && user.role !== 'Admin') {
+      const codes = user.allowedClientCodes || [];
+      allowedClients = new Set(codes.map((c) => String(c).trim().toUpperCase()).filter(Boolean));
+    } else if (alloc?.mode === 'group') {
+      const groupIds = new Set((alloc.clientGroupIds || []).map((g) => String(g).trim()));
+      const out = new Set<string>();
+      (state.clientGroups || []).forEach((g) => {
+        if (groupIds.has(g.id) || groupIds.has(g.groupName)) {
+          (g.memberClientCodes || []).forEach((c) => out.add(String(c).trim().toUpperCase()));
+        }
+      });
+      (state.clients || []).forEach((cl) => {
+        if (cl.relationshipMeta?.clientGroupName && groupIds.has(cl.relationshipMeta.clientGroupName)) {
+          out.add(String(cl.code).trim().toUpperCase());
+        }
+      });
+      allowedClients = out;
+    } else if (alloc?.mode === 'department') {
+      const depts = new Set((alloc.departments || []).map((d) => String(d).trim().toLowerCase()).filter(Boolean));
+      const out = new Set<string>();
+      (state.clients || []).forEach((cl) => {
+        const cats = [cl.category, cl.constitutionCategory, cl.relationshipMeta?.clientGroupName]
+          .filter(Boolean)
+          .map((x) => String(x).trim().toLowerCase());
+        if (cats.some((cat) => depts.has(cat))) out.add(String(cl.code).trim().toUpperCase());
+      });
+      allowedClients = out;
+    } else if (alloc?.mode === 'assigned_only') {
+      const tokens = new Set(
+        [user.id, user.name, user.username, user.empCode]
+          .filter(Boolean)
+          .map((v) => String(v).trim().toLowerCase())
+      );
+      const out = new Set<string>();
+      (state.clients || []).forEach((cl) => {
+        const rel = cl.relationshipMeta;
+        if (!rel) return;
+        const articlesList = Array.isArray(rel.assignedArticles)
+          ? rel.assignedArticles
+          : typeof rel.assignedArticles === 'string'
+          ? rel.assignedArticles.split(/[,;|]/).map((s) => s.trim()).filter(Boolean)
+          : [];
+        const assigned = [rel.assignedManager, rel.assignedTeamLeader, rel.relationshipManager, ...articlesList]
+          .filter(Boolean)
+          .map((x) => String(x).trim().toLowerCase());
+        if (assigned.some((a) => tokens.has(a))) out.add(String(cl.code).trim().toUpperCase());
+      });
+      allowedClients = out;
+    }
+  }
+
+  for (const doc of docs) {
+    if (
+      !options?.includeAllClients &&
+      options?.clientCode &&
+      options.clientCode !== 'GENERAL' &&
+      doc.clientCode !== options.clientCode
+    ) {
+      continue;
+    }
+    if (
+      allowedClients !== 'ALL' &&
+      !allowedClients.has(String(doc.clientCode || '').trim().toUpperCase())
+    ) {
+      continue;
+    }
+    const grant = getActiveGrantForSuite(doc, suiteId, user, today);
+    if (!grant) continue;
+    results.push({ doc, grant });
+  }
+
+  return results.sort((a, b) => (b.grant.updatedAt || b.grant.sharedAt).localeCompare(a.grant.updatedAt || a.grant.sharedAt));
+}
+
+export function recordCentralDocSuiteAction(
+  prev: AppState,
+  params: {
+    documentId: string;
+    suiteId: ManagedSuiteId;
+    action: 'Viewed' | 'Downloaded' | 'Suite Imported';
+    actorName?: string;
+    notes?: string;
+  }
+): AppState {
+  const doc = (prev.centralDocuments || []).find((d) => d.id === params.documentId);
+  if (!doc) return prev;
+  const actor = params.actorName || 'Suite Operator';
+  const suiteLabel = SUITE_REGISTRY.find((r) => r.id === params.suiteId)?.shortName || params.suiteId;
+  return {
+    ...prev,
+    documentAuditLogs: appendDocAudit(prev.documentAuditLogs, {
+      documentId: doc.id,
+      clientId: doc.clientId,
+      clientCode: doc.clientCode,
+      fileName: doc.fileName,
+      action: params.action,
+      actor,
+      details: `${params.action} inside ${suiteLabel} Suite${params.notes ? ` · ${params.notes}` : ''}`,
+    }),
+  };
+}
+
 

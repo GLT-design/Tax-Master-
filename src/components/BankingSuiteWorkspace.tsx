@@ -12,10 +12,17 @@ import {
   PortalDiagnosticLog,
 } from '../types';
 import { fmtD, money, todayISO, uid } from '../utils/tds';
+import { BankStatementUploadMetadata } from '../types';
 import {
   autoMatchBankWithVouchers,
   parseBankStatementArrayBuffer,
 } from '../utils/accountingEngine';
+import {
+  applyBankStatementUploadMode,
+  extractBankStatementFromPdfStages,
+  parseBankStatementBufferUnified,
+} from '../utils/enterpriseAccountingEngine';
+import { BankReconciliationCentre } from './accounting/BankReconciliationCentre';
 import {
   ACCOUNT_AGGREGATOR_FIPS,
   INDIAN_BANK_DIRECTORY,
@@ -39,6 +46,7 @@ import {
   unpackSuiteFiles,
   UploadQueueRow,
 } from '../utils/suiteUploadKit';
+import { registerRecognizedUploadIntoState } from '../utils/documentRepositoryEngine';
 import {
   AlertTriangle,
   Bot,
@@ -191,6 +199,8 @@ export const BankingSuiteWorkspace: React.FC<BankingSuiteWorkspaceProps> = ({
     detectedIfsc: string | null;
     detectedPeriod: string | null;
     passwordHint?: string;
+    stageUsed?: string;
+    uploadMeta?: BankStatementUploadMetadata;
     totalRows?: number;
     totalDebit?: number;
     totalCredit?: number;
@@ -198,6 +208,14 @@ export const BankingSuiteWorkspace: React.FC<BankingSuiteWorkspaceProps> = ({
     autoCreatedBankName?: string;
   } | null>(null);
   const [brsFilter, setBrsFilter] = useState<'all' | 'reconciled' | 'partial' | 'unmatched'>('all');
+  const [uploadMode, setUploadMode] = useState<'New' | 'Replace Existing' | 'Merge'>('New');
+  const [stagingPage, setStagingPage] = useState(1);
+  const [stagingSearch, setStagingSearch] = useState('');
+  const [pendingPdfUnlock, setPendingPdfUnlock] = useState<{
+    file: File;
+    errorMessage?: string;
+  } | null>(null);
+  const [pdfPasswordInput, setPdfPasswordInput] = useState('');
 
   const [newAcc, setNewAcc] = useState<Partial<BankAccountRecord>>({
     accountHolderName: '',
@@ -500,9 +518,14 @@ export const BankingSuiteWorkspace: React.FC<BankingSuiteWorkspaceProps> = ({
   const handleCsvExcelUpload = async (file: File) => {
     try {
       const buffer = await file.arrayBuffer();
-      const wb = XLSX.read(new Uint8Array(buffer), { type: 'array' });
-      const firstSheet = wb.Sheets[wb.SheetNames[0]];
-      const sampleText = XLSX.utils.sheet_to_csv(firstSheet).slice(0, 4000);
+      const lower = file.name.toLowerCase();
+      let sampleText = '';
+      if (lower.endsWith('.csv') || lower.endsWith('.tsv') || lower.endsWith('.txt') || lower.endsWith('.ofx') || lower.endsWith('.mt940') || lower.endsWith('.sta')) {
+        sampleText = new TextDecoder('utf-8', { fatal: false }).decode(buffer.slice(0, 6000));
+      } else {
+        const wb = XLSX.read(new Uint8Array(buffer), { type: 'array' });
+        sampleText = wb.SheetNames.map((n) => XLSX.utils.sheet_to_csv(wb.Sheets[n])).join('\n').slice(0, 6000);
+      }
       const detection = detectBankFromStatementText(`${file.name}\n${sampleText}`, customBanks);
 
       let autoCreatedBank: BankAccountRecord | null = null;
@@ -516,45 +539,66 @@ export const BankingSuiteWorkspace: React.FC<BankingSuiteWorkspaceProps> = ({
 
       const targetClientCode = activeClient || targetBank.code;
       const batchId = `bat-${uid()}`;
-      const { lines: parsedLines, duplicatesDetected } = parseBankStatementArrayBuffer({
+      const clientRules = (state.clientLedgerMappingRules || []).filter((r) => r.code === targetClientCode);
+      const parsed = parseBankStatementBufferUnified({
         buffer,
+        fileName: file.name,
         clientCode: targetClientCode,
         fy: activeFy,
         bankAccountId: targetBank.id,
         batchId,
         existingLines: state.bankStatementLines || [],
+        clientRules,
       });
 
-      if (parsedLines.length === 0) {
-        notify('No transaction rows detected in spreadsheet', 'warning');
+      let enrichedLines = parsed.lines;
+      let dupCount = parsed.duplicatesDetected;
+      let sourceMethod: BankImportStagingBatch['sourceMethod'] = parsed.sourceMethod;
+
+      if (enrichedLines.length === 0) {
+        // Backward-compatible spreadsheet fallback
+        const fallback = parseBankStatementArrayBuffer({
+          buffer,
+          clientCode: targetClientCode,
+          fy: activeFy,
+          bankAccountId: targetBank.id,
+          batchId,
+          existingLines: state.bankStatementLines || [],
+        });
+        enrichedLines = fallback.lines.map((ln) => ({ ...ln, originalNarration: ln.originalNarration || ln.narration }));
+        dupCount = fallback.duplicatesDetected;
+      }
+
+      if (enrichedLines.length === 0) {
+        notify('No transaction rows detected in file', 'warning');
         return;
       }
 
-      const enrichedLines: BankStatementLine[] = parsedLines.map((ln) => {
-        const cls = classifyTransactionModeAndCategory(ln.narration, ln.debit, ln.credit);
-        const keepExistingCat = ln.suggestedCategory && ln.suggestedCategory !== 'General';
-        return {
-          ...ln,
-          suggestedCategory: keepExistingCat ? ln.suggestedCategory : `${cls.mode} · ${cls.category}`,
-          suggestedLedger:
-            ln.suggestedLedger && ln.suggestedLedger !== 'Suspense / Unclassified Clearing'
-              ? ln.suggestedLedger
-              : cls.suggestedLedger,
-          aiConfidence: ln.aiConfidence ?? cls.confidence,
-        };
+      const modeRes = applyBankStatementUploadMode({
+        mode: uploadMode,
+        newLines: enrichedLines,
+        existingLines: state.bankStatementLines || [],
+        bankAccountId: targetBank.id,
+        fy: activeFy,
+        clientCode: targetClientCode,
       });
 
-      const totalDebit = enrichedLines.reduce((s, l) => s + Number(l.debit || 0), 0);
-      const totalCredit = enrichedLines.reduce((s, l) => s + Number(l.credit || 0), 0);
-      const integrity = validateBankStatementIntegrity(enrichedLines, targetBank.openingBalance);
+      const uploadMeta: BankStatementUploadMetadata = {
+        ...parsed.metadata,
+        uploadMode,
+        bankName: parsed.metadata.bankName !== 'Unknown / Custom Bank' ? parsed.metadata.bankName : targetBank.bankName,
+        uploadedBy: currentUser,
+      };
 
       setDetectedBanner({
         fileName: file.name,
         ...detection,
+        stageUsed: `${parsed.metadata.fileFormat} · Mode: ${uploadMode}`,
+        uploadMeta,
         totalRows: enrichedLines.length,
-        totalDebit,
-        totalCredit,
-        closingBalance: integrity.statementClosingBalance,
+        totalDebit: uploadMeta.totalDebits,
+        totalCredit: uploadMeta.totalCredits,
+        closingBalance: uploadMeta.closingBalance,
         autoCreatedBankName: autoCreatedBank ? autoCreatedBank.bankName : undefined,
       });
 
@@ -565,12 +609,13 @@ export const BankingSuiteWorkspace: React.FC<BankingSuiteWorkspaceProps> = ({
         fy: activeFy,
         bankAccountId: targetBank.id,
         fileName: file.name,
-        sourceMethod: 'CSV / Excel',
-        totalLines: enrichedLines.length,
-        duplicatesDetected,
+        sourceMethod,
+        uploadMode,
+        totalLines: modeRes.addedCount,
+        duplicatesDetected: dupCount,
         status: 'Staged for Review',
-        notes: `${enrichedLines.length} rows staged · ${duplicatesDetected} duplicates flagged · ${
-          integrity.openingPlusDeltaMatchesClosing ? 'Balance math verified' : `Delta variance ₹${integrity.balanceMismatchAmount}`
+        notes: `${modeRes.addedCount} rows (${uploadMode}) · ${modeRes.skippedDuplicateCount} skipped/dup · ${
+          uploadMeta.balanceEquationValid ? 'Balance math verified' : `Delta variance ₹${uploadMeta.balanceVariance}`
         }`,
       };
 
@@ -578,51 +623,176 @@ export const BankingSuiteWorkspace: React.FC<BankingSuiteWorkspaceProps> = ({
         setSelectedBankId(autoCreatedBank.id);
       }
 
+      setStagingPage(1);
       onMutateBanking(
         (prev) => ({
           ...prev,
-          bankStatementLines: [...enrichedLines, ...(prev.bankStatementLines || [])],
+          bankStatementLines: modeRes.mergedAllLines,
           bankImportBatches: [batch, ...(prev.bankImportBatches || [])],
+          bankUploadMetas: [uploadMeta, ...(prev.bankUploadMetas || [])],
           bankAccounts: autoCreatedBank
             ? [autoCreatedBank, ...(prev.bankAccounts || [])]
             : (prev.bankAccounts || []).map((b) =>
                 b.id === targetBank.id ? { ...b, lastImportDate: todayISO() } : b
               ),
         }),
-        `Staged ${enrichedLines.length} statement lines from ${file.name} (${detection.detectedBankName || targetBank.bankName})`
+        `Staged ${modeRes.addedCount} statement lines (${uploadMode}) from ${file.name}`
       );
       notify('Statement Staged for Human Review', 'success', batch.notes);
       onChangeTab('import');
     } catch (err: any) {
-      notify('Statement Parse Failed', 'error', err?.message || 'Unable to parse spreadsheet');
+      notify('Statement Parse Failed', 'error', err?.message || 'Unable to parse spreadsheet/statement');
     }
   };
 
-  const handleAiPdfImageUpload = async (file: File) => {
+  const handleAiPdfImageUpload = async (file: File, password?: string) => {
     setAiBusy(true);
     try {
       const arrayBuf = await file.arrayBuffer();
       const bytes = new Uint8Array(arrayBuf);
-      // Detect PDF encryption markers cleanly before server call
-      let passwordHint: string | undefined;
-      if (file.name.toLowerCase().endsWith('.pdf')) {
-        const headerSlice = new TextDecoder('latin1').decode(bytes.slice(0, Math.min(bytes.length, 32768)));
-        if (headerSlice.includes('/Encrypt')) {
-          passwordHint =
-            'This PDF appears password-protected (/Encrypt trailer detected). Export an unlocked PDF from NetBanking or download CSV/Excel directly for instant zero-error parsing.';
-          setDetectedBanner({
-            fileName: file.name,
-            detectedBankName: activeBank?.bankName || null,
-            detectedIfsc: activeBank?.ifscCode || null,
-            detectedPeriod: null,
-            passwordHint,
+      const isPdf = file.name.toLowerCase().endsWith('.pdf');
+      const targetBankPre = activeBank || createAutoBankRecord(undefined, undefined, file.name);
+      const targetClientCode = activeClient || targetBankPre.code;
+      const clientRules = (state.clientLedgerMappingRules || []).filter((r) => r.code === targetClientCode);
+      const batchId = `aibat-${uid()}`;
+
+      if (isPdf) {
+        const pdfResult = await extractBankStatementFromPdfStages({
+          buffer: arrayBuf,
+          fileName: file.name,
+          clientCode: targetClientCode,
+          fy: activeFy,
+          bankAccountId: targetBankPre.id,
+          batchId,
+          existingLines: state.bankStatementLines || [],
+          clientRules,
+          password,
+          onStageBOcrFallback: async () => {
+            const base64Data = bytesToBase64Chunked(bytes);
+            const res = await aiExtractBankStatement({
+              base64Data,
+              mimeType: 'application/pdf',
+              bankName: targetBankPre.bankName || 'Indian Bank Statement',
+            });
+            if (!res.success || !res.transactions) {
+              throw new Error(res.error || 'Gemini Vision OCR extraction failed.');
+            }
+            return {
+              lines: res.transactions.map((t) => ({
+                txnDate: t.txnDate || todayISO(),
+                narration: t.narration || '',
+                referenceNo: t.referenceNo || '',
+                debit: Number(t.debit || 0),
+                credit: Number(t.credit || 0),
+                closingBalance: Number(t.closingBalance || 0),
+              })),
+            };
+          },
+        });
+
+        if (pdfResult.status === 'password_required' || pdfResult.status === 'incorrect_password') {
+          setPendingPdfUnlock({
+            file,
+            errorMessage: pdfResult.errorMessage,
           });
+          notify('PDF Password Required', 'warning', pdfResult.errorMessage || 'Enter password to unlock PDF.');
+          return { ok: false, error: pdfResult.errorMessage, rowsCount: 0 };
         }
+
+        if (pdfResult.status !== 'ok' || pdfResult.lines.length === 0) {
+          notify('PDF Extraction Notice', 'error', pdfResult.errorMessage || 'No transactions found in PDF.');
+          return { ok: false, error: pdfResult.errorMessage || 'No transactions found', rowsCount: 0 };
+        }
+
+        setPendingPdfUnlock(null);
+        setPdfPasswordInput('');
+
+        const detection = detectBankFromStatementText(
+          `${file.name} ${pdfResult.metadata?.bankName || ''} ${pdfResult.lines.slice(0, 6).map((l) => l.narration).join(' ')}`,
+          customBanks
+        );
+
+        let autoCreatedBank: BankAccountRecord | null = null;
+        const targetBank =
+          activeBank ||
+          (autoCreatedBank = {
+            ...targetBankPre,
+            bankName: detection.detectedBankName || pdfResult.metadata?.bankName || targetBankPre.bankName,
+            ifscCode: detection.detectedIfsc || pdfResult.metadata?.ifscCode || targetBankPre.ifscCode,
+          });
+
+        const fixedLines = pdfResult.lines.map((l) => ({ ...l, bankAccountId: targetBank.id }));
+        const modeRes = applyBankStatementUploadMode({
+          mode: uploadMode,
+          newLines: fixedLines,
+          existingLines: state.bankStatementLines || [],
+          bankAccountId: targetBank.id,
+          fy: activeFy,
+          clientCode: targetClientCode,
+        });
+
+        const uploadMeta: BankStatementUploadMetadata = {
+          ...(pdfResult.metadata as BankStatementUploadMetadata),
+          bankAccountId: targetBank.id,
+          uploadMode,
+          uploadedBy: currentUser,
+        };
+
+        setDetectedBanner({
+          fileName: file.name,
+          ...detection,
+          stageUsed: `${pdfResult.stageUsed} · ${pdfResult.pageCount} page(s) · Mode: ${uploadMode}`,
+          uploadMeta,
+          totalRows: modeRes.addedCount,
+          totalDebit: uploadMeta.totalDebits,
+          totalCredit: uploadMeta.totalCredits,
+          closingBalance: uploadMeta.closingBalance,
+          autoCreatedBankName: autoCreatedBank ? autoCreatedBank.bankName : undefined,
+        });
+
+        const batch: BankImportStagingBatch = {
+          id: batchId,
+          timestamp: new Date().toISOString(),
+          code: targetClientCode,
+          fy: activeFy,
+          bankAccountId: targetBank.id,
+          fileName: file.name,
+          sourceMethod:
+            pdfResult.stageUsed === 'Stage A (PDF.js Native Text)'
+              ? 'PDF.js Native Text'
+              : 'Gemini AI PDF/Image OCR',
+          uploadMode,
+          totalLines: modeRes.addedCount,
+          duplicatesDetected: pdfResult.duplicatesDetected,
+          status: 'Staged for Review',
+          notes: `${pdfResult.stageUsed} extracted ${modeRes.addedCount} line(s) across ${pdfResult.pageCount} page(s)`,
+        };
+
+        if (autoCreatedBank) setSelectedBankId(autoCreatedBank.id);
+        setStagingPage(1);
+
+        onMutateBanking(
+          (prev) => ({
+            ...prev,
+            bankStatementLines: modeRes.mergedAllLines,
+            bankImportBatches: [batch, ...(prev.bankImportBatches || [])],
+            bankUploadMetas: [uploadMeta, ...(prev.bankUploadMetas || [])],
+            bankAccounts: autoCreatedBank
+              ? [autoCreatedBank, ...(prev.bankAccounts || [])]
+              : (prev.bankAccounts || []).map((b) =>
+                  b.id === targetBank.id ? { ...b, lastImportDate: todayISO() } : b
+                ),
+          }),
+          `Extracted ${modeRes.addedCount} bank lines from ${file.name} via ${pdfResult.stageUsed}`
+        );
+        notify('PDF Statement Extracted', 'success', batch.notes);
+        onChangeTab('import');
+        return { ok: true, rowsCount: modeRes.addedCount };
       }
 
+      // Image OCR path
       const base64Data = bytesToBase64Chunked(bytes);
-      const mimeType = file.type || (file.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/png');
-
+      const mimeType = file.type || 'image/png';
       const res = await aiExtractBankStatement({
         base64Data,
         mimeType,
@@ -630,9 +800,8 @@ export const BankingSuiteWorkspace: React.FC<BankingSuiteWorkspaceProps> = ({
       });
 
       if (!res.success || !res.transactions) {
-        const errText =
-          passwordHint || res.error || 'Ensure GEMINI_API_KEY is configured or upload an unlocked CSV/Excel statement.';
-        notify('PDF / OCR Extraction Notice', 'error', errText);
+        const errText = res.error || 'Ensure GEMINI_API_KEY is configured for image OCR.';
+        notify('Image OCR Extraction Notice', 'error', errText);
         return { ok: false, error: errText, rowsCount: 0 };
       }
 
@@ -640,32 +809,16 @@ export const BankingSuiteWorkspace: React.FC<BankingSuiteWorkspaceProps> = ({
         `${file.name} ${res.summary || ''} ${res.transactions.map((t) => t.narration).slice(0, 6).join(' ')}`,
         customBanks
       );
-
       let autoCreatedBank: BankAccountRecord | null = null;
       const targetBank =
         activeBank ||
-        (autoCreatedBank = createAutoBankRecord(
-          detection.detectedBankName,
-          detection.detectedIfsc,
-          file.name
-        ));
-      const targetClientCode = activeClient || targetBank.code;
+        (autoCreatedBank = createAutoBankRecord(detection.detectedBankName, detection.detectedIfsc, file.name));
 
-      const batchId = `aibat-${uid()}`;
-      const existingFps = new Set(
-        (state.bankStatementLines || [])
-          .filter((l) => l.bankAccountId === targetBank.id)
-          .map((l) => `${l.txnDate}|${l.debit.toFixed(2)}|${l.credit.toFixed(2)}|${l.referenceNo.toLowerCase()}`)
-      );
-
-      let dupCount = 0;
       const staged: BankStatementLine[] = res.transactions.map((tx) => {
         const debitVal = Number(tx.debit || 0);
         const creditVal = Number(tx.credit || 0);
-        const fp = `${tx.txnDate}|${debitVal.toFixed(2)}|${creditVal.toFixed(2)}|${(tx.referenceNo || '').toLowerCase()}`;
-        const isDup = existingFps.has(fp);
-        if (isDup) dupCount++;
-        const cls = classifyTransactionModeAndCategory(tx.narration || '', debitVal, creditVal);
+        const orig = tx.narration || '';
+        const cls = classifyTransactionModeAndCategory(orig, debitVal, creditVal);
         return {
           id: `bsl-ai-${uid()}`,
           code: targetClientCode,
@@ -673,7 +826,9 @@ export const BankingSuiteWorkspace: React.FC<BankingSuiteWorkspaceProps> = ({
           bankAccountId: targetBank.id,
           batchId,
           txnDate: tx.txnDate || todayISO(),
-          narration: tx.narration || '',
+          narration: orig,
+          originalNarration: orig,
+          aiInterpretation: `${cls.mode} · ${cls.category}`,
           referenceNo: tx.referenceNo || '',
           debit: debitVal,
           credit: creditVal,
@@ -681,26 +836,25 @@ export const BankingSuiteWorkspace: React.FC<BankingSuiteWorkspaceProps> = ({
           suggestedLedger: tx.suggestedLedger || cls.suggestedLedger,
           suggestedCategory: tx.suggestedCategory || `${cls.mode} · ${cls.category}`,
           aiConfidence: tx.confidence ?? cls.confidence,
-          reviewStatus: isDup ? 'Rejected' : 'Pending Review',
+          classificationStatus: (tx.confidence ?? cls.confidence) >= 0.9 ? 'Automatically Classified – High Confidence' : 'Suggested – Review Required',
+          reviewStatus: 'Pending Review',
           reconStatus: 'Unmatched',
-          remarks: isDup ? 'Duplicate transaction detected on PDF/Image import' : 'Extracted via Gemini AI — Review before posting',
+          reconStatus14: 'Unmatched (Bank Only)',
+          remarks: 'Extracted via Vision OCR — Review before posting',
         };
       });
 
-      const totalDebit = staged.reduce((s, l) => s + Number(l.debit || 0), 0);
-      const totalCredit = staged.reduce((s, l) => s + Number(l.credit || 0), 0);
-      const lastClosing = staged[staged.length - 1]?.closingBalance || 0;
-
-      setDetectedBanner({
-        fileName: file.name,
-        ...detection,
-        passwordHint,
-        totalRows: staged.length,
-        totalDebit,
-        totalCredit,
-        closingBalance: lastClosing,
-        autoCreatedBankName: autoCreatedBank ? autoCreatedBank.bankName : undefined,
+      const modeRes = applyBankStatementUploadMode({
+        mode: uploadMode,
+        newLines: staged,
+        existingLines: state.bankStatementLines || [],
+        bankAccountId: targetBank.id,
+        fy: activeFy,
+        clientCode: targetClientCode,
       });
+
+      if (autoCreatedBank) setSelectedBankId(autoCreatedBank.id);
+      setStagingPage(1);
 
       const batch: BankImportStagingBatch = {
         id: batchId,
@@ -710,20 +864,17 @@ export const BankingSuiteWorkspace: React.FC<BankingSuiteWorkspaceProps> = ({
         bankAccountId: targetBank.id,
         fileName: file.name,
         sourceMethod: 'Gemini AI PDF/Image OCR',
-        totalLines: staged.length,
-        duplicatesDetected: dupCount,
+        uploadMode,
+        totalLines: modeRes.addedCount,
+        duplicatesDetected: modeRes.skippedDuplicateCount,
         status: 'Staged for Review',
-        notes: res.summary || `AI extracted ${staged.length} transactions for human review`,
+        notes: res.summary || `OCR extracted ${modeRes.addedCount} transactions`,
       };
-
-      if (autoCreatedBank) {
-        setSelectedBankId(autoCreatedBank.id);
-      }
 
       onMutateBanking(
         (prev) => ({
           ...prev,
-          bankStatementLines: [...staged, ...(prev.bankStatementLines || [])],
+          bankStatementLines: modeRes.mergedAllLines,
           bankImportBatches: [batch, ...(prev.bankImportBatches || [])],
           bankAccounts: autoCreatedBank
             ? [autoCreatedBank, ...(prev.bankAccounts || [])]
@@ -731,11 +882,11 @@ export const BankingSuiteWorkspace: React.FC<BankingSuiteWorkspaceProps> = ({
                 b.id === targetBank.id ? { ...b, lastImportDate: todayISO() } : b
               ),
         }),
-        `Extracted ${staged.length} bank lines from ${file.name} (Staged)`
+        `Extracted ${modeRes.addedCount} bank lines from image ${file.name}`
       );
-      notify('PDF / Image Extraction Staged', 'success', `${staged.length} rows staged for human verification.`);
+      notify('Image OCR Extraction Staged', 'success', `${modeRes.addedCount} rows staged.`);
       onChangeTab('import');
-      return { ok: true, rowsCount: staged.length };
+      return { ok: true, rowsCount: modeRes.addedCount };
     } catch (err: any) {
       const errMsg = err?.message || 'Unexpected upload error';
       notify('AI Bank Statement Import Failed', 'error', errMsg);
@@ -754,7 +905,11 @@ export const BankingSuiteWorkspace: React.FC<BankingSuiteWorkspaceProps> = ({
     if (raw.length === 0) return;
 
     const { items, skipped } = await unpackSuiteFiles(raw, {
-      allowedExtensions: ['csv', 'xlsx', 'xls', 'pdf', 'png', 'jpg', 'jpeg', 'webp'],
+      allowedExtensions: [
+        'csv', 'tsv', 'txt', 'xls', 'xlsx', 'xlsm', 'ods',
+        'ofx', 'qfx', 'mt940', 'sta', '940',
+        'pdf', 'png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'tif', 'tiff',
+      ],
       unpackZip: true,
     });
 
@@ -787,6 +942,7 @@ export const BankingSuiteWorkspace: React.FC<BankingSuiteWorkspaceProps> = ({
     setAiBusy(true);
 
     try {
+      const structuredExts = new Set(['csv', 'tsv', 'txt', 'xls', 'xlsx', 'xlsm', 'ods', 'ofx', 'qfx', 'mt940', 'sta', '940']);
       for (let i = 0; i < items.length; i++) {
         const item = items[i];
         const rowId = queueRows[i].id;
@@ -801,17 +957,17 @@ export const BankingSuiteWorkspace: React.FC<BankingSuiteWorkspaceProps> = ({
 
         updateBankQueueRow(rowId, {
           stage: 'parsing',
-          stageLabel: 'Parsing Statement...',
+          stageLabel: 'Extracting Statement...',
           vaultFileId: vaultRes.meta?.fileId,
           vaultStatus: vaultRes.ok ? 'stored' : 'failed',
         });
 
-        if (item.extension === 'csv' || item.extension === 'xlsx' || item.extension === 'xls') {
+        if (structuredExts.has(item.extension)) {
           await handleCsvExcelUpload(item.file);
           updateBankQueueRow(rowId, {
             stage: 'done',
             stageLabel: 'Staged',
-            detail: 'Parsed & staged for human review',
+            detail: `Parsed natively (${uploadMode})`,
             vaultFileId: vaultRes.meta?.fileId,
             vaultStatus: vaultRes.ok ? 'stored' : 'failed',
           });
@@ -819,7 +975,7 @@ export const BankingSuiteWorkspace: React.FC<BankingSuiteWorkspaceProps> = ({
           const ocrRes = await handleAiPdfImageUpload(item.file);
           updateBankQueueRow(rowId, {
             stage: ocrRes?.ok ? 'done' : 'error',
-            stageLabel: ocrRes?.ok ? 'OCR Staged' : 'OCR Error',
+            stageLabel: ocrRes?.ok ? 'Staged' : 'Action Needed',
             detail: ocrRes?.ok
               ? `${ocrRes.rowsCount} transaction(s) staged`
               : ocrRes?.error || 'PDF/Image extraction failed',
@@ -827,6 +983,27 @@ export const BankingSuiteWorkspace: React.FC<BankingSuiteWorkspaceProps> = ({
             vaultStatus: vaultRes.ok ? 'stored' : 'failed',
           });
         }
+
+        const operatorUser = state.appUsers?.[0];
+        onMutateBanking((prev) =>
+          registerRecognizedUploadIntoState(prev, {
+            fileName: item.originalFileName,
+            mimeType: item.mimeType || 'application/octet-stream',
+            bytes: item.bytes,
+            sha256Hash: item.sha256Hash,
+            serverFileId: vaultRes.meta?.fileId,
+            originSuiteId: 'banking',
+            sourceUploader: 'Banking Statement Uploader',
+            clientCodeHint: activeClient && activeClient !== 'GENERAL' ? activeClient : undefined,
+            fyHint: activeFy,
+            actorName: currentUser,
+            actorUserId: operatorUser?.id,
+            hints: {
+              ifsc: activeBank?.ifscCode || undefined,
+            },
+            remarks: `Bank Statement (${activeBank?.bankName || item.originalFileName.split('.').pop()?.toUpperCase() || 'FILE'})`,
+          }).nextState
+        );
       }
     } finally {
       setAiBusy(false);
@@ -1223,15 +1400,21 @@ export const BankingSuiteWorkspace: React.FC<BankingSuiteWorkspaceProps> = ({
     notify('Bank Tax & Challan Recon CSV exported', 'success');
   };
 
-  const tabs = [
-    { id: 'dashboard', label: 'Banking Overview', icon: LayoutDashboard },
-    { id: 'accounts', label: `Accounts & Bank Directory (${accounts.length})`, icon: Landmark },
-    { id: 'portal_access', label: 'Bank Portal Access', icon: Globe },
-    { id: 'aa_integration', label: `Account Aggregator (${clientAaConsents.filter((c) => c.consentStatus === 'Active').length})`, icon: KeyRound },
-    { id: 'import', label: 'Statement Import & Integrity', icon: Upload },
-    { id: 'brs', label: 'Smart BRS Engine', icon: RefreshCw },
-    { id: 'reports', label: 'Formal BRS Reports', icon: FileSpreadsheet },
-    { id: 'tax_recon', label: 'Income Tax & Challan Recon', icon: Scale },
+  const tabs: Array<{ id: string; group?: string; label: string; badge?: number | string; icon: any }> = [
+    { id: 'dashboard', group: 'Accounts & Access', label: 'Banking Overview', icon: LayoutDashboard },
+    { id: 'accounts', group: 'Accounts & Access', label: 'Accounts & Directory', badge: accounts.length, icon: Landmark },
+    { id: 'portal_access', group: 'Accounts & Access', label: 'Bank Portal Access', icon: Globe },
+    {
+      id: 'aa_integration',
+      group: 'Accounts & Access',
+      label: 'Account Aggregator',
+      badge: clientAaConsents.filter((c) => c.consentStatus === 'Active').length,
+      icon: KeyRound,
+    },
+    { id: 'import', group: 'Statements & Recon', label: 'Statement Import', icon: Upload },
+    { id: 'brs', group: 'Statements & Recon', label: 'Smart BRS Engine', icon: RefreshCw },
+    { id: 'reports', group: 'Statements & Recon', label: 'Formal BRS Reports', icon: FileSpreadsheet },
+    { id: 'tax_recon', group: 'Statements & Recon', label: 'IT & Challan Recon', icon: Scale },
   ];
 
   return (
@@ -1296,7 +1479,9 @@ export const BankingSuiteWorkspace: React.FC<BankingSuiteWorkspaceProps> = ({
           const Icon = t.icon;
           return {
             id: t.id,
+            group: t.group,
             label: t.label,
+            badge: t.badge,
             icon: <Icon className="w-3.5 h-3.5" />,
           };
         })}
@@ -2038,328 +2223,377 @@ export const BankingSuiteWorkspace: React.FC<BankingSuiteWorkspaceProps> = ({
         </div>
       )}
 
-      {/* TAB 5: MULTI-FORMAT STATEMENT IMPORT, VALIDATION & HUMAN STAGING QUEUE */}
-      {activeTab === 'import' && (
-        <div className="space-y-4">
-          <SmartSuiteDropzone
-            title="Universal Bank Statement Batch Import (CSV, Excel, PDF, Scanned Images & ZIP)"
-            description="Auto-detects bank & IFSC from content, validates Opening + Credits - Debits = Closing, archives statements in Server Document Vault, flags duplicate entries, and classifies UPI/NEFT/RTGS/NACH/Charges sequentially prior to accounting posting."
-            accept=".csv,.xlsx,.xls,.pdf,image/png,image/jpeg,image/webp,.zip"
-            multiple
-            busy={aiBusy}
-            buttonLabel="Select Statements / ZIP"
-            scopeContext={`Client: ${activeClient || 'AUTO'} · Bank: ${activeBank?.bankName || 'Auto-Detect'} · FY ${activeFy}`}
-            supportedLabel="CSV / Excel (.xls, .xlsx) · PDF / Scanned OCR · ZIP archives (auto-unpacked)"
-            onFilesSelected={(files) => handleDropOrSelectFiles(files)}
-            queueRows={bankUploadQueue}
-            onClearQueue={() => setBankUploadQueue([])}
-            secondaryActions={
-              <div className="flex flex-wrap gap-2">
-                <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 text-xs font-semibold cursor-pointer whitespace-nowrap">
-                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700" /> CSV / Excel
-                  <input
-                    type="file"
-                    accept=".csv,.xlsx,.xls,.zip"
-                    multiple
-                    className="hidden"
-                    onChange={(e) => {
-                      void handleDropOrSelectFiles(e.target.files);
-                      e.target.value = '';
-                    }}
-                  />
-                </label>
-                <label className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 text-xs font-semibold cursor-pointer whitespace-nowrap ${aiBusy ? 'opacity-60 pointer-events-none' : ''}`}>
-                  <Bot className="w-3.5 h-3.5 text-indigo-700" /> {aiBusy ? 'Extracting...' : 'PDF / OCR'}
-                  <input
-                    type="file"
-                    accept=".pdf,image/png,image/jpeg,image/webp,.zip"
-                    multiple
-                    className="hidden"
-                    onChange={(e) => {
-                      void handleDropOrSelectFiles(e.target.files);
-                      e.target.value = '';
-                    }}
-                  />
-                </label>
-              </div>
-            }
-          />
+      {/* TAB 5: MULTI-FORMAT STATEMENT IMPORT, VALIDATION & PAGINATED HUMAN STAGING QUEUE */}
+      {activeTab === 'import' && (() => {
+        const filteredStaged = stagingSearch.trim()
+          ? lines.filter((l) => {
+              const q = stagingSearch.toLowerCase();
+              return (
+                (l.originalNarration || l.narration).toLowerCase().includes(q) ||
+                (l.referenceNo || '').toLowerCase().includes(q) ||
+                (l.suggestedLedger || '').toLowerCase().includes(q) ||
+                l.txnDate.includes(q)
+              );
+            })
+          : lines;
+        const pageSize = 80;
+        const totalStagingPages = Math.max(1, Math.ceil(filteredStaged.length / pageSize));
+        const safeStagingPage = Math.min(stagingPage, totalStagingPages);
+        const pagedStaged = filteredStaged.slice((safeStagingPage - 1) * pageSize, safeStagingPage * pageSize);
 
-          {detectedBanner && (
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3">
-              <div className="text-xs space-y-2">
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                  <span className="font-bold text-slate-800 dark:text-slate-100">
-                    Extracted Analysis ({detectedBanner.fileName}):
-                  </span>
-                  <span>Bank: <strong>{detectedBanner.detectedBankName || activeBank?.bankName || 'Auto-Created Bank'}</strong></span>
-                  {detectedBanner.detectedIfsc && <span className="font-mono">IFSC: <strong>{detectedBanner.detectedIfsc}</strong></span>}
-                  {detectedBanner.detectedPeriod && <span className="font-mono">Period: <strong>{detectedBanner.detectedPeriod}</strong></span>}
-                  {typeof detectedBanner.totalRows === 'number' && (
-                    <span className="font-mono tabular-nums text-emerald-700 dark:text-emerald-300 font-bold">
-                      {detectedBanner.totalRows} txn(s) · Dr {money(detectedBanner.totalDebit || 0)} · Cr {money(detectedBanner.totalCredit || 0)}
-                    </span>
-                  )}
+        return (
+          <div className="space-y-4">
+            {/* Upload Mode & Format Banner */}
+            <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="text-xs font-bold text-slate-900 dark:text-white">
+                  Statement Upload Mode &amp; Zero-Truncation Pipeline
                 </div>
-                {detectedBanner.autoCreatedBankName && (
-                  <div className="text-emerald-700 dark:text-emerald-300 font-semibold">
-                    Auto-created client bank account ledger: {detectedBanner.autoCreatedBankName}
-                  </div>
-                )}
-                {detectedBanner.passwordHint && (
-                  <div className="text-amber-700 dark:text-amber-400 font-semibold">
-                    {detectedBanner.passwordHint}
-                  </div>
-                )}
+                <div className="text-[11px] text-slate-500">
+                  Accepts PDF (Stage A native text + Stage B OCR), XLSX/XLS/XLSM/ODS (all sheets), CSV, TSV, TXT, OFX, MT940, Images &amp; ZIP.
+                </div>
+              </div>
+              <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800">
+                {(['New', 'Replace Existing', 'Merge'] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setUploadMode(m)}
+                    className={`px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
+                      uploadMode === m
+                        ? 'bg-white dark:bg-slate-900 text-[#0f2145] dark:text-[#f5d061] shadow-sm'
+                        : 'text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    {m}
+                  </button>
+                ))}
               </div>
             </div>
-          )}
 
-          {/* Mathematical Statement Integrity Verification Bar */}
-          {lines.length > 0 && (
-            <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-2 text-xs">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
-                  <ShieldCheck className="w-4 h-4 text-emerald-700" />
-                  <span>Statement Mathematical &amp; Sequence Verification</span>
+            {/* Password-Protected PDF Volatile Unlock Prompt */}
+            {pendingPdfUnlock && (
+              <div className="bg-white dark:bg-slate-900 rounded-xl border border-amber-400 dark:border-amber-600 p-4 space-y-2.5 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="font-bold text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+                    <Lock className="w-4 h-4" /> Encrypted PDF Unlock: {pendingPdfUnlock.file.name}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPendingPdfUnlock(null);
+                      setPdfPasswordInput('');
+                    }}
+                    className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
                 </div>
-                <div className="flex flex-wrap gap-3 font-mono tabular-nums">
-                  <span>Computed Closing: <strong>{money(integrityReport.computedClosingBalance)}</strong></span>
-                  <span>Statement Last Bal: <strong>{money(integrityReport.statementClosingBalance)}</strong></span>
-                  <span className={integrityReport.openingPlusDeltaMatchesClosing ? 'text-emerald-700 font-bold' : 'text-rose-700 font-bold'}>
-                    {integrityReport.openingPlusDeltaMatchesClosing
-                      ? 'Math Balanced ✓'
-                      : `Variance ₹${integrityReport.balanceMismatchAmount}`}
-                  </span>
+                <p className="text-slate-600 dark:text-slate-300">
+                  {pendingPdfUnlock.errorMessage || 'Enter PDF password to decrypt statement in memory. Passwords are never saved to disk or database.'}
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="password"
+                    value={pdfPasswordInput}
+                    onChange={(e) => setPdfPasswordInput(e.target.value)}
+                    placeholder="Enter PDF password (e.g. PAN / DOB)..."
+                    className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs w-64"
+                  />
+                  <button
+                    type="button"
+                    disabled={!pdfPasswordInput || aiBusy}
+                    onClick={() => void handleAiPdfImageUpload(pendingPdfUnlock.file, pdfPasswordInput)}
+                    className="px-4 py-1.5 rounded-lg bg-[#0f2145] text-white font-semibold disabled:opacity-40 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    Unlock &amp; Extract PDF
+                  </button>
                 </div>
               </div>
-              {(integrityReport.duplicateLinesCount > 0 || integrityReport.sequenceWarnings.length > 0) && (
-                <div className="text-amber-700 dark:text-amber-400 space-y-0.5 pt-1">
-                  {integrityReport.duplicateLinesCount > 0 && (
-                    <div>• {integrityReport.duplicateLinesCount} duplicate or overlapping statement line(s) flagged.</div>
+            )}
+
+            <SmartSuiteDropzone
+              title="Universal High-Precision Bank Statement Uploader"
+              description="Preserves raw bank narrations verbatim, stores AI interpretations separately, reads every worksheet & PDF page, checks running balance math line-by-line, and registers uploads in Central Document Repository."
+              accept=".csv,.tsv,.txt,.xls,.xlsx,.xlsm,.ods,.ofx,.qfx,.mt940,.sta,.940,.pdf,image/png,image/jpeg,image/webp,image/gif,image/bmp,image/tiff,.zip"
+              multiple
+              busy={aiBusy}
+              buttonLabel="Select Statements / ZIP"
+              scopeContext={`Client: ${activeClient || 'AUTO'} · Bank: ${activeBank?.bankName || 'Auto-Detect'} · Mode: ${uploadMode} · FY ${activeFy}`}
+              supportedLabel="PDF (Native + OCR) · Excel (XLSX/XLS/XLSM/ODS) · CSV/TSV/TXT · OFX/MT940 · Images · ZIP"
+              onFilesSelected={(files) => handleDropOrSelectFiles(files)}
+              queueRows={bankUploadQueue}
+              onClearQueue={() => setBankUploadQueue([])}
+              secondaryActions={
+                <div className="flex flex-wrap gap-2">
+                  <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0">
+                    <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700" /> Excel / CSV / OFX / MT940
+                    <input
+                      type="file"
+                      accept=".csv,.tsv,.txt,.xls,.xlsx,.xlsm,.ods,.ofx,.qfx,.mt940,.sta,.940,.zip"
+                      multiple
+                      className="hidden"
+                      onChange={(e) => {
+                        void handleDropOrSelectFiles(e.target.files);
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                  <label className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 ${aiBusy ? 'opacity-60 pointer-events-none' : ''}`}>
+                    <Bot className="w-3.5 h-3.5 text-indigo-700" /> {aiBusy ? 'Extracting...' : 'PDF / Scanned OCR'}
+                    <input
+                      type="file"
+                      accept=".pdf,image/png,image/jpeg,image/webp,.zip"
+                      multiple
+                      className="hidden"
+                      onChange={(e) => {
+                        void handleDropOrSelectFiles(e.target.files);
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                </div>
+              }
+            />
+
+            {detectedBanner && (
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3">
+                <div className="text-xs space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                    <span className="font-bold text-slate-800 dark:text-slate-100">
+                      Extracted Analysis ({detectedBanner.fileName}):
+                    </span>
+                    <span>Bank: <strong>{detectedBanner.detectedBankName || activeBank?.bankName || 'Auto-Created Bank'}</strong></span>
+                    {detectedBanner.detectedIfsc && <span className="font-mono">IFSC: <strong>{detectedBanner.detectedIfsc}</strong></span>}
+                    {detectedBanner.stageUsed && <span className="text-slate-600 dark:text-slate-300">{detectedBanner.stageUsed}</span>}
+                    {typeof detectedBanner.totalRows === 'number' && (
+                      <span className="font-mono tabular-nums text-emerald-700 dark:text-emerald-300 font-bold">
+                        {detectedBanner.totalRows} txn(s) · Dr {money(detectedBanner.totalDebit || 0)} · Cr {money(detectedBanner.totalCredit || 0)}
+                      </span>
+                    )}
+                  </div>
+                  {detectedBanner.uploadMeta && (
+                    <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] font-mono tabular-nums text-slate-600 dark:text-slate-400">
+                      <span>Opening: {money(detectedBanner.uploadMeta.openingBalance)}</span>
+                      <span>Closing: {money(detectedBanner.uploadMeta.closingBalance)}</span>
+                      <span>Pages/Sheets: {detectedBanner.uploadMeta.pageOrSheetCount}</span>
+                      <span className={detectedBanner.uploadMeta.balanceEquationValid ? 'text-emerald-700 dark:text-emerald-400 font-semibold' : 'text-rose-700 dark:text-rose-400 font-semibold'}>
+                        {detectedBanner.uploadMeta.balanceEquationValid
+                          ? 'Opening + Credits - Debits = Closing Verified'
+                          : `Balance Variance: ${money(detectedBanner.uploadMeta.balanceVariance)}`}
+                      </span>
+                    </div>
                   )}
-                  {integrityReport.sequenceWarnings.map((w, idx) => (
-                    <div key={idx}>• {w}</div>
-                  ))}
+                  {detectedBanner.autoCreatedBankName && (
+                    <div className="text-emerald-700 dark:text-emerald-300 font-semibold">
+                      Auto-created client bank account ledger: {detectedBanner.autoCreatedBankName}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Mathematical Statement Integrity Verification Bar */}
+            {lines.length > 0 && (
+              <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-2 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                    <ShieldCheck className="w-4 h-4 text-emerald-700" />
+                    <span>Statement Mathematical &amp; Running-Balance Verification</span>
+                  </div>
+                  <div className="flex flex-wrap gap-3 font-mono tabular-nums">
+                    <span>Computed Closing: <strong>{money(integrityReport.computedClosingBalance)}</strong></span>
+                    <span>Statement Last Bal: <strong>{money(integrityReport.statementClosingBalance)}</strong></span>
+                    <span className={integrityReport.openingPlusDeltaMatchesClosing ? 'text-emerald-700 font-bold' : 'text-rose-700 font-bold'}>
+                      {integrityReport.openingPlusDeltaMatchesClosing
+                        ? 'Math Balanced'
+                        : `Variance ${money(integrityReport.balanceMismatchAmount)}`}
+                    </span>
+                  </div>
+                </div>
+                {(integrityReport.duplicateLinesCount > 0 || integrityReport.sequenceWarnings.length > 0) && (
+                  <div className="text-amber-700 dark:text-amber-400 space-y-0.5 pt-1">
+                    {integrityReport.duplicateLinesCount > 0 && (
+                      <div>{integrityReport.duplicateLinesCount} duplicate or overlapping statement line(s) flagged.</div>
+                    )}
+                    {integrityReport.sequenceWarnings.map((w, idx) => (
+                      <div key={idx}>{w}</div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Paginated Staging Queue */}
+            <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+              <div className="flex flex-wrap justify-between items-center gap-3">
+                <div>
+                  <h4 className="text-sm font-bold">Human Review &amp; Classification Queue ({filteredStaged.length} Lines)</h4>
+                  <p className="text-xs text-slate-500">Original narrations preserved untouched alongside separate AI interpretation and editable target ledgers.</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    value={stagingSearch}
+                    onChange={(e) => {
+                      setStagingSearch(e.target.value);
+                      setStagingPage(1);
+                    }}
+                    placeholder="Filter narration, ref, ledger..."
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs w-52"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const pendingIds = new Set(
+                        lines.filter((l) => l.reviewStatus === 'Pending Review').map((l) => l.id)
+                      );
+                      if (pendingIds.size === 0) return;
+                      onMutateBanking((prev) => ({
+                        ...prev,
+                        bankStatementLines: (prev.bankStatementLines || []).map((l) =>
+                          pendingIds.has(l.id) ? { ...l, reviewStatus: 'Approved', classificationStatus: 'Manually Approved' } : l
+                        ),
+                      }));
+                      notify(`Approved ${pendingIds.size} pending transaction(s)`, 'info');
+                    }}
+                    className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    Approve All Pending
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handlePostApprovedToVouchers()}
+                    className="px-3.5 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-bold hover:bg-emerald-800 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    Post Approved → Vouchers
+                  </button>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className="bg-slate-50 dark:bg-slate-950/60 border-b border-slate-200 dark:border-slate-800 text-left">
+                      <th className="p-2.5">Date &amp; Source</th>
+                      <th className="p-2.5">Original Bank Narration</th>
+                      <th className="p-2.5">AI Interpretation</th>
+                      <th className="p-2.5 text-right">Debit</th>
+                      <th className="p-2.5 text-right">Credit</th>
+                      <th className="p-2.5 text-right">Balance</th>
+                      <th className="p-2.5">Target Ledger (Editable)</th>
+                      <th className="p-2.5">Review</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pagedStaged.map((l) => {
+                      const cls = classifyTransactionModeAndCategory(l.originalNarration || l.narration, l.debit, l.credit);
+                      return (
+                        <tr key={l.id} className="border-b border-slate-100 dark:border-slate-800/60">
+                          <td className="p-2.5 font-mono tabular-nums whitespace-nowrap">
+                            <div>{fmtD(l.txnDate)}</div>
+                            {(l.pageNumber || l.sheetName) && (
+                              <div className="text-[10px] text-slate-400">
+                                {l.pageNumber ? `Pg ${l.pageNumber}` : l.sheetName}
+                                {l.rowNumber ? ` #${l.rowNumber}` : ''}
+                              </div>
+                            )}
+                          </td>
+                          <td className="p-2.5 max-w-[240px]">
+                            <div className="font-medium break-words">{l.originalNarration || l.narration}</div>
+                            <div className="text-[11px] font-mono text-slate-500">
+                              {l.referenceNo ? `Ref: ${l.referenceNo}` : 'No Ref'}
+                              {l.runningBalanceVariance && Math.abs(l.runningBalanceVariance) > 1.5 ? (
+                                <span className="text-rose-600 ml-2">· Bal Var {money(l.runningBalanceVariance)}</span>
+                              ) : null}
+                            </div>
+                          </td>
+                          <td className="p-2.5 max-w-[180px] text-[11px] text-slate-600 dark:text-slate-300">
+                            <div>{l.aiInterpretation || `${cls.mode} · ${cls.category}`}</div>
+                            <div className="text-[10px] text-slate-400">
+                              {l.classificationStatus || 'Suggested – Review Required'}
+                            </div>
+                          </td>
+                          <td className="p-2.5 text-right font-mono tabular-nums text-rose-700 dark:text-rose-400">{l.debit > 0 ? money(l.debit) : '—'}</td>
+                          <td className="p-2.5 text-right font-mono tabular-nums text-emerald-700 dark:text-emerald-400">{l.credit > 0 ? money(l.credit) : '—'}</td>
+                          <td className="p-2.5 text-right font-mono tabular-nums">{l.closingBalance ? money(l.closingBalance) : '—'}</td>
+                          <td className="p-2.5">
+                            <input
+                              value={l.suggestedLedger || ''}
+                              disabled={l.reviewStatus === 'Posted to Books'}
+                              onChange={(e) => handleUpdateLine(l.id, { suggestedLedger: e.target.value })}
+                              className="w-full px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs min-w-[150px]"
+                            />
+                          </td>
+                          <td className="p-2.5 whitespace-nowrap">
+                            {l.reviewStatus === 'Posted to Books' ? (
+                              <span className="text-emerald-700 dark:text-emerald-400 font-bold">Posted</span>
+                            ) : (
+                              <select
+                                value={l.reviewStatus}
+                                onChange={(e) => handleUpdateLine(l.id, { reviewStatus: e.target.value as any })}
+                                className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"
+                              >
+                                <option value="Pending Review">Pending Review</option>
+                                <option value="Approved">Approved</option>
+                                <option value="Rejected">Rejected / Dup</option>
+                              </select>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                    {pagedStaged.length === 0 && (
+                      <tr>
+                        <td colSpan={8} className="p-6 text-center text-slate-500">
+                          Drop a CSV, Excel, OFX, MT940, TXT, PDF, Image, or ZIP bank statement above to extract all transactions without truncation.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              {totalStagingPages > 1 && (
+                <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
+                  <button
+                    type="button"
+                    disabled={safeStagingPage <= 1}
+                    onClick={() => setStagingPage((p) => Math.max(1, p - 1))}
+                    className="px-3 py-1 rounded border border-slate-300 dark:border-slate-700 disabled:opacity-40 cursor-pointer"
+                  >
+                    Previous
+                  </button>
+                  <span className="font-mono tabular-nums">
+                    Page {safeStagingPage} of {totalStagingPages} ({filteredStaged.length} total lines)
+                  </span>
+                  <button
+                    type="button"
+                    disabled={safeStagingPage >= totalStagingPages}
+                    onClick={() => setStagingPage((p) => Math.min(totalStagingPages, p + 1))}
+                    className="px-3 py-1 rounded border border-slate-300 dark:border-slate-700 disabled:opacity-40 cursor-pointer"
+                  >
+                    Next
+                  </button>
                 </div>
               )}
             </div>
-          )}
-
-          {/* Staging Queue */}
-          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-3">
-            <div className="flex flex-wrap justify-between items-center gap-3">
-              <div>
-                <h4 className="text-sm font-bold">Human Review &amp; Categorization Queue ({lines.length} Lines)</h4>
-                <p className="text-xs text-slate-500">Verify suggested double-entry ledgers and approve transactions before posting vouchers to Books.</p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const pendingIds = new Set(
-                      lines.filter((l) => l.reviewStatus === 'Pending Review').map((l) => l.id)
-                    );
-                    if (pendingIds.size === 0) return;
-                    onMutateBanking((prev) => ({
-                      ...prev,
-                      bankStatementLines: (prev.bankStatementLines || []).map((l) =>
-                        pendingIds.has(l.id) ? { ...l, reviewStatus: 'Approved' } : l
-                      ),
-                    }));
-                    notify(`Approved ${pendingIds.size} pending transaction(s)`, 'info');
-                  }}
-                  className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold cursor-pointer"
-                >
-                  Approve All Pending
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handlePostApprovedToVouchers()}
-                  className="px-3.5 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-bold hover:bg-emerald-800 cursor-pointer"
-                >
-                  Post Approved → Accounting Vouchers
-                </button>
-              </div>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead>
-                  <tr className="bg-slate-50 dark:bg-slate-950/60 border-b border-slate-200 dark:border-slate-800 text-left">
-                    <th className="p-2.5">Date</th>
-                    <th className="p-2.5">Narration, Mode &amp; Ref</th>
-                    <th className="p-2.5 text-right">Debit</th>
-                    <th className="p-2.5 text-right">Credit</th>
-                    <th className="p-2.5">Target Ledger (Editable)</th>
-                    <th className="p-2.5">Review</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {lines.map((l) => {
-                    const cls = classifyTransactionModeAndCategory(l.narration, l.debit, l.credit);
-                    return (
-                      <tr key={l.id} className="border-b border-slate-100 dark:border-slate-800/60">
-                        <td className="p-2.5 font-mono tabular-nums whitespace-nowrap">{fmtD(l.txnDate)}</td>
-                        <td className="p-2.5 max-w-xs">
-                          <div className="font-medium truncate">{l.narration}</div>
-                          <div className="text-[11px] text-slate-500">
-                            <span className="font-semibold text-[#0f2145] dark:text-[#f5d061]">{cls.mode}</span> ·{' '}
-                            {l.referenceNo ? `Ref: ${l.referenceNo}` : 'No Ref'}{' '}
-                            {l.aiConfidence ? `· ${Math.round(l.aiConfidence * 100)}%` : ''}
-                          </div>
-                        </td>
-                        <td className="p-2.5 text-right font-mono tabular-nums text-rose-700 dark:text-rose-400">{l.debit > 0 ? money(l.debit) : '—'}</td>
-                        <td className="p-2.5 text-right font-mono tabular-nums text-emerald-700 dark:text-emerald-400">{l.credit > 0 ? money(l.credit) : '—'}</td>
-                        <td className="p-2.5">
-                          <input
-                            value={l.suggestedLedger || ''}
-                            disabled={l.reviewStatus === 'Posted to Books'}
-                            onChange={(e) => handleUpdateLine(l.id, { suggestedLedger: e.target.value })}
-                            className="w-full px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"
-                          />
-                        </td>
-                        <td className="p-2.5 whitespace-nowrap">
-                          {l.reviewStatus === 'Posted to Books' ? (
-                            <span className="text-emerald-700 dark:text-emerald-400 font-bold">Posted ✓</span>
-                          ) : (
-                            <select
-                              value={l.reviewStatus}
-                              onChange={(e) => handleUpdateLine(l.id, { reviewStatus: e.target.value as any })}
-                              className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"
-                            >
-                              <option value="Pending Review">Pending Review</option>
-                              <option value="Approved">Approved</option>
-                              <option value="Rejected">Rejected / Dup</option>
-                            </select>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                  {lines.length === 0 && (
-                    <tr>
-                      <td colSpan={6} className="p-6 text-center text-slate-500">
-                        Drag &amp; drop a CSV, Excel, or PDF bank statement above to populate the human verification queue.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
-      {/* TAB 6: SMART BRS ENGINE */}
+      {/* TAB 6: ENTERPRISE LINE-ITEM BANK RECONCILIATION CENTRE */}
       {activeTab === 'brs' && (
         <div className="space-y-4">
-          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 flex flex-wrap justify-between items-center gap-3">
-            <div className="flex flex-wrap gap-1.5">
-              {(
-                [
-                  { id: 'all', label: 'All Lines' },
-                  { id: 'reconciled', label: `Matched (${stats.matched})` },
-                  { id: 'partial', label: `Partially Matched (${stats.partial})` },
-                  { id: 'unmatched', label: `Unmatched (${stats.unmatched})` },
-                ] as const
-              ).map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => setBrsFilter(f.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
-                    brsFilter === f.id ? 'bg-[#1d4ed8] text-white' : 'text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
-                  }`}
-                >
-                  {f.label}
-                </button>
-              ))}
-            </div>
-            <button
-              type="button"
-              onClick={handleRunAutoBrs}
-              className="px-4 py-1.5 rounded-lg bg-[#1d4ed8] text-white text-xs font-bold hover:bg-[#1e40af] flex items-center gap-1.5 cursor-pointer"
-            >
-              <RefreshCw className="w-3.5 h-3.5" /> Run Auto-Match BRS Engine
-            </button>
-          </div>
-
-          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
-            <table className="w-full text-xs">
-              <thead>
-                <tr className="bg-slate-50 dark:bg-slate-950/60 border-b border-slate-200 dark:border-slate-800 text-left">
-                  <th className="p-3">Date</th>
-                  <th className="p-3">Bank Particulars &amp; Mode</th>
-                  <th className="p-3 text-right">Amount</th>
-                  <th className="p-3">Match Tier</th>
-                  <th className="p-3">Linked Accounting Voucher</th>
-                </tr>
-              </thead>
-              <tbody>
-                {lines
-                  .filter((l) => l.reviewStatus !== 'Rejected')
-                  .filter((l) => {
-                    const tier = resolveMatchTier(l);
-                    if (brsFilter === 'all') return true;
-                    if (brsFilter === 'reconciled') return tier === 'Matched';
-                    if (brsFilter === 'partial') return tier === 'Partially Matched';
-                    return tier === 'Unmatched';
-                  })
-                  .map((l) => {
-                    const amt = l.credit > 0 ? l.credit : l.debit;
-                    const tier = resolveMatchTier(l);
-                    const cls = classifyTransactionModeAndCategory(l.narration, l.debit, l.credit);
-                    return (
-                      <tr key={l.id} className="border-b border-slate-100 dark:border-slate-800/60">
-                        <td className="p-3 font-mono tabular-nums">{fmtD(l.txnDate)}</td>
-                        <td className="p-3">
-                          <div className="font-medium">{l.narration}</div>
-                          <div className="text-[11px] text-slate-500">
-                            <strong>{cls.mode}</strong> · {l.credit > 0 ? 'Credit (Receipt)' : 'Debit (Payment)'} · {l.referenceNo || 'No Ref'}
-                          </div>
-                        </td>
-                        <td className="p-3 text-right font-mono tabular-nums font-bold">{money(amt)}</td>
-                        <td className="p-3">
-                          <span
-                            className={`font-semibold ${
-                              tier === 'Matched'
-                                ? 'text-emerald-700 dark:text-emerald-400'
-                                : tier === 'Partially Matched'
-                                ? 'text-sky-700 dark:text-sky-400'
-                                : 'text-rose-600'
-                            }`}
-                          >
-                            {tier} ({l.reconStatus})
-                          </span>
-                        </td>
-                        <td className="p-3">
-                          <select
-                            value={l.matchedVoucherId || ''}
-                            onChange={(e) => {
-                              const vid = e.target.value;
-                              handleUpdateLine(l.id, {
-                                matchedVoucherId: vid || undefined,
-                                reconStatus: vid ? 'Manual Match' : 'Unmatched',
-                                matchTier: vid ? 'Matched' : 'Unmatched',
-                              });
-                            }}
-                            className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs max-w-[230px]"
-                          >
-                            <option value="">-- Unmatched --</option>
-                            {clientVouchers.map((v) => (
-                              <option key={v.id} value={v.id}>
-                                {v.voucherNo} ({fmtD(v.voucherDate)} · {money(v.totalDebit)})
-                              </option>
-                            ))}
-                          </select>
-                        </td>
-                      </tr>
-                    );
-                  })}
-              </tbody>
-            </table>
-          </div>
+          <BankReconciliationCentre
+            state={state}
+            activeClient={activeClient}
+            activeFy={activeFy}
+            activeBank={activeBank}
+            currentUser={currentUser}
+            ledgers={ledgers}
+            clientVouchers={clientVouchers}
+            onMutateState={onMutateBanking}
+          />
         </div>
       )}
 

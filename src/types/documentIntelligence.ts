@@ -29,7 +29,320 @@ export type DocumentIntelligenceCategory =
   | 'PANCard'
   | 'Audit3CD'
   | 'GSTStatement'
+  | 'GSTR1'
+  | 'GSTR2B'
+  | 'GSTR3B'
+  | 'GSTR9'
+  | 'GSTRegistration'
+  | 'EInvoice'
+  | 'EWayBill'
+  | 'GSTChallan'
+  | 'TdsFvuReturn'
+  | 'LdcCertificate'
+  | 'TdsInvoice'
+  | 'TrialBalance'
+  | 'FinancialStatements'
+  | 'TallyXmlErp'
+  | 'FixedAssetRegister'
+  | 'LoanSchedule'
+  | 'PartnershipDeed'
+  | 'McaRocFiling'
+  | 'ShareholdingRegister'
+  | 'PayrollRegister'
   | 'Other';
+
+export type ProcessingStage16 =
+  | 'Uploaded'
+  | 'File Identification'
+  | 'Reading'
+  | 'OCR Processing'
+  | 'Data Extraction'
+  | 'AI Analysis'
+  | 'Field Mapping'
+  | 'Validation'
+  | 'Reconciliation'
+  | 'Awaiting Review'
+  | 'Approved'
+  | 'Transferred to Destination'
+  | 'Completed'
+  | 'Partially Processed'
+  | 'Failed'
+  | 'Awaiting Client Documents';
+
+export type ProvenanceColorCode = 'BLUE' | 'YELLOW' | 'GREEN' | 'ORANGE' | 'RED' | 'GREY';
+
+export interface FieldProvenanceDetail {
+  fieldPath: string;
+  fieldLabel: string;
+  colorCode: ProvenanceColorCode;
+  sourceType:
+    | 'Imported Document'
+    | 'Manual User Entry'
+    | 'System Formula'
+    | 'Needs Review'
+    | 'Validation Error'
+    | 'Not Available';
+  extractedValue: NullableFinancial | string;
+  displayValue: string;
+  originalDocId?: string;
+  originalFileName?: string;
+  pageNumber?: number;
+  sheetName?: string;
+  cellRef?: string;
+  formula?: string;
+  evaluatedValue?: string;
+  isHiddenRow?: boolean;
+  originalDescription?: string;
+  extractionDate?: string;
+  confidenceLevel?: ConfidenceLevel;
+  confidenceNote?: string;
+  validationResult?: string;
+  destinationModule?: string;
+  approvalStatus?: string;
+  editHistory?: Array<{
+    editedAt: string;
+    editedBy: string;
+    previousValue: string;
+    newValue: string;
+    reason: string;
+  }>;
+}
+
+export type CrossDocDiffCategory =
+  | 'Timing difference'
+  | 'Reporting difference'
+  | 'Duplicate entry'
+  | 'Missing entry'
+  | 'Amount mismatch'
+  | 'PAN/GSTIN mismatch'
+  | 'Classification difference'
+  | 'Unexplained difference'
+  | 'Awaiting supporting document';
+
+export interface VerificationLayerResult {
+  layerNumber: 1 | 2 | 3 | 4 | 5;
+  layerName:
+    | 'Extraction Validation'
+    | 'Independent Arithmetic Recalculation'
+    | 'Cross-Document Verification'
+    | 'Statutory Validation (1961 vs 2025 Act)'
+    | 'Human CA Review & Approval';
+  status: 'Passed' | 'Warning' | 'Failed' | 'Pending Review' | 'Approved';
+  checksPassed: number;
+  checksTotal: number;
+  findings: string[];
+}
+
+export interface Document5LayerVerificationSummary {
+  layers: VerificationLayerResult[];
+  overallIntegrityNote: string;
+  checkedAt: string;
+}
+
+export interface DocumentGstExtract {
+  gstin: string | null;
+  legalName: string | null;
+  tradeName?: string | null;
+  returnType: 'REG-06' | 'GSTR-1' | 'GSTR-2B' | 'GSTR-3B' | 'GSTR-9' | 'GSTR-9C' | 'e-Invoice' | 'e-Way' | 'SalesRegister' | 'PurchaseRegister' | 'ChallanPMT06' | 'GSTOther';
+  period: string | null;
+  fy: string | null;
+  taxableTurnover: NullableFinancial;
+  igstAmount: NullableFinancial;
+  cgstAmount: NullableFinancial;
+  sgstAmount: NullableFinancial;
+  cessAmount: NullableFinancial;
+  itcClaimed: NullableFinancial;
+  itcEligible: NullableFinancial;
+  taxPaidCash: NullableFinancial;
+  taxPaidCredit: NullableFinancial;
+  invoiceCount: number;
+  invoices: Array<{
+    id: string;
+    invoiceNo: string;
+    invoiceDate: string;
+    partyGstin: string;
+    partyName: string;
+    taxableValue: NullableFinancial;
+    igst: NullableFinancial;
+    cgst: NullableFinancial;
+    sgst: NullableFinancial;
+    cess: NullableFinancial;
+    totalTax: NullableFinancial;
+    totalValue: NullableFinancial;
+    hsnSac?: string;
+    placeOfSupply?: string;
+    docType?: string;
+  }>;
+}
+
+export interface DocumentTdsExtract {
+  formType: string;
+  tan: string | null;
+  deductorName: string | null;
+  quarter: string | null;
+  fy: string | null;
+  deducteeCount: number;
+  totalGrossAmount: NullableFinancial;
+  totalTdsDeducted: NullableFinancial;
+  totalTdsDeposited: NullableFinancial;
+  shortDeductionOrInterest: NullableFinancial;
+  challansCount: number;
+}
+
+export interface DocumentAccountingExtract {
+  subType: 'TrialBalance' | 'ProfitAndLoss' | 'BalanceSheet' | 'Ledger' | 'TallyErp' | 'ZohoBooks' | 'SapExport' | 'FixedAssetRegister' | 'LoanSchedule' | 'BankReconciliation' | 'AccountingOther';
+  entityName: string | null;
+  period: string | null;
+  totalDebits: NullableFinancial;
+  totalCredits: NullableFinancial;
+  isBalanced: boolean | null;
+  netProfitOrLoss: NullableFinancial;
+  totalTurnover: NullableFinancial;
+  totalAssets: NullableFinancial;
+  totalLiabilities: NullableFinancial;
+  fixedAssetClosingWdv: NullableFinancial;
+  closingLoanBalance: NullableFinancial;
+  voucherCount: number;
+}
+
+export interface DocumentPayrollExtract {
+  period: string | null;
+  employerName: string | null;
+  employeeCount: number;
+  grossPayTotal: NullableFinancial;
+  epfTotal: NullableFinancial;
+  esicTotal: NullableFinancial;
+  ptTotal: NullableFinancial;
+  tdsSalaryTotal: NullableFinancial;
+  netPayTotal: NullableFinancial;
+}
+
+export interface DocumentAuditCorpExtract {
+  subType: 'Form3CD' | 'PartnershipDeed' | 'LlpAgreement' | 'McaRocFiling' | 'ShareholdingPattern' | 'PartnerCapitalAccount' | 'TaxDepreciationSchedule';
+  entityName: string | null;
+  cinOrRegistrationNo: string | null;
+  fy: string | null;
+  clauseCount: number;
+  totalDisallowance43B_40a: NullableFinancial;
+  capitalTotal: NullableFinancial;
+  taxDepreciationTotal: NullableFinancial;
+  auditorName?: string | null;
+  udin?: string | null;
+}
+
+export interface DocumentForeignTaxExtract {
+  country: string | null;
+  originalCurrency: string;
+  grossForeignAmount: NullableFinancial;
+  fxRateApplied: NullableFinancial;
+  inrEquivalent: NullableFinancial;
+  foreignTaxPaidOriginal: NullableFinancial;
+  foreignTaxPaidInr: NullableFinancial;
+  fxConversionNote: string;
+}
+
+export type ClientDocumentCompletenessStatus =
+  | 'Required'
+  | 'Received'
+  | 'Analysed'
+  | 'Partially Readable'
+  | 'Needs Verification'
+  | 'Missing'
+  | 'Expired'
+  | 'Duplicated'
+  | 'Awaiting Clarification'
+  | 'Approved'
+  | 'Pending';
+
+export type DocumentNecessityLevel = 'Mandatory' | 'Conditional' | 'Optional';
+
+export interface ClientDocCompletenessItem {
+  id: string;
+  documentType: string;
+  suite: string;
+  necessity: DocumentNecessityLevel;
+  status: ClientDocumentCompletenessStatus;
+  triggerReason: string;
+  linkedDocIds: string[];
+  remarks?: string;
+}
+
+export interface ClientDocumentCompletenessMatrix {
+  clientCode: string;
+  clientName: string;
+  constitution: string;
+  fy: string;
+  evaluatedAt: string;
+  items: ClientDocCompletenessItem[];
+  countsByStatus: Record<ClientDocumentCompletenessStatus, number>;
+  mandatoryMissingCount: number;
+}
+
+export interface ClientDocumentRequestDraft {
+  id: string;
+  clientCode: string;
+  clientName: string;
+  fy: string;
+  recipientEmail: string;
+  recipientName: string;
+  subject: string;
+  bodyText: string;
+  missingItems: Array<{ documentType: string; suite: string; necessity: DocumentNecessityLevel; reason: string }>;
+  status: 'Draft Generated' | 'Approved by CA' | 'Dispatched';
+  createdAt: string;
+  createdBy: string;
+  approvedBy?: string;
+  approvedAt?: string;
+  dispatchedVia?: 'Email' | 'Client Portal';
+  dispatchedAt?: string;
+}
+
+export interface MasterDocumentIntelligenceReport {
+  reportId: string;
+  generatedAt: string;
+  generatedBy: string;
+  clientCode: string;
+  clientName: string;
+  pan: string | null;
+  fy: string | null;
+  sectionAClientSummary: {
+    constitution: string;
+    activeSuites: string[];
+    totalDocumentsAnalysed: number;
+    readabilitySummary: string;
+  };
+  sectionBInventory: Array<{
+    docId: string;
+    fileName: string;
+    category: string;
+    stage16: ProcessingStage16;
+    confidence: ConfidenceLevel;
+    pagesOrSheets: number;
+    recordsCount: number;
+    hiddenRowsCount: number;
+  }>;
+  sectionCExtractedFinancials: Array<{
+    headLabel: string;
+    valueDisplay: string;
+    sourceFileName: string;
+    sourceLocation: string;
+    colorCode: ProvenanceColorCode;
+  }>;
+  sectionDReconciliationDifferences: Array<{
+    metricLabel: string;
+    varianceAmount: number;
+    diffCategory: CrossDocDiffCategory;
+    status: ReconciliationMatchStatus;
+    explanation: string;
+  }>;
+  sectionEWarningsAndMissingDocs: {
+    warnings: string[];
+    missingMandatoryDocs: string[];
+    unverifiedOrLowQualityDocs: string[];
+  };
+  sectionFPendingReviewDecisions: string[];
+  sectionGFinalVerificationNote: string;
+}
 
 export type DocumentUploadStatus = 'Uploaded' | 'Duplicate Detected' | 'Failed';
 
@@ -338,6 +651,8 @@ export interface DocumentForm16AExtract {
 }
 
 export interface DocumentForm168Extract {
+  legalFramework?: string;
+  statementTypeLabel?: string;
   assesseeName: string | null;
   pan: string | null;
   taxYear: string | null;
@@ -347,6 +662,7 @@ export interface DocumentForm168Extract {
   tdsRows: DocumentForm26AsPartARow[];
   tcsRows: DocumentForm26AsPartARow[];
   taxesPaidRows: DocumentForm26AsPartCRow[];
+  regularAssessmentTaxes?: DocumentForm26AsPartCRow[];
   sftRows: Array<{
     sftCode: string;
     description: string;
@@ -361,10 +677,62 @@ export interface DocumentForm168Extract {
     dateIssued?: string;
     status?: string;
   }>;
+  pendingProceedings?: Array<{
+    proceedingType: string;
+    sectionRef?: string;
+    initiatedDate?: string;
+    status: string;
+    authority?: string;
+  }>;
+  completedProceedings?: Array<{
+    proceedingType: string;
+    sectionRef?: string;
+    completionDate?: string;
+    outcome: string;
+  }>;
+  reportingSources?: string[];
+  missingInformationFlags?: string[];
+  duplicateAlerts?: string[];
   totalTdsGross: NullableFinancial;
   totalTdsDeposited: NullableFinancial;
   totalTcsCollected: NullableFinancial;
   totalAdvanceSelfTax: NullableFinancial;
+}
+
+export interface DocumentClientContactExtract {
+  taxpayerName: string | null;
+  pan: string | null;
+  tan: string | null;
+  gstin: string | null;
+  aadhaarMasked: string | null;
+  dobOrIncorp: string | null;
+  constitution: string | null;
+  address: string | null;
+  email: string | null;
+  mobile: string | null;
+  phone: string | null;
+  contactPerson: string | null;
+  authorisedSignatory: string | null;
+  ackOrRefNo: string | null;
+}
+
+export interface DocumentStageTimingsMs {
+  recognitionMs: number;
+  extractionMs: number;
+  validationMs: number;
+  totalMs: number;
+}
+
+export interface DocumentDestinationMappingItem {
+  id: string;
+  sourceField: string;
+  originalDescription: string;
+  standardizedDescription: string;
+  targetSuite: string;
+  targetModuleField: string;
+  proposedValue: string;
+  mappingStatus: 'Mapped' | 'Needs Review' | 'Conflict' | 'Unmapped';
+  notes?: string;
 }
 
 export interface DocumentSupportingExtract {
@@ -435,12 +803,25 @@ export interface DocumentInterpretedTransaction {
   notes?: string;
 }
 
+export interface DocumentExtractedCellMeta {
+  address: string;
+  formula?: string;
+  evaluatedValue?: string;
+  isHiddenRow?: boolean;
+  isHiddenCol?: boolean;
+  numberFormat?: string;
+}
+
 export interface DocumentExtractedTable {
   id: string;
   sheetOrSectionName: string;
   headers: string[];
   rows: string[][];
   totalRowCount: number;
+  pageNumber?: number;
+  hiddenRowCount?: number;
+  formulaCount?: number;
+  cellRefs?: DocumentExtractedCellMeta[][];
 }
 
 export interface DocumentExtractionQualityReport {
@@ -565,14 +946,15 @@ export interface DocumentIntelligenceRecord {
   panMismatch: boolean;
   panMismatchReason?: string;
 
-  // Independent 4-Axis Processing Status
+  // Independent 4-Axis Processing Status + 16-Stage Lifecycle
   uploadStatus: DocumentUploadStatus;
   extractionStatus: DocumentExtractionStatus;
   validationStatus: DocumentValidationStatus;
   reviewStatus: DocumentReviewStatus;
   confidenceLevel: ConfidenceLevel;
+  processingStage16?: ProcessingStage16;
 
-  // Normalized Structured Output
+  // Normalized Structured Output (Domains A-G)
   extractedFinancials: DocumentExtractedFinancialSummary;
   aisExtract?: DocumentAisExtract;
   tisExtract?: DocumentTisExtract;
@@ -584,9 +966,36 @@ export interface DocumentIntelligenceRecord {
   bankExtract?: DocumentBankStatementExtract;
   panCardExtract?: DocumentPanExtract;
   supportingExtract?: DocumentSupportingExtract;
+  gstExtract?: DocumentGstExtract;
+  tdsExtract?: DocumentTdsExtract;
+  accountingExtract?: DocumentAccountingExtract;
+  payrollExtract?: DocumentPayrollExtract;
+  auditCorpExtract?: DocumentAuditCorpExtract;
+  foreignTaxExtract?: DocumentForeignTaxExtract;
+  clientContact?: DocumentClientContactExtract;
   interpretedTransactions?: DocumentInterpretedTransaction[];
+  destinationMappings?: DocumentDestinationMappingItem[];
   extractedTables?: DocumentExtractedTable[];
   qualityReport?: DocumentExtractionQualityReport;
+  stageTimingsMs?: DocumentStageTimingsMs;
+  ocrQualityMetrics?: {
+    isLowQualityScan: boolean;
+    rotationHintDeg: number;
+    handwritingDetected: boolean;
+    stampOrSignatureDetected: boolean;
+    ocrMethod: string;
+    qualityNotes: string[];
+  };
+  semanticDisambiguations?: Array<{
+    term: string;
+    distinction: string;
+    resolvedMeaning: string;
+    confidence: ConfidenceLevel;
+  }>;
+  fieldProvenance?: Record<string, FieldProvenanceDetail>;
+  verification5Layer?: Document5LayerVerificationSummary;
+  linkedSuites?: string[];
+  dlpRedactionsCount?: number;
 
   missingFields: string[];
   unmappedKeys: string[];
@@ -683,6 +1092,11 @@ export interface DocumentReconciliationItem {
   computationAmount: NullableFinancial;
   varianceAmount: number;
   status: ReconciliationMatchStatus;
+  diffCategory?: CrossDocDiffCategory;
+  explanation?: string;
+  gst2bAmount?: NullableFinancial;
+  booksAmount?: NullableFinancial;
+  tdsReturnAmount?: NullableFinancial;
   remarks: string;
   reviewedBy?: string;
   reviewedAt?: string;

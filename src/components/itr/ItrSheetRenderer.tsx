@@ -63,6 +63,22 @@ const SOURCE_SHORT_LABEL: Record<string, string> = {
   manual: 'Manual',
 };
 
+function getProvenanceInputTone(source?: string, readOnly?: boolean): string {
+  if (readOnly || source === 'computed') {
+    return 'bg-teal-50/70 dark:bg-teal-950/25 border-teal-300 dark:border-teal-800 text-teal-950 dark:text-teal-100 font-mono tabular-nums';
+  }
+  if (source === 'ais' || source === 'form_26as') {
+    return 'bg-emerald-50/80 dark:bg-emerald-950/25 border-emerald-300 dark:border-emerald-700 text-emerald-950 dark:text-emerald-100';
+  }
+  if (source === 'portal_prefill') {
+    return 'bg-indigo-50/75 dark:bg-indigo-950/25 border-indigo-300 dark:border-indigo-700 text-indigo-950 dark:text-indigo-100';
+  }
+  if (source === 'books' || source === 'imported_schedule') {
+    return 'bg-sky-50/75 dark:bg-sky-950/25 border-sky-300 dark:border-sky-700 text-sky-950 dark:text-sky-100';
+  }
+  return 'bg-[#fefce8] dark:bg-amber-950/20 border-amber-300 dark:border-amber-700 text-blue-950 dark:text-amber-100';
+}
+
 export const ProvenanceField: React.FC<ProvenanceFieldProps> = ({
   label,
   path,
@@ -84,6 +100,7 @@ export const ProvenanceField: React.FC<ProvenanceFieldProps> = ({
   }, [value, path]);
 
   const isPrefilled = provenance?.source === 'portal_prefill';
+  const inputToneClass = getProvenanceInputTone(provenance?.source, readOnly);
 
   const submitChange = (nextVal: string | number | boolean, overrideReason?: string) => {
     setErrMsg('');
@@ -132,14 +149,18 @@ export const ProvenanceField: React.FC<ProvenanceFieldProps> = ({
           <span
             className={`text-[10px] font-mono shrink-0 ${
               isPrefilled
-                ? 'text-[#881337] dark:text-amber-300 font-semibold'
-                : provenance.source === 'books'
-                ? 'text-emerald-700'
+                ? 'text-indigo-700 dark:text-indigo-300 font-semibold'
+                : provenance.source === 'ais' || provenance.source === 'form_26as'
+                ? 'text-emerald-700 dark:text-emerald-300 font-semibold'
+                : provenance.source === 'books' || provenance.source === 'imported_schedule'
+                ? 'text-sky-700 dark:text-sky-300 font-semibold'
                 : 'text-slate-500'
             }`}
             title={
               provenance.originalPrefillValue !== undefined
                 ? `Original prefill value: ${provenance.originalPrefillValue}`
+                : provenance.fileName
+                ? `Source file: ${provenance.fileName}`
                 : undefined
             }
           >
@@ -159,7 +180,7 @@ export const ProvenanceField: React.FC<ProvenanceFieldProps> = ({
               submitChange(e.target.value);
             }
           }}
-          className="w-full border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#881337] disabled:bg-slate-100"
+          className={`w-full border rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-[#881337] disabled:bg-slate-100 ${inputToneClass}`}
         >
           {options.map((o) => (
             <option key={o.value} value={o.value}>
@@ -189,11 +210,9 @@ export const ProvenanceField: React.FC<ProvenanceFieldProps> = ({
               (e.target as HTMLInputElement).blur();
             }
           }}
-          className={`w-full border rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-[#881337] ${
-            readOnly
-              ? 'bg-slate-100 dark:bg-slate-800/70 border-slate-200 text-slate-600 font-mono tabular-nums'
-              : 'bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100'
-          } ${type === 'number' ? 'font-mono tabular-nums text-right' : ''}`}
+          className={`w-full border rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-[#881337] ${inputToneClass} ${
+            type === 'number' ? 'font-mono tabular-nums text-right' : ''
+          }`}
         />
       )}
 
@@ -311,6 +330,13 @@ interface ItrSheetRendererProps {
   onOpenRulesModal: (tab?: 'rules' | 'gaps' | 'audit') => void;
   onDownloadJson: () => void;
   onDownloadWord: () => void;
+  onRegisterUploadedFile?: (payload: {
+    fileName: string;
+    mimeType?: string;
+    bytes: Uint8Array;
+    sourceUploader: string;
+    hints?: { pan?: string; entityName?: string };
+  }) => void;
 }
 
 export const ItrSheetRenderer: React.FC<ItrSheetRendererProps> = ({
@@ -323,6 +349,7 @@ export const ItrSheetRenderer: React.FC<ItrSheetRendererProps> = ({
   onOpenRulesModal,
   onDownloadJson,
   onDownloadWord,
+  onRegisterUploadedFile,
 }) => {
   const spec = OFFICIAL_ITR_FORMS_CATALOG[record.formType];
   const sheetDef = spec.sheets.find((s) => s.id === activeSheetId) || spec.sheets[0];
@@ -365,6 +392,23 @@ export const ItrSheetRenderer: React.FC<ItrSheetRendererProps> = ({
       res.nextRecord,
       `Schedule ${scheduleId}: imported ${res.importedCount} row(s), quarantined ${res.quarantinedCount}`
     );
+    onRegisterUploadedFile?.({
+      fileName: file.name,
+      mimeType: file.type || 'text/csv',
+      bytes: new Uint8Array(buffer),
+      sourceUploader: `${record.formType} Inline Schedule ${scheduleId}`,
+      hints: {
+        pan: res.nextRecord.personalInfo?.pan || undefined,
+        entityName:
+          [
+            res.nextRecord.personalInfo?.firstName,
+            res.nextRecord.personalInfo?.middleName,
+            res.nextRecord.personalInfo?.surNameOrOrgName,
+          ]
+            .filter(Boolean)
+            .join(' ') || undefined,
+      },
+    });
     setInlineImportMsg(`Imported ${res.importedCount} row(s) (${res.quarantinedCount} quarantined).`);
   };
 
@@ -430,8 +474,8 @@ export const ItrSheetRenderer: React.FC<ItrSheetRendererProps> = ({
       } else if (kind === 'hp' && cols.length >= 2) {
         next.houseProperties.push({
           id: `hp-${uid()}`,
-          address: cols[0] || 'Property Address',
-          pinCode: cols[1] || '400001',
+          address: cols[0] || '',
+          pinCode: cols[1] || '',
           ownershipType: 'Let-Out',
           grossRentReceived: Number(cols[2]) || 0,
           unrealizedRent: 0,
@@ -492,6 +536,14 @@ export const ItrSheetRenderer: React.FC<ItrSheetRendererProps> = ({
           </label>
         </div>
       )}
+      <div className="w-full flex flex-wrap items-center gap-2 text-[10.5px] pt-1">
+        <span className="font-semibold text-slate-500">Field Source Legend:</span>
+        <span className="px-2 py-0.5 rounded bg-[#fefce8] border border-amber-300 text-blue-950 font-medium">Yellow/Blue = Manual Input</span>
+        <span className="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-300 text-emerald-900 font-medium">Emerald = Doc Intel / 26AS / AIS</span>
+        <span className="px-2 py-0.5 rounded bg-indigo-50 border border-indigo-300 text-indigo-900 font-medium">Indigo = Portal Prefill</span>
+        <span className="px-2 py-0.5 rounded bg-sky-50 border border-sky-300 text-sky-900 font-medium">Sky = Books / CSV Import</span>
+        <span className="px-2 py-0.5 rounded bg-teal-50 border border-teal-300 text-teal-900 font-medium">Teal = Auto Computed</span>
+      </div>
     </div>
   );
 
@@ -696,6 +748,16 @@ export const ItrSheetRenderer: React.FC<ItrSheetRendererProps> = ({
                 />
               </>
             )}
+            {record.personalInfo.filingSection === '139(5)' && (
+              <ProvenanceField
+                label="Revised Return Fee u/s 234-I (D10a / 13da)"
+                path="personalInfo.revisedReturn234IFee"
+                type="number"
+                value={record.personalInfo.revisedReturn234IFee ?? 0}
+                provenance={record.fieldProvenance['personalInfo.revisedReturn234IFee']}
+                onCommit={commitPath}
+              />
+            )}
             {(record.formType === 'ITR-6' || activeSheetId === 'general_2' || activeSheetId === 'subsidiary_details') && (
               <>
                 <ProvenanceField
@@ -725,15 +787,42 @@ export const ItrSheetRenderer: React.FC<ItrSheetRendererProps> = ({
                   value={record.corporateAndTrust.subsidiaryCount}
                   onCommit={commitPath}
                 />
+                <ProvenanceField
+                  label="Safe Harbour Rule 10TIA Exercised"
+                  path="corporateAndTrust.rule10TiaSafeHarbour"
+                  type="checkbox"
+                  value={Boolean(record.corporateAndTrust.rule10TiaSafeHarbour)}
+                  onCommit={commitPath}
+                />
               </>
             )}
             {(record.formType === 'ITR-7' || activeSheetId === 'pi') && (
-              <ProvenanceField
-                label="12AB / 10(23C) Registration URN *"
-                path="corporateAndTrust.trustReg12AbUrn"
-                value={record.corporateAndTrust.trustReg12AbUrn}
-                onCommit={commitPath}
-              />
+              <>
+                <ProvenanceField
+                  label="12AB / 10(23C) Registration URN *"
+                  path="corporateAndTrust.trustReg12AbUrn"
+                  value={record.corporateAndTrust.trustReg12AbUrn}
+                  onCommit={commitPath}
+                />
+                <ProvenanceField
+                  label="NITI Aayog DARPAN ID"
+                  path="corporateAndTrust.darpanId"
+                  value={record.corporateAndTrust.darpanId ?? ''}
+                  onCommit={commitPath}
+                />
+                <ProvenanceField
+                  label="FCRA Registration No."
+                  path="corporateAndTrust.fcraRegNo"
+                  value={record.corporateAndTrust.fcraRegNo ?? ''}
+                  onCommit={commitPath}
+                />
+                <ProvenanceField
+                  label="A29 Sec 13(3) Specified Persons"
+                  path="corporateAndTrust.specifiedPersons13_3"
+                  value={record.corporateAndTrust.specifiedPersons13_3 ?? ''}
+                  onCommit={commitPath}
+                />
+              </>
             )}
           </div>
 
@@ -1123,8 +1212,32 @@ export const ItrSheetRenderer: React.FC<ItrSheetRendererProps> = ({
             <ProvenanceField label="Manufacturing Direct Cost" path="pgbp.manufacturingDirectCost" type="number" value={record.pgbp.manufacturingDirectCost} onCommit={commitPath} />
             <ProvenanceField label="Trading Gross Profit" path="pgbp.tradingGrossProfit" type="number" value={record.pgbp.tradingGrossProfit} onCommit={commitPath} />
             <ProvenanceField label="44AE Vehicles (Heavy / Light)" path="pgbp.sec44aeIncome" type="number" value={record.pgbp.sec44aeIncome} onCommit={commitPath} />
+            {(record.formType === 'ITR-3' || record.formType === 'ITR-5' || record.formType === 'ITR-6' || activeSheetId === 'part_a_oi') && (
+              <>
+                <ProvenanceField label="Part A-OI Sec 43B(h) MSME Disallow" path="pgbp.audit43BhDisallow" type="number" value={record.pgbp.audit43BhDisallow ?? 0} onCommit={commitPath} />
+                <ProvenanceField label="Sec 92CE(2A) Secondary Adj." path="pgbp.tps92Ce2A" type="number" value={record.pgbp.tps92Ce2A ?? 0} onCommit={commitPath} />
+              </>
+            )}
             <ProvenanceField label="Computed PGBP Net Income" path="_computed.pgbpNetIncome" type="number" value={computed.pgbpNetIncome} readOnly onCommit={() => {}} />
           </div>
+          {record.formType === 'ITR-4' && (
+            <div className="border-t border-slate-200 dark:border-slate-800 pt-3 space-y-2">
+              <div className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                ITR-4 Financial Particulars of Business (E11–E25 No-Account Presumptive Case)
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <ProvenanceField label="E11 Partners / Members Own Capital" path="pgbp.itr4Financials.partnersOwnCapital" type="number" value={record.pgbp.itr4Financials?.partnersOwnCapital ?? 0} onCommit={commitPath} />
+                <ProvenanceField label="E12 Secured Loans" path="pgbp.itr4Financials.securedLoans" type="number" value={record.pgbp.itr4Financials?.securedLoans ?? 0} onCommit={commitPath} />
+                <ProvenanceField label="E13 Unsecured Loans" path="pgbp.itr4Financials.unsecuredLoans" type="number" value={record.pgbp.itr4Financials?.unsecuredLoans ?? 0} onCommit={commitPath} />
+                <ProvenanceField label="E16 Fixed Assets" path="pgbp.itr4Financials.fixedAssets" type="number" value={record.pgbp.itr4Financials?.fixedAssets ?? 0} onCommit={commitPath} />
+                <ProvenanceField label="E17 Inventories / Stock-in-Trade" path="pgbp.itr4Financials.stockInTrade" type="number" value={record.pgbp.itr4Financials?.stockInTrade ?? 0} onCommit={commitPath} />
+                <ProvenanceField label="E18 Sundry Debtors" path="pgbp.itr4Financials.sundryDebtors" type="number" value={record.pgbp.itr4Financials?.sundryDebtors ?? 0} onCommit={commitPath} />
+                <ProvenanceField label="E19 Balance with Banks" path="pgbp.itr4Financials.bankBalance" type="number" value={record.pgbp.itr4Financials?.bankBalance ?? 0} onCommit={commitPath} />
+                <ProvenanceField label="E20 Cash-in-Hand" path="pgbp.itr4Financials.cashBalance" type="number" value={record.pgbp.itr4Financials?.cashBalance ?? 0} onCommit={commitPath} />
+                <ProvenanceField label="E23 Sundry Creditors" path="pgbp.itr4Financials.sundryCreditors" type="number" value={record.pgbp.itr4Financials?.sundryCreditors ?? 0} onCommit={commitPath} />
+              </div>
+            </div>
+          )}
           <ProvenanceField label="Ind AS Applicable (ITR-6 Schedule III)" path="pgbp.indAsApplicable" type="checkbox" value={record.pgbp.indAsApplicable} onCommit={commitPath} />
         </div>
       );
@@ -1138,12 +1251,13 @@ export const ItrSheetRenderer: React.FC<ItrSheetRendererProps> = ({
           {activeSheetId === 'cg' || activeSheetId === 'cgold' ? (
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <ProvenanceField label="STCG u/s 111A (Equity @ 20%)" path="capitalGains.stcg111A" type="number" value={record.capitalGains.stcg111A} provenance={record.fieldProvenance['capitalGains.stcg111A']} onCommit={commitPath} />
-              <ProvenanceField label="STCG Other Assets (Slab Rate)" path="capitalGains.stcgOthers" type="number" value={record.capitalGains.stcgOthers} onCommit={commitPath} />
-              <ProvenanceField label="LTCG u/s 112A (From Schedule 112A)" path="capitalGains.ltcg112A_computed" type="number" value={record.capitalGains.ltcg112A_computed} onCommit={commitPath} />
-              <ProvenanceField label="LTCG u/s 112 (@ 12.5%)" path="capitalGains.ltcg112_125pct" type="number" value={record.capitalGains.ltcg112_125pct} onCommit={commitPath} />
+              <ProvenanceField label="STCG Other Assets (Slab Rate)" path="capitalGains.stcgOthers" type="number" value={record.capitalGains.stcgOthers} provenance={record.fieldProvenance['capitalGains.stcgOthers']} onCommit={commitPath} />
+              <ProvenanceField label="LTCG u/s 112A (From Schedule 112A)" path="capitalGains.ltcg112A_computed" type="number" value={record.capitalGains.ltcg112A_computed} provenance={record.fieldProvenance['capitalGains.ltcg112A_computed']} onCommit={commitPath} />
+              <ProvenanceField label="LTCG u/s 112 (@ 12.5%)" path="capitalGains.ltcg112_125pct" type="number" value={record.capitalGains.ltcg112_125pct} provenance={record.fieldProvenance['capitalGains.ltcg112_125pct']} onCommit={commitPath} />
               <ProvenanceField label="LTCG u/s 112 (@ 20% Grandfathered)" path="capitalGains.ltcg112_20pct" type="number" value={record.capitalGains.ltcg112_20pct} onCommit={commitPath} />
               <ProvenanceField label="Exemption u/s 54 / 54F" path="capitalGains.exemption54_54F" type="number" value={record.capitalGains.exemption54_54F} onCommit={commitPath} />
               <ProvenanceField label="Exemption u/s 54EC" path="capitalGains.exemption54EC" type="number" value={record.capitalGains.exemption54EC} onCommit={commitPath} />
+              <ProvenanceField label="Share Buyback Capital Loss u/s 46A" path="capitalGains.buybackLoss46A" type="number" value={record.capitalGains.buybackLoss46A ?? 0} onCommit={commitPath} />
             </div>
           ) : null}
 
@@ -1167,20 +1281,20 @@ export const ItrSheetRenderer: React.FC<ItrSheetRendererProps> = ({
                     const arr = activeSheetId === 'sch_115ad' ? d.capitalGains.schedule115ADRows : d.capitalGains.schedule112ARows;
                     arr.push({
                       id: `s112-${uid()}`,
-                      isin: 'INE002A01018',
-                      shareName: 'Equity Security',
-                      noOfShares: 100,
-                      salePricePerShare: 1500,
-                      fullValueConsideration: 150000,
-                      costOfAcquisitionWithoutIndex: 100000,
+                      isin: '',
+                      shareName: '',
+                      noOfShares: 0,
+                      salePricePerShare: 0,
+                      fullValueConsideration: 0,
+                      costOfAcquisitionWithoutIndex: 0,
                       fmvAsOn31Jan2018: 0,
                       expenditureWholly: 0,
-                      totalDeductions: 100000,
-                      balanceGain: 50000,
+                      totalDeductions: 0,
+                      balanceGain: 0,
                       source: 'manual',
                     });
                     d.capitalGains.ltcg112A_computed = d.capitalGains.schedule112ARows.reduce((s, r) => s + r.balanceGain, 0);
-                  }, 'Added Schedule 112A scrip row')
+                  }, 'Added blank Schedule 112A scrip row')
                 }
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#0f2145] text-white text-xs font-bold cursor-pointer"
               >
@@ -1264,15 +1378,15 @@ export const ItrSheetRenderer: React.FC<ItrSheetRendererProps> = ({
                 mutateRecord((d) => {
                   d.vdaRows.push({
                     id: `vda-${uid()}`,
-                    assetDescription: 'Bitcoin / Crypto Asset',
-                    dateOfAcquisition: '2025-04-10',
-                    dateOfTransfer: '2026-01-15',
+                    assetDescription: '',
+                    dateOfAcquisition: '',
+                    dateOfTransfer: '',
                     headOfIncome: 'Capital Gain',
-                    costOfAcquisition: 50000,
-                    considerationReceived: 90000,
-                    incomeTaxable115BBH: 40000,
+                    costOfAcquisition: 0,
+                    considerationReceived: 0,
+                    incomeTaxable115BBH: 0,
                   });
-                }, 'Added VDA transfer')
+                }, 'Added blank VDA transfer')
               }
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#0f2145] text-white font-bold cursor-pointer"
             >
@@ -1356,6 +1470,7 @@ export const ItrSheetRenderer: React.FC<ItrSheetRendererProps> = ({
           <ProvenanceField label="CYLA Current Year Set-Off" path="losses.cylaSetOff" type="number" value={record.losses.cylaSetOff} onCommit={commitPath} />
           <ProvenanceField label="BFLA Brought Forward Set-Off" path="losses.bflaSetOff" type="number" value={record.losses.bflaSetOff} onCommit={commitPath} />
           <ProvenanceField label="CFL Losses Carried Forward" path="losses.cflCarryForward" type="number" value={record.losses.cflCarryForward} onCommit={commitPath} />
+          <ProvenanceField label="CFL Col 5b — 115BAC(1A) Opt-Out Adj." path="losses.cfl115BacOptOut" type="number" value={record.losses.cfl115BacOptOut ?? 0} onCommit={commitPath} />
         </div>
       );
     }
@@ -1471,14 +1586,14 @@ export const ItrSheetRenderer: React.FC<ItrSheetRendererProps> = ({
                       const target = activeSheetId === 'sh_2' ? d.corporateAndTrust.shareholdersSh2 : d.corporateAndTrust.shareholdersSh1;
                       target.push({
                         id: `sh-${uid()}`,
-                        name: 'Promoter Director',
-                        panOrPassport: 'ABCDE1234F',
+                        name: '',
+                        panOrPassport: '',
                         category: 'Promoter',
-                        faceValuePerShare: 10,
-                        numberOfShares: 10000,
-                        amountPaidUp: 100000,
+                        faceValuePerShare: 0,
+                        numberOfShares: 0,
+                        amountPaidUp: 0,
                       });
-                    }, 'Added shareholder row')
+                    }, 'Added blank shareholder row')
                   }
                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#0f2145] text-white font-bold cursor-pointer"
                 >
@@ -1731,14 +1846,14 @@ export const ItrSheetRenderer: React.FC<ItrSheetRendererProps> = ({
                   mutateRecord((d) => {
                     d.bankAccounts.push({
                       id: `bk-${uid()}`,
-                      ifsc: 'HDFC0000001',
-                      bankName: 'HDFC Bank',
+                      ifsc: '',
+                      bankName: '',
                       accountNumber: '',
                       accountType: 'Savings',
                       useForRefund: d.bankAccounts.length === 0,
                       source: 'manual',
                     });
-                  }, 'Added Bank Account row')
+                  }, 'Added blank Bank Account row')
                 }
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#0f2145] text-white font-bold cursor-pointer"
               >

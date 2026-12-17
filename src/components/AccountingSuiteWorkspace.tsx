@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import * as XLSX from 'xlsx';
 import {
   AccountGroup,
@@ -21,15 +21,21 @@ import {
   buildLedgerStatement,
   buildScheduleIIIPresentation,
   computeFinancialStatements,
+  detectUnmappedLedgersAndGroups,
   exportVouchersToTallyXml,
+  extractWorkbookSheetsList,
+  parseTrialBalanceSheetToAccounting,
   seedDefaultChartOfAccounts,
 } from '../utils/accountingEngine';
 import {
   ACCOUNTING_ENTITY_FRAMEWORKS,
   EntityAccountingFrameworkId,
   deriveVoucherAccountingTreatment,
+  detectClientAccountingFramework,
+  evaluate14PointFinalisationVerifier,
   evaluate28StepAccountingPipeline,
 } from '../utils/accountingTreatmentEngine';
+import { computeAccountingRatiosAndFundsFlow } from '../utils/accountingWorkbenchEngine';
 import {
   exportFinancialStatementsToXml,
 } from '../utils/xmlFinancialEngine';
@@ -51,16 +57,28 @@ import {
   unpackSuiteFiles,
   UploadQueueRow,
 } from '../utils/suiteUploadKit';
+import { uploadFileToServerVault } from '../utils/fileVaultClient';
+import { registerRecognizedUploadIntoState } from '../utils/documentRepositoryEngine';
+import { AccountingCompletionPanel } from './accounting/AccountingCompletionPanel';
+import { UniversalAccountingUploaderPanel } from './accounting/UniversalAccountingUploaderPanel';
+import { LedgerClassificationAndMergePanel } from './accounting/LedgerClassificationAndMergePanel';
+import { DrCrEntryMapperPanel } from './accounting/DrCrEntryMapperPanel';
+import { InventoryRegisterPanel } from './accounting/InventoryRegisterPanel';
+import { AccountingAuditAgentPanel } from './accounting/AccountingAuditAgentPanel';
+import { FixedAssetDepreciationSchedule } from './shared/FixedAssetDepreciationSchedule';
 import {
   AlertTriangle,
+  ArrowLeftRight,
   ArrowUpRight,
   BookOpen,
-  Building2,
+  Boxes,
   CheckCircle2,
   ChevronRight,
+  ClipboardCheck,
   Download,
   FileSpreadsheet,
   FolderTree,
+  GitMerge,
   Landmark,
   LayoutDashboard,
   Layers,
@@ -69,6 +87,7 @@ import {
   Printer,
   RefreshCw,
   Scale,
+  ShieldAlert,
   ShieldCheck,
   Trash2,
   Upload,
@@ -111,6 +130,9 @@ const VOUCHER_TYPES: VoucherType[] = [
   'Credit Note',
   'Opening Balance',
   'Bank Charges',
+  'Payroll',
+  'Tax Payment',
+  'Adjustment',
 ];
 
 const VOUCHER_ENTRY_NATURES: VoucherEntryNature[] = [
@@ -192,6 +214,12 @@ export const AccountingSuiteWorkspace: React.FC<AccountingSuiteWorkspaceProps> =
     [state.accountingEntries, activeFy, activeClient]
   );
 
+  const [approvedOnly, setApprovedOnly] = useState<boolean>(true);
+  const draftVouchersCount = useMemo(
+    () => vouchers.filter((v) => v.status === 'Draft').length,
+    [vouchers]
+  );
+
   const financials = useMemo(
     () =>
       computeFinancialStatements({
@@ -200,8 +228,9 @@ export const AccountingSuiteWorkspace: React.FC<AccountingSuiteWorkspaceProps> =
         vouchers: state.accountingVouchers || [],
         fy: activeFy,
         clientCode: activeClient || undefined,
+        approvedOnly,
       }),
-    [state.ledgerAccounts, state.accountGroups, state.accountingVouchers, activeFy, activeClient]
+    [state.ledgerAccounts, state.accountGroups, state.accountingVouchers, activeFy, activeClient, approvedOnly]
   );
 
   const scheduleIII = useMemo(() => buildScheduleIIIPresentation(financials), [financials]);
@@ -209,11 +238,47 @@ export const AccountingSuiteWorkspace: React.FC<AccountingSuiteWorkspaceProps> =
     () => clients.find((c) => c.code === activeClient) || null,
     [clients, activeClient]
   );
+
+  const prevFy = useMemo(() => {
+    const m = String(activeFy || '').match(/^(\d{4})-(\d{2})$/);
+    if (!m) return 'Prior FY';
+    const startYr = Number(m[1]) - 1;
+    const endShort = String((startYr + 1) % 100).padStart(2, '0');
+    return `${startYr}-${endShort}`;
+  }, [activeFy]);
+
+  const prevFinancials = useMemo(
+    () =>
+      computeFinancialStatements({
+        ledgers: state.ledgerAccounts || [],
+        groups: state.accountGroups || [],
+        vouchers: state.accountingVouchers || [],
+        fy: prevFy,
+        clientCode: activeClient || undefined,
+        approvedOnly,
+      }),
+    [state.ledgerAccounts, state.accountGroups, state.accountingVouchers, prevFy, activeClient, approvedOnly]
+  );
+  const prevScheduleIII = useMemo(() => buildScheduleIIIPresentation(prevFinancials), [prevFinancials]);
+
   const latestImportBatch = importBatches[0] || null;
   const showCaEmblemBanner = importBatches.length > 0 || ledgers.length > 0;
 
+  const detectedEntityMeta = useMemo(
+    () =>
+      detectClientAccountingFramework({
+        client: activeClientObj,
+        deductors,
+        ledgers,
+        companyNameHint: latestImportBatch?.sourceSoftware ? activeClientObj?.name : '',
+      }),
+    [activeClientObj, deductors, ledgers, latestImportBatch?.sourceSoftware]
+  );
+
   const [selectedLedgerId, setSelectedLedgerId] = useState<string>('');
-  const [statementView, setStatementView] = useState<'tb' | 'pl' | 'bs' | 'schedules' | 'cf' | 'ageing'>('bs');
+  const [statementView, setStatementView] = useState<
+    'tb' | 'pl' | 'bs' | 'equity_socie' | 'schedules' | 'cf' | 'ratios' | 'finalisation' | 'ageing'
+  >('bs');
   const [focusedNoteNo, setFocusedNoteNo] = useState<number | null>(null);
   const [expandedScheduleNotes, setExpandedScheduleNotes] = useState<Record<number, boolean>>({});
   const [voucherFilterType, setVoucherFilterType] = useState<string>('all');
@@ -223,10 +288,16 @@ export const AccountingSuiteWorkspace: React.FC<AccountingSuiteWorkspaceProps> =
   const [editingVoucherId, setEditingVoucherId] = useState<string | null>(null);
   const [modalLedgerOpen, setModalLedgerOpen] = useState(false);
   const [editingLedgerId, setEditingLedgerId] = useState<string | null>(null);
-  const [editingAssetId, setEditingAssetId] = useState<string | null>(null);
   const [modalCostCentreOpen, setModalCostCentreOpen] = useState(false);
   const [legacyModalEntry, setLegacyModalEntry] = useState<AccountingReconEntry | null>(null);
-  const [entityFormat, setEntityFormat] = useState<EntityAccountingFrameworkId>('Private Limited Company');
+  const [entityFormatOverride, setEntityFormatOverride] = useState<EntityAccountingFrameworkId | null>(null);
+  const [overrideReason, setOverrideReason] = useState<string>('');
+  const [tbWorkbookModal, setTbWorkbookModal] = useState<{
+    fileName: string;
+    buffer: ArrayBuffer;
+    sheets: Array<{ sheetName: string; rowCount: number; previewHeaders: string[] }>;
+    selectedSheet: string;
+  } | null>(null);
   const [bookRegisterFilter, setBookRegisterFilter] = useState<'All' | 'Cash' | 'Bank' | 'Sales' | 'Purchase' | 'Debit Note' | 'Credit Note'>('All');
   const [disallowance40a, setDisallowance40a] = useState<number>(0);
   const [caLogoError, setCaLogoError] = useState(false);
@@ -237,7 +308,20 @@ export const AccountingSuiteWorkspace: React.FC<AccountingSuiteWorkspaceProps> =
     detail: string;
   } | null>(null);
 
+  useEffect(() => {
+    setEntityFormatOverride(null);
+    setOverrideReason('');
+  }, [activeClient]);
+
+  const entityFormat: EntityAccountingFrameworkId = entityFormatOverride || detectedEntityMeta.framework;
   const entityFrameworkMeta = ACCOUNTING_ENTITY_FRAMEWORKS[entityFormat];
+
+  const unmappedAudit = useMemo(
+    () => detectUnmappedLedgersAndGroups({ ledgers, groups, financials }),
+    [ledgers, groups, financials]
+  );
+
+  const ratiosSummary = useMemo(() => computeAccountingRatiosAndFundsFlow(financials), [financials]);
 
   const assetDepResolution = useMemo(
     () => determineGoverningTaxAct({ fy: activeFy, yearMode: state.ui.yearMode || 'fy', ty: state.ui.ty }),
@@ -252,6 +336,35 @@ export const AccountingSuiteWorkspace: React.FC<AccountingSuiteWorkspaceProps> =
   const bankLinesForClient = useMemo(
     () => (state.bankStatementLines || []).filter((b) => (!activeClient || b.code === activeClient) && b.fy === activeFy),
     [state.bankStatementLines, activeClient, activeFy]
+  );
+
+  const finalisationCheck = useMemo(
+    () =>
+      evaluate14PointFinalisationVerifier({
+        financials,
+        prevFinancials,
+        framework: entityFormat,
+        detectedFramework: detectedEntityMeta.framework,
+        ledgers,
+        vouchers,
+        fixedAssets,
+        msmeEntries: msmeEntries.filter((m) => !activeClient || m.code === activeClient),
+        unmappedLedgersCount: unmappedAudit.unmappedLedgers.length,
+        fy: activeFy,
+      }),
+    [
+      financials,
+      prevFinancials,
+      entityFormat,
+      detectedEntityMeta.framework,
+      ledgers,
+      vouchers,
+      fixedAssets,
+      msmeEntries,
+      activeClient,
+      unmappedAudit.unmappedLedgers.length,
+      activeFy,
+    ]
   );
 
   const pipeline28 = useMemo(
@@ -269,19 +382,6 @@ export const AccountingSuiteWorkspace: React.FC<AccountingSuiteWorkspaceProps> =
       }),
     [ledgers, groups, vouchers, fixedAssets, msmeEntries, activeClient, bankLinesForClient, legacyEntries, financials, importBatches.length]
   );
-
-  const [assetDraft, setAssetDraft] = useState<Partial<FixedAssetItem>>({
-    assetName: '',
-    blockCategory: 'Plant & Machinery (15%)',
-    putToUseDate: todayISO(),
-    openingWdvBooks: 500000,
-    openingWdvTax: 500000,
-    additions180Plus: 0,
-    additionsUnder180: 0,
-    deletions: 0,
-    bookDepRatePct: 18.1,
-    taxDepRatePct: 15,
-  });
 
   // Ledger Form State (Create & Edit)
   const [newLedger, setNewLedger] = useState<Partial<LedgerAccount>>({
@@ -718,7 +818,8 @@ export const AccountingSuiteWorkspace: React.FC<AccountingSuiteWorkspaceProps> =
 
   const handleSmartAccountingFileUpload = async (
     file: File,
-    preferredKind?: 'tb' | 'xml' | 'zoho' | 'sap'
+    preferredKind?: 'tb' | 'xml' | 'zoho' | 'sap',
+    preVaultFileId?: string
   ) => {
     if (!onMutateAccounting) return;
     setXmlUploadFeedback({
@@ -728,6 +829,26 @@ export const AccountingSuiteWorkspace: React.FC<AccountingSuiteWorkspaceProps> =
       detail: 'Reading file encoding and extracting Tally / Zoho / SAP accounting entries...',
     });
     try {
+      const rawBuffer = await file.arrayBuffer();
+      const rawBytes = new Uint8Array(rawBuffer);
+      let serverFileId = preVaultFileId;
+      if (!serverFileId) {
+        try {
+          const up = await uploadFileToServerVault({
+            fileName: file.name,
+            mimeType: file.type || 'application/octet-stream',
+            bytes: rawBytes,
+            suite: 'Accounting',
+            clientCode: activeClient || state.ui?.client || 'GENERAL',
+            fy: activeFy,
+            remarks: `Accounting ERP/TB Upload (${file.name})`,
+          });
+          if (up.ok) serverFileId = up.meta?.fileId;
+        } catch {
+          // non-blocking offline fallback
+        }
+      }
+
       const mappedPref: ErpUploadPreferredKind =
         preferredKind === 'sap'
           ? 'sap_b1'
@@ -768,7 +889,22 @@ export const AccountingSuiteWorkspace: React.FC<AccountingSuiteWorkspaceProps> =
           preferredClientCode: activeClient || prev.ui?.client || undefined,
           actor: currentUser,
         });
-        return committed.nextState;
+        return registerRecognizedUploadIntoState(committed.nextState, {
+          fileName: file.name,
+          mimeType: file.type || 'application/octet-stream',
+          bytes: rawBytes,
+          serverFileId,
+          originSuiteId: 'accounting',
+          sourceUploader: `${parsed.sourceSoftware} Accounting Importer`,
+          clientCodeHint: committed.resolvedCode || activeClient || undefined,
+          fyHint: committed.resolvedFy || activeFy,
+          actorName: currentUser,
+          actorUserId: currentUserObj?.id,
+          hints: {
+            entityName: parsed.companyName || committed.clientName || undefined,
+          },
+          remarks: `${parsed.sourceSoftware} (${committed.ledgersAdded} ledgers, ${committed.vouchersAdded} vouchers)`,
+        }).nextState;
       }, `${parsed.sourceSoftware} Import (${file.name})`);
 
       const okMsg = `${previewOutcome.ledgersAdded} new ledger(s) & ${previewOutcome.vouchersAdded} voucher(s) synced to ${previewOutcome.resolvedCode} (FY ${previewOutcome.resolvedFy}) · Company: ${previewOutcome.clientName}${
@@ -854,7 +990,7 @@ export const AccountingSuiteWorkspace: React.FC<AccountingSuiteWorkspaceProps> =
           vaultFileId: vRes.meta?.fileId,
           vaultStatus: vRes.ok ? 'stored' : 'failed',
         });
-        await handleSmartAccountingFileUpload(item.file, preferredKind);
+        await handleSmartAccountingFileUpload(item.file, preferredKind, vRes.meta?.fileId);
         updateAcctQueueRow(rowId, {
           stage: 'done',
           stageLabel: 'Processed',
@@ -868,10 +1004,95 @@ export const AccountingSuiteWorkspace: React.FC<AccountingSuiteWorkspaceProps> =
     }
   };
 
+  const handleStartBooksMultiSheetUpload = async (file: File) => {
+    const ext = file.name.split('.').pop()?.toLowerCase() || '';
+    if (ext === 'xlsx' || ext === 'xls' || ext === 'xlsm') {
+      try {
+        const buffer = await file.arrayBuffer();
+        const sheets = extractWorkbookSheetsList(buffer);
+        if (sheets.length > 1) {
+          setTbWorkbookModal({
+            fileName: file.name,
+            buffer,
+            sheets,
+            selectedSheet: sheets[0].sheetName,
+          });
+          return;
+        }
+      } catch {
+        // fallback to standard parser
+      }
+    }
+    await handleSmartAccountingFileUpload(file, 'tb');
+  };
+
+  const handleConfirmWorkbookSheetImport = () => {
+    if (!tbWorkbookModal || !onMutateAccounting) return;
+    const { buffer, selectedSheet, fileName } = tbWorkbookModal;
+    const targetCode = activeClient || state.ui?.client || 'DEFAULT';
+    const parsedSheet = parseTrialBalanceSheetToAccounting({
+      buffer,
+      sheetName: selectedSheet,
+      clientCode: targetCode,
+      fy: activeFy,
+    });
+    if (parsedSheet.ledgers.length === 0) {
+      notify('Selected sheet has no recognizable Trial Balance rows', 'warning', `Sheet "${selectedSheet}" in ${fileName}`);
+      return;
+    }
+    onMutateAccounting((prev) => {
+      const existingGroups = prev.accountGroups || [];
+      const existingLedgers = prev.ledgerAccounts || [];
+      const mergedGroups = [
+        ...existingGroups,
+        ...parsedSheet.groups.filter((g) => !existingGroups.some((eg) => eg.code === g.code && eg.name.toLowerCase() === g.name.toLowerCase())),
+      ];
+      const mergedLedgers = [
+        ...existingLedgers,
+        ...parsedSheet.ledgers.filter((l) => !existingLedgers.some((el) => el.code === l.code && el.name.toLowerCase() === l.name.toLowerCase())),
+      ];
+      const withBooks = {
+        ...prev,
+        accountGroups: mergedGroups,
+        ledgerAccounts: mergedLedgers,
+      };
+      return registerRecognizedUploadIntoState(withBooks, {
+        fileName,
+        mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        bytes: new Uint8Array(buffer),
+        originSuiteId: 'accounting',
+        sourceUploader: `Excel Trial Balance [${selectedSheet}]`,
+        clientCodeHint: targetCode !== 'DEFAULT' ? targetCode : undefined,
+        fyHint: activeFy,
+        actorName: currentUser,
+        actorUserId: currentUserObj?.id,
+        remarks: `Sheet ${selectedSheet} · ${parsedSheet.ledgers.length} ledgers`,
+      }).nextState;
+    }, `Start Books multi-sheet import: ${fileName} [${selectedSheet}]`);
+    void uploadFileToServerVault({
+      fileName,
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      bytes: new Uint8Array(buffer),
+      suite: 'Accounting',
+      clientCode: targetCode,
+      fy: activeFy,
+      remarks: `Multi-sheet Trial Balance (${selectedSheet})`,
+    });
+    setTbWorkbookModal(null);
+    setXmlUploadFeedback({
+      status: 'VALIDATED',
+      source: `Excel Sheet: ${selectedSheet}`,
+      fileName,
+      detail: `Imported ${parsedSheet.ledgers.length} ledgers across ${parsedSheet.groups.length} groups · Dr ${money(parsedSheet.totalDr)} / Cr ${money(parsedSheet.totalCr)}`,
+    });
+    notify(`Imported sheet "${selectedSheet}" (${parsedSheet.ledgers.length} ledgers)`, 'success');
+    onChangeTab('statements');
+  };
+
   const handleTallyXmlUpload = async (file: File) => handleSmartAccountingFileUpload(file, 'xml');
   const handleZohoImportUpload = async (file: File) => handleSmartAccountingFileUpload(file, 'zoho');
   const handleSapImportUpload = async (file: File) => handleSmartAccountingFileUpload(file, 'sap');
-  const handleTrialBalanceUpload = async (file: File) => handleSmartAccountingFileUpload(file, 'tb');
+  const handleTrialBalanceUpload = async (file: File) => handleStartBooksMultiSheetUpload(file);
 
   const handleExportTallyXml = () => {
     const clientObj = clients.find((c) => c.code === activeClient);
@@ -917,37 +1138,119 @@ export const AccountingSuiteWorkspace: React.FC<AccountingSuiteWorkspaceProps> =
 
   const handleExportStatementsExcel = () => {
     const wb = XLSX.utils.book_new();
+    const prevByName = new Map(
+      prevFinancials.trialBalance.map((p) => [p.ledgerName.toLowerCase(), p])
+    );
+
     const tbRows = [
-      ['Ledger Name', 'Group', 'Nature', 'Opening Dr', 'Opening Cr', 'Period Dr', 'Period Cr', 'Closing Dr', 'Closing Cr'],
-      ...financials.trialBalance.map((r) => [
-        r.ledgerName,
-        r.groupName,
-        r.nature,
-        r.openingDr,
-        r.openingCr,
-        r.periodDr,
-        r.periodCr,
-        r.closingDr,
-        r.closingCr,
-      ]),
-      ['TOTAL', '', '', financials.totalOpeningDr, financials.totalOpeningCr, financials.totalPeriodDr, financials.totalPeriodCr, financials.totalClosingDr, financials.totalClosingCr],
+      [
+        'Ledger Name',
+        'Group',
+        'Nature',
+        `CY (${activeFy}) Opening Dr`,
+        `CY (${activeFy}) Opening Cr`,
+        `CY (${activeFy}) Period Dr`,
+        `CY (${activeFy}) Period Cr`,
+        `CY (${activeFy}) Closing Dr`,
+        `CY (${activeFy}) Closing Cr`,
+        `PY (${prevFy}) Closing Dr`,
+        `PY (${prevFy}) Closing Cr`,
+      ],
+      ...financials.trialBalance.map((r) => {
+        const py = prevByName.get(r.ledgerName.toLowerCase());
+        return [
+          r.ledgerName,
+          r.groupName,
+          r.nature,
+          r.openingDr,
+          r.openingCr,
+          r.periodDr,
+          r.periodCr,
+          r.closingDr,
+          r.closingCr,
+          py?.closingDr || 0,
+          py?.closingCr || 0,
+        ];
+      }),
+      [
+        'TOTAL',
+        '',
+        '',
+        financials.totalOpeningDr,
+        financials.totalOpeningCr,
+        financials.totalPeriodDr,
+        financials.totalPeriodCr,
+        financials.totalClosingDr,
+        financials.totalClosingCr,
+        prevFinancials.totalClosingDr,
+        prevFinancials.totalClosingCr,
+      ],
     ];
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(tbRows), 'Trial_Balance');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(tbRows), 'Comparative_TB');
 
     const plRows = [
-      ['Profit & Loss Summary', `FY ${activeFy}`],
-      ['Total Revenue / Income', financials.totalIncome],
-      ['Total Expenses', financials.totalExpense],
-      ['Net Profit / (Loss)', financials.netProfitLoss],
+      ['CA Practice Financial Statements', activeClientObj?.name || activeClient || 'Entity', `Constitution: ${entityFormat}`],
+      ['Particulars', `Current Year (${activeFy})`, `Previous Year (${prevFy})`, 'YoY Variance'],
+      ['Gross Sales / Operating Receipts', financials.grossSalesRevenue, prevFinancials.grossSalesRevenue, financials.grossSalesRevenue - prevFinancials.grossSalesRevenue],
+      ['Cost of Goods Sold (COGS)', financials.costOfGoodsSold, prevFinancials.costOfGoodsSold, financials.costOfGoodsSold - prevFinancials.costOfGoodsSold],
+      ['Gross Profit / (Loss)', financials.grossProfitLoss, prevFinancials.grossProfitLoss, financials.grossProfitLoss - prevFinancials.grossProfitLoss],
+      ['Total Revenue / Income', financials.totalIncome, prevFinancials.totalIncome, financials.totalIncome - prevFinancials.totalIncome],
+      ['Total Expenses', financials.totalExpense, prevFinancials.totalExpense, financials.totalExpense - prevFinancials.totalExpense],
+      ['Net Profit / (Loss)', financials.netProfitLoss, prevFinancials.netProfitLoss, financials.netProfitLoss - prevFinancials.netProfitLoss],
       [],
-      ['Balance Sheet Summary', `As at FY ${activeFy} Close`],
-      ['Total Assets', financials.totalAssets],
-      ['Total Liabilities & Equity (incl. P&L)', financials.totalLiabilitiesAndEquity],
-      ['Balanced', financials.balanceSheetBalanced ? 'Yes' : 'Check Variance'],
+      ['Balance Sheet Summary', `As at ${activeFy} Close`, `As at ${prevFy} Close`, 'Variance'],
+      ['Total Assets', financials.totalAssets, prevFinancials.totalAssets, financials.totalAssets - prevFinancials.totalAssets],
+      ['Total Equity & Liabilities (incl. P&L)', financials.totalLiabilitiesAndEquity, prevFinancials.totalLiabilitiesAndEquity, financials.totalLiabilitiesAndEquity - prevFinancials.totalLiabilitiesAndEquity],
+      ['Balance Sheet Check', financials.balanceSheetBalanced ? 'Balanced (0 Variance)' : `Variance: ${Math.abs(financials.totalAssets - financials.totalLiabilitiesAndEquity)}`, '', ''],
     ];
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(plRows), 'PL_and_Balance_Sheet');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(plRows), 'Comparative_PL_BS');
+
+    const equityTitle =
+      entityFormat === 'Private Limited Company' || entityFormat === 'Public Limited Company'
+        ? 'SOCIE_Shareholders_Equity'
+        : entityFormat === 'LLP' || entityFormat === 'Partnership Firm'
+        ? 'Partners_Capital_Current'
+        : entityFormat === 'Trust / Society'
+        ? 'Trust_Corpus_General_Fund'
+        : 'Proprietor_Capital_Account';
+    const eqRows = [
+      [entityFrameworkMeta.surplusTransferTitle, `FY ${activeFy}`],
+      ['Ledger / Capital Component', 'Opening Balance', 'Net Period Movement', 'Profit / Surplus Transfer', 'Closing Balance'],
+      ...financials.trialBalance
+        .filter((r) => r.nature === 'Equity' || /capital|partner|corpus|reserve|surplus|drawings/i.test(r.ledgerName))
+        .map((r) => [
+          r.ledgerName,
+          r.openingCr - r.openingDr,
+          (r.periodCr - r.periodDr),
+          0,
+          r.closingCr - r.closingDr,
+        ]),
+      ['Current Period Surplus / (Deficit) Transfer', 0, 0, financials.netProfitLoss, financials.netProfitLoss],
+    ];
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(eqRows), equityTitle.slice(0, 31));
+
+    const ratioRows = [
+      ['Financial Ratio', `FY ${activeFy}`, 'Basis / Formula Note'],
+      ['Current Ratio', ratiosSummary.currentRatioStrict !== null ? ratiosSummary.currentRatioStrict : 'Not Available', 'Current Assets / Current Liabilities'],
+      ['Debt-Equity Ratio', ratiosSummary.debtEquityRatioStrict !== null ? ratiosSummary.debtEquityRatioStrict : 'Not Available', 'Borrowings / Effective Equity'],
+      ['Gross Profit Margin (%)', ratiosSummary.grossProfitMarginPctStrict !== null ? ratiosSummary.grossProfitMarginPctStrict : 'Not Available', 'Gross Profit / Gross Sales'],
+      ['Net Profit Margin (%)', ratiosSummary.netProfitMarginPctStrict !== null ? ratiosSummary.netProfitMarginPctStrict : 'Not Available', 'Net Profit / Total Revenue'],
+      ['Return on Equity (%)', ratiosSummary.returnOnEquityPctStrict !== null ? ratiosSummary.returnOnEquityPctStrict : 'Not Available', 'Net Profit / Effective Equity'],
+      ['Return on Assets (%)', ratiosSummary.returnOnAssetsPctStrict !== null ? ratiosSummary.returnOnAssetsPctStrict : 'Not Available', 'Net Profit / Total Assets'],
+      ['Debtors Turnover (x)', ratiosSummary.debtorsTurnoverStrict !== null ? ratiosSummary.debtorsTurnoverStrict : 'Not Available', 'Sales / Trade Receivables'],
+      ['Creditors Turnover (x)', ratiosSummary.creditorsTurnoverStrict !== null ? ratiosSummary.creditorsTurnoverStrict : 'Not Available', 'Purchases / Trade Payables'],
+      ['Net Working Capital (₹)', ratiosSummary.workingCapital, 'Current Assets - Current Liabilities'],
+    ];
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(ratioRows), 'Financial_Ratios');
+
+    const finCheckRows = [
+      ['Check #', 'Finalisation Verification Check', 'Status', 'Variance (₹)', 'Finding Detail'],
+      ...finalisationCheck.checks.map((c) => [c.id, c.title, c.status, c.varianceAmount, c.detail]),
+    ];
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(finCheckRows), '14Pt_Finalisation_Check');
+
     XLSX.writeFile(wb, `Financial_Statements_${activeClient || 'All'}_${activeFy}.xlsx`);
-    notify('Financial Statements Exported (XLSX)', 'success');
+    notify('Comparative CA Financial Statements Exported (XLSX)', 'success');
   };
 
   const activeLedgerObj = useMemo(
@@ -963,17 +1266,57 @@ export const AccountingSuiteWorkspace: React.FC<AccountingSuiteWorkspaceProps> =
     [activeLedgerObj, state.accountingVouchers, activeFy]
   );
 
+  const activeCompletionMeta = useMemo(
+    () =>
+      (state.accountingCompletionMetas || []).find(
+        (m) => m.code === activeClient && m.fy === activeFy
+      ),
+    [state.accountingCompletionMetas, activeClient, activeFy]
+  );
+  const pendingInvProposalsCount = useMemo(
+    () =>
+      (state.invoiceVoucherProposals || []).filter(
+        (p) => (!activeClient || p.code === activeClient) && p.fy === activeFy && p.approvalStatus === 'Pending Approval'
+      ).length,
+    [state.invoiceVoucherProposals, activeClient, activeFy]
+  );
+  const openAuditFindingsCount = useMemo(
+    () =>
+      (state.accountingAuditFindings || []).filter(
+        (f) => (!activeClient || f.code === activeClient) && f.fy === activeFy && (f.approvalStatus === 'Open' || f.approvalStatus === 'Proposed JV Ready')
+      ).length,
+    [state.accountingAuditFindings, activeClient, activeFy]
+  );
+
   const tabs = [
-    { id: 'dashboard', label: 'Accounting Overview', icon: LayoutDashboard },
-    { id: 'masters', label: 'Chart of Accounts & Masters', icon: FolderTree },
-    { id: 'vouchers', label: `Vouchers (${vouchers.length})`, icon: BookOpen },
-    { id: 'ledger', label: 'General Ledger', icon: Layers },
-    { id: 'statements', label: 'Financial Statements', icon: Scale },
-    { id: 'workbench', label: 'Data Prep Workbench', icon: Layers },
-    { id: 'assets_dep', label: `Assets & Tax Dep (${fixedAssets.length})`, icon: FileSpreadsheet },
-    { id: 'proforma_books', label: 'Day Books & Entity Formats', icon: Landmark },
-    { id: 'integrations', label: 'TallyPrime / Zoho / SAP Sync', icon: RefreshCw },
-    { id: 'legacy', label: `Legacy Recon (${legacyEntries.length})`, icon: Landmark },
+    { id: 'dashboard', group: 'Books & Ledgers', label: 'Accounting Overview', icon: LayoutDashboard },
+    { id: 'completion', group: 'Books & Ledgers', label: 'Client Setup & Completion', icon: ClipboardCheck },
+    { id: 'uploader', group: 'Books & Ledgers', label: 'Universal Uploader', badge: pendingInvProposalsCount || undefined, icon: Upload },
+    { id: 'masters', group: 'Books & Ledgers', label: 'Chart of Accounts', icon: FolderTree },
+    { id: 'ledger_mapping', group: 'Books & Ledgers', label: 'Classification & Merge', icon: GitMerge },
+    { id: 'drcr_mapping', group: 'Books & Ledgers', label: 'Dr / Cr Entry Mapper', icon: ArrowLeftRight },
+    { id: 'vouchers', group: 'Books & Ledgers', label: 'Vouchers', badge: vouchers.length, icon: BookOpen },
+    { id: 'ledger', group: 'Books & Ledgers', label: 'General Ledger', icon: Layers },
+
+    { id: 'statements', group: 'Statements & Assets', label: 'Financial Statements', icon: Scale },
+    { id: 'workbench', group: 'Statements & Assets', label: 'Data Prep Workbench', icon: Layers },
+    { id: 'assets_dep', group: 'Statements & Assets', label: 'Assets & Tax Dep', badge: fixedAssets.length, icon: FileSpreadsheet },
+    {
+      id: 'inventory',
+      group: 'Statements & Assets',
+      label:
+        activeCompletionMeta?.enableInventory ||
+        activeCompletionMeta?.entityBusinessNature === 'Trading / Retail' ||
+        activeCompletionMeta?.entityBusinessNature === 'Manufacturing'
+          ? 'Inventory Register'
+          : 'Inventory (Opt-in)',
+      icon: Boxes,
+    },
+
+    { id: 'ai_agent', group: 'Entity Formats & ERP', label: '14-Issue Audit Agent', badge: openAuditFindingsCount || undefined, icon: ShieldAlert },
+    { id: 'proforma_books', group: 'Entity Formats & ERP', label: 'Day Books & Entity Formats', icon: Landmark },
+    { id: 'integrations', group: 'Entity Formats & ERP', label: 'TallyPrime / Zoho / SAP', icon: RefreshCw },
+    { id: 'legacy', group: 'Entity Formats & ERP', label: 'Legacy Recon', badge: legacyEntries.length, icon: Landmark },
   ];
 
   const draftDr = voucherDraft.lines.filter((l) => l.drCr === 'Dr').reduce((s, l) => s + Number(l.amount || 0), 0);
@@ -1185,7 +1528,9 @@ export const AccountingSuiteWorkspace: React.FC<AccountingSuiteWorkspaceProps> =
           const Icon = t.icon;
           return {
             id: t.id,
+            group: t.group,
             label: t.label,
+            badge: t.badge,
             icon: <Icon className="w-3.5 h-3.5" />,
           };
         })}
@@ -2020,7 +2365,17 @@ export const AccountingSuiteWorkspace: React.FC<AccountingSuiteWorkspaceProps> =
                         key={`${note.noteNo}-inline-${it.ledgerId}`}
                         className="flex items-center justify-between gap-2 text-[11px] text-slate-600 dark:text-slate-300"
                       >
-                        <span className="truncate font-medium">{it.ledgerName}</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedLedgerId(it.ledgerId);
+                            onChangeTab('ledger');
+                          }}
+                          title="Drill down to General Ledger Statement"
+                          className="truncate font-medium text-left hover:text-[#0f2145] dark:hover:text-[#f5d061] hover:underline cursor-pointer"
+                        >
+                          {it.ledgerName}
+                        </button>
                         <span className="font-mono tabular-nums shrink-0 text-slate-700 dark:text-slate-200">
                           {opAmt > 0 && (
                             <span className="text-[10px] text-slate-400 mr-1.5">
@@ -2099,32 +2454,101 @@ export const AccountingSuiteWorkspace: React.FC<AccountingSuiteWorkspaceProps> =
                 </button>
               </div>
             )}
+            {unmappedAudit.totalAttentionCount > 0 && (
+              <div className="rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50/90 dark:bg-rose-950/30 p-3.5 text-xs flex flex-wrap items-center justify-between gap-3 no-print">
+                <div className="space-y-0.5">
+                  <div className="font-bold text-rose-900 dark:text-rose-200 flex items-center gap-1.5">
+                    <AlertTriangle className="w-4 h-4 shrink-0" />
+                    Unmapped Ledgers &amp; Suspense Resolution ({unmappedAudit.totalAttentionCount} item(s))
+                  </div>
+                  <div className="text-[11px] text-rose-800 dark:text-rose-300">
+                    {unmappedAudit.unmappedLedgers.length > 0 && (
+                      <span className="mr-3">
+                        Ungrouped Ledgers: <strong>{unmappedAudit.unmappedLedgers.slice(0, 4).map((l) => l.name).join(', ')}</strong>
+                      </span>
+                    )}
+                    {unmappedAudit.suspenseLedgers.length > 0 && (
+                      <span className="mr-3">
+                        Open Suspense: <strong>{unmappedAudit.suspenseLedgers.map((s) => `${s.ledgerName} (${money(Math.abs(s.closingDr - s.closingCr))})`).join(', ')}</strong>
+                      </span>
+                    )}
+                    {unmappedAudit.unmappedVoucherLines.length > 0 && (
+                      <span>Unlinked Voucher Heads: {unmappedAudit.unmappedVoucherLines.length}</span>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onChangeTab('masters')}
+                  className="px-3 py-1.5 rounded-lg bg-rose-700 hover:bg-rose-800 text-white font-bold text-[11px] cursor-pointer shrink-0"
+                >
+                  Reclassify in Chart of Accounts →
+                </button>
+              </div>
+            )}
+
             {/* Entity Accounting Framework & Statement Toolbar */}
             <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3 space-y-2.5 no-print">
               <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100 dark:border-slate-800 text-xs">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-bold text-[#0f2145] dark:text-[#f5d061]">Entity Framework:</span>
+                  <span className="font-bold text-[#0f2145] dark:text-[#f5d061]">Auto-Detected Constitution:</span>
+                  <span
+                    className={`px-2 py-0.5 rounded font-semibold text-[11px] ${
+                      detectedEntityMeta.confidence === 'High'
+                        ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300'
+                        : 'bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300'
+                    }`}
+                    title={detectedEntityMeta.reason}
+                  >
+                    {detectedEntityMeta.framework} ({detectedEntityMeta.confidence})
+                  </span>
                   <select
                     aria-label="Entity Accounting Framework"
                     value={entityFormat}
-                    onChange={(e) => setEntityFormat(e.target.value as EntityAccountingFrameworkId)}
+                    onChange={(e) => {
+                      const next = e.target.value as EntityAccountingFrameworkId;
+                      setEntityFormatOverride(next === detectedEntityMeta.framework ? null : next);
+                    }}
                     className="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-semibold"
                   >
                     {ENTITY_FRAMEWORK_LIST.map((ef) => (
                       <option key={ef} value={ef}>{ef}</option>
                     ))}
                   </select>
+                  {entityFormatOverride && (
+                    <input
+                      value={overrideReason}
+                      onChange={(e) => setOverrideReason(e.target.value)}
+                      placeholder="Log format override reason..."
+                      className="px-2 py-1 rounded border border-amber-300 dark:border-amber-700 bg-amber-50/50 dark:bg-slate-800 text-[11px] w-48"
+                    />
+                  )}
                   <span className="text-[11px] text-slate-500">
-                    {entityFrameworkMeta.governingStatute} · 28-Step Closure: {pipeline28.completedCount}/{pipeline28.totalSteps}
+                    {entityFrameworkMeta.governingStatute} · 14-Pt Check: {finalisationCheck.passedCount}/14 · PY: {prevFy}
                   </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setShow28StepChecklist((s) => !s)}
-                  className="text-[11px] font-bold text-[#0f2145] dark:text-[#f5d061] hover:underline cursor-pointer"
-                >
-                  {show28StepChecklist ? 'Hide 28-Step Sequence' : 'Show 28-Step Preparation Sequence'}
-                </button>
+                <div className="flex items-center gap-3">
+                  <label className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer inline-flex items-center gap-1">
+                    <Upload className="w-3 h-3" /> Start Books (.xlsx/.csv/.xml)
+                    <input
+                      type="file"
+                      accept=".xlsx,.xls,.xlsm,.csv,.tsv,.xml,.json"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        e.target.value = '';
+                        if (f) void handleStartBooksMultiSheetUpload(f);
+                      }}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setShow28StepChecklist((s) => !s)}
+                    className="text-[11px] font-bold text-[#0f2145] dark:text-[#f5d061] hover:underline cursor-pointer"
+                  >
+                    {show28StepChecklist ? 'Hide 28-Step Sequence' : '28-Step Sequence'}
+                  </button>
+                </div>
               </div>
 
               {show28StepChecklist && (
@@ -2150,20 +2574,67 @@ export const AccountingSuiteWorkspace: React.FC<AccountingSuiteWorkspaceProps> =
               )}
 
               <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="inline-flex rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-0.5 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => setApprovedOnly(true)}
+                      className={`px-2.5 py-1 rounded-md font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
+                        approvedOnly
+                          ? 'bg-emerald-700 text-white'
+                          : 'text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      Approved Only (Statutory)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setApprovedOnly(false)}
+                      className={`px-2.5 py-1 rounded-md font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
+                        !approvedOnly
+                          ? 'bg-amber-600 text-white'
+                          : 'text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      Include Drafts ({draftVouchersCount})
+                    </button>
+                  </div>
+                </div>
+                {approvedOnly && draftVouchersCount > 0 && (
+                  <span className="text-[11px] text-amber-700 dark:text-amber-300 font-medium">
+                    {draftVouchersCount} Draft voucher(s) strictly excluded from Approved Final Accounts.
+                  </span>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap gap-1.5">
                   {[
-                    { id: 'bs', label: 'Balance Sheet (Main + Notes)' },
-                    { id: 'pl', label: 'Trading & Profit & Loss A/c' },
-                    { id: 'schedules', label: `Notes, Policies & Schedules (${scheduleIII.allSchedules.length})` },
-                    { id: 'tb', label: 'Trial Balance (Editable)' },
-                    { id: 'cf', label: 'Cash Flow Statement (AS-3 Indirect)' },
+                    { id: 'bs', label: 'Balance Sheet (CY vs PY)' },
+                    { id: 'pl', label: entityFormat === 'Trust / Society' ? 'Income & Expenditure + R&P' : 'Trading & P&L A/c (CY vs PY)' },
+                    {
+                      id: 'equity_socie',
+                      label:
+                        entityFormat === 'Private Limited Company' || entityFormat === 'Public Limited Company'
+                          ? 'SOCIE (Equity)'
+                          : entityFormat === 'LLP' || entityFormat === 'Partnership Firm'
+                          ? 'Partners Capital / Current'
+                          : entityFormat === 'Trust / Society'
+                          ? 'Corpus & General Fund'
+                          : 'Capital & Drawings',
+                    },
+                    { id: 'schedules', label: `Notes & Schedules (${scheduleIII.allSchedules.length})` },
+                    { id: 'tb', label: 'Trial Balance (CY vs PY)' },
+                    { id: 'cf', label: 'Cash Flow (AS-3)' },
+                    { id: 'ratios', label: 'Financial Ratios' },
+                    { id: 'finalisation', label: `14-Pt Check (${finalisationCheck.passedCount}/14)` },
                     { id: 'ageing', label: 'Ageing & MSME 43B(h)' },
                   ].map((st) => (
                     <button
                       key={st.id}
                       type="button"
                       onClick={() => setStatementView(st.id as any)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 ${
                         statementView === st.id
                           ? 'bg-[#0f2145] text-white'
                           : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -2218,30 +2689,66 @@ export const AccountingSuiteWorkspace: React.FC<AccountingSuiteWorkspaceProps> =
                 <table className="w-full text-xs">
                   <thead>
                     <tr className="bg-slate-50 dark:bg-slate-950/60 border-b border-slate-200 dark:border-slate-800 text-left text-slate-600 dark:text-slate-400">
-                      <th className="p-3">Ledger Account</th>
+                      <th className="p-3">Ledger Account (Drill-down)</th>
                       <th className="p-3">Group / Nature</th>
+                      <th className="p-3 text-right">Txns</th>
+                      <th className="p-3">Review Status</th>
                       <th className="p-3 text-right">Opening Dr</th>
                       <th className="p-3 text-right">Opening Cr</th>
                       <th className="p-3 text-right">Period Dr</th>
                       <th className="p-3 text-right">Period Cr</th>
-                      <th className="p-3 text-right">Closing Dr</th>
-                      <th className="p-3 text-right">Closing Cr</th>
+                      <th className="p-3 text-right">CY {activeFy} Closing Dr</th>
+                      <th className="p-3 text-right">CY {activeFy} Closing Cr</th>
+                      <th className="p-3 text-right">PY {prevFy} Net</th>
                       <th className="p-3 text-right no-print">Update</th>
                     </tr>
                   </thead>
                   <tbody>
                     {financials.trialBalance.map((row) => {
                       const linkedLedger = ledgers.find((l) => l.id === row.ledgerId);
+                      const pyRow = prevFinancials.trialBalance.find(
+                        (p) => p.ledgerName.toLowerCase() === row.ledgerName.toLowerCase()
+                      );
+                      const pyNet = pyRow ? pyRow.closingDr - pyRow.closingCr : 0;
+                      const isGrouped = Boolean(linkedLedger?.groupId);
                       return (
                         <tr key={row.ledgerId} className="border-b border-slate-100 dark:border-slate-800/60">
-                          <td className="p-3 font-semibold">{row.ledgerName}</td>
+                          <td className="p-3 font-semibold">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedLedgerId(row.ledgerId);
+                                onChangeTab('ledger');
+                              }}
+                              className="text-left text-[#0f2145] dark:text-[#f5d061] hover:underline cursor-pointer"
+                            >
+                              {row.ledgerName}
+                            </button>
+                          </td>
                           <td className="p-3 text-slate-500">{row.groupName} · {row.nature}</td>
+                          <td className="p-3 text-right font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                            {row.txnCount ?? 0}
+                          </td>
+                          <td className="p-3 whitespace-nowrap">
+                            <span
+                              className={`px-2 py-0.5 rounded border text-[10.5px] font-semibold ${
+                                isGrouped
+                                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800'
+                                  : 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800'
+                              }`}
+                            >
+                              {isGrouped ? (approvedOnly ? 'Approved' : 'Draft+Approved') : 'Unmapped Group'}
+                            </span>
+                          </td>
                           <td className="p-3 text-right font-mono tabular-nums">{money(row.openingDr)}</td>
                           <td className="p-3 text-right font-mono tabular-nums">{money(row.openingCr)}</td>
                           <td className="p-3 text-right font-mono tabular-nums">{money(row.periodDr)}</td>
                           <td className="p-3 text-right font-mono tabular-nums">{money(row.periodCr)}</td>
                           <td className="p-3 text-right font-mono tabular-nums font-bold">{money(row.closingDr)}</td>
                           <td className="p-3 text-right font-mono tabular-nums font-bold">{money(row.closingCr)}</td>
+                          <td className="p-3 text-right font-mono tabular-nums text-slate-500">
+                            {pyRow ? `${money(Math.abs(pyNet))} ${pyNet >= 0 ? 'Dr' : 'Cr'}` : '—'}
+                          </td>
                           <td className="p-3 text-right no-print">
                             {linkedLedger && (
                               <button
@@ -2259,13 +2766,14 @@ export const AccountingSuiteWorkspace: React.FC<AccountingSuiteWorkspaceProps> =
                   </tbody>
                   <tfoot>
                     <tr className="bg-slate-100 dark:bg-slate-800 font-bold border-t-2 border-slate-300 dark:border-slate-600">
-                      <td colSpan={2} className="p-3">GRAND TOTAL ({financials.trialBalanced ? 'BALANCED' : 'VARIANCE CHECK REQUIRED'})</td>
+                      <td colSpan={4} className="p-3">GRAND TOTAL ({financials.trialBalanced ? 'BALANCED' : `VARIANCE ${money(Math.abs(financials.totalClosingDr - financials.totalClosingCr))}`})</td>
                       <td className="p-3 text-right font-mono tabular-nums">{money(financials.totalOpeningDr)}</td>
                       <td className="p-3 text-right font-mono tabular-nums">{money(financials.totalOpeningCr)}</td>
                       <td className="p-3 text-right font-mono tabular-nums">{money(financials.totalPeriodDr)}</td>
                       <td className="p-3 text-right font-mono tabular-nums">{money(financials.totalPeriodCr)}</td>
                       <td className="p-3 text-right font-mono tabular-nums text-emerald-700 dark:text-emerald-400">{money(financials.totalClosingDr)}</td>
                       <td className="p-3 text-right font-mono tabular-nums text-emerald-700 dark:text-emerald-400">{money(financials.totalClosingCr)}</td>
+                      <td className="p-3 text-right font-mono tabular-nums text-slate-500">{money(prevFinancials.totalClosingDr)}</td>
                       <td className="p-3 no-print" />
                     </tr>
                   </tfoot>
@@ -2349,27 +2857,35 @@ export const AccountingSuiteWorkspace: React.FC<AccountingSuiteWorkspaceProps> =
                   </div>
 
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 text-xs">
-                    {/* INCOME MAIN SHEET */}
+                    {/* INCOME MAIN SHEET WITH PY COMPARATIVE */}
                     <div className="space-y-2">
-                      <h4 className="font-bold uppercase tracking-wide text-slate-500 border-b border-slate-200 dark:border-slate-800 pb-1.5">
-                        I. Income &amp; Revenue Heads
-                      </h4>
+                      <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-1.5">
+                        <h4 className="font-bold uppercase tracking-wide text-slate-500">I. Income &amp; Revenue Heads</h4>
+                        <span className="text-[10.5px] font-mono text-slate-500">CY {activeFy} · PY {prevFy}</span>
+                      </div>
                       {scheduleIII.plRevenue.map((note) => renderScheduleMainNoteRow(note))}
                       <div className="flex justify-between pt-2 font-bold text-sm">
                         <span>Total Revenue (I)</span>
-                        <span className="font-mono tabular-nums text-emerald-700 dark:text-emerald-400">{money(financials.totalIncome)}</span>
+                        <span className="font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
+                          {money(financials.totalIncome)}
+                          <span className="ml-2 text-xs font-normal text-slate-500">(PY {money(prevFinancials.totalIncome)})</span>
+                        </span>
                       </div>
                     </div>
 
-                    {/* EXPENSES MAIN SHEET */}
+                    {/* EXPENSES MAIN SHEET WITH PY COMPARATIVE */}
                     <div className="space-y-2">
-                      <h4 className="font-bold uppercase tracking-wide text-slate-500 border-b border-slate-200 dark:border-slate-800 pb-1.5">
-                        II. Expenses Summary Heads
-                      </h4>
+                      <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-1.5">
+                        <h4 className="font-bold uppercase tracking-wide text-slate-500">II. Expenses Summary Heads</h4>
+                        <span className="text-[10.5px] font-mono text-slate-500">CY {activeFy} · PY {prevFy}</span>
+                      </div>
                       {scheduleIII.plExpenses.map((note) => renderScheduleMainNoteRow(note))}
                       <div className="flex justify-between pt-2 font-bold text-sm">
                         <span>Total Expenses (II)</span>
-                        <span className="font-mono tabular-nums">{money(financials.totalExpense)}</span>
+                        <span className="font-mono tabular-nums">
+                          {money(financials.totalExpense)}
+                          <span className="ml-2 text-xs font-normal text-slate-500">(PY {money(prevFinancials.totalExpense)})</span>
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -2418,27 +2934,35 @@ export const AccountingSuiteWorkspace: React.FC<AccountingSuiteWorkspaceProps> =
                   </div>
 
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 text-xs">
-                    {/* EQUITY & LIABILITIES MAIN SHEET */}
+                    {/* EQUITY & LIABILITIES MAIN SHEET WITH PY COMPARATIVE */}
                     <div className="space-y-2">
-                      <h4 className="font-bold uppercase tracking-wide text-slate-500 border-b border-slate-200 dark:border-slate-800 pb-1.5">
-                        I. Equity &amp; Liabilities
-                      </h4>
+                      <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-1.5">
+                        <h4 className="font-bold uppercase tracking-wide text-slate-500">I. Equity &amp; Liabilities</h4>
+                        <span className="text-[10.5px] font-mono text-slate-500">CY {activeFy} · PY {prevFy}</span>
+                      </div>
                       {scheduleIII.bsEquityLiabilities.map((note) => renderScheduleMainNoteRow(note))}
                       <div className="flex justify-between pt-2 font-bold text-sm">
                         <span>Total Equity &amp; Liabilities</span>
-                        <span className="font-mono tabular-nums">{money(financials.totalLiabilitiesAndEquity)}</span>
+                        <span className="font-mono tabular-nums">
+                          {money(financials.totalLiabilitiesAndEquity)}
+                          <span className="ml-2 text-xs font-normal text-slate-500">(PY {money(prevFinancials.totalLiabilitiesAndEquity)})</span>
+                        </span>
                       </div>
                     </div>
 
-                    {/* ASSETS MAIN SHEET */}
+                    {/* ASSETS MAIN SHEET WITH PY COMPARATIVE */}
                     <div className="space-y-2">
-                      <h4 className="font-bold uppercase tracking-wide text-slate-500 border-b border-slate-200 dark:border-slate-800 pb-1.5">
-                        II. Assets
-                      </h4>
+                      <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-1.5">
+                        <h4 className="font-bold uppercase tracking-wide text-slate-500">II. Assets</h4>
+                        <span className="text-[10.5px] font-mono text-slate-500">CY {activeFy} · PY {prevFy}</span>
+                      </div>
                       {scheduleIII.bsAssets.map((note) => renderScheduleMainNoteRow(note))}
                       <div className="flex justify-between pt-2 font-bold text-sm">
                         <span>Total Assets</span>
-                        <span className="font-mono tabular-nums">{money(financials.totalAssets)}</span>
+                        <span className="font-mono tabular-nums">
+                          {money(financials.totalAssets)}
+                          <span className="ml-2 text-xs font-normal text-slate-500">(PY {money(prevFinancials.totalAssets)})</span>
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -2447,8 +2971,183 @@ export const AccountingSuiteWorkspace: React.FC<AccountingSuiteWorkspaceProps> =
                 {/* PARTICULAR SCHEDULE LIST FOR BALANCE SHEET */}
                 {renderParticularSchedules(
                   [...scheduleIII.bsEquityLiabilities, ...scheduleIII.bsAssets],
-                  'Particular Schedule List — Balance Sheet Notes (Notes 1–11)'
+                  `Particular Schedule List — Balance Sheet Notes (Notes 1–11 · PY ${prevFy} Base Ref: ${money(prevScheduleIII.bsAssets.reduce((s, n) => s + n.totalAmount, 0))})`
                 )}
+              </div>
+            )}
+
+            {statementView === 'equity_socie' && (
+              <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5 space-y-4 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
+                  <div>
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-[#0f2145] dark:text-[#f5d061]">
+                      {entityFrameworkMeta.surplusTransferTitle} · {entityFormat}
+                    </div>
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 mt-0.5">
+                      {entityFormat === 'Private Limited Company' || entityFormat === 'Public Limited Company'
+                        ? 'Statement of Changes in Equity (SOCIE — Share Capital & Reserves/Surplus)'
+                        : entityFormat === 'LLP'
+                        ? "LLP Form 8 Statement of Partners' Contribution & Current Accounts"
+                        : entityFormat === 'Partnership Firm'
+                        ? "Partners' Fixed Capital, Current Accounts & Sec 40(b) Remuneration"
+                        : entityFormat === 'Trust / Society'
+                        ? 'Trust Corpus Fund, Earmarked Funds & Receipts/Payments Bridge'
+                        : 'Proprietor Capital, Drawings & Surplus Reconciliation'}
+                    </h3>
+                  </div>
+                  <span className="font-mono text-xs font-bold text-emerald-700 dark:text-emerald-400">
+                    Current FY Surplus: {money(financials.netProfitLoss)}
+                  </span>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs">
+                    <thead>
+                      <tr className="bg-slate-50 dark:bg-slate-950/60 border-b border-slate-200 dark:border-slate-800 text-left text-slate-500">
+                        <th className="p-2.5">Capital / Fund / Equity Head</th>
+                        <th className="p-2.5 text-right">Opening Balance</th>
+                        <th className="p-2.5 text-right">Additions / Infusions</th>
+                        <th className="p-2.5 text-right">Withdrawals / Drawings</th>
+                        <th className="p-2.5 text-right">Profit / Surplus Allocation</th>
+                        <th className="p-2.5 text-right">Closing Balance</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {financials.trialBalance
+                        .filter((r) => r.nature === 'Equity' || /capital|partner|corpus|reserve|surplus|drawings/i.test(r.ledgerName))
+                        .map((row) => {
+                          const open = row.openingCr - row.openingDr;
+                          const closing = row.closingCr - row.closingDr;
+                          return (
+                            <tr key={row.ledgerId} className="border-b border-slate-100 dark:border-slate-800/60">
+                              <td className="p-2.5 font-semibold">{row.ledgerName}</td>
+                              <td className="p-2.5 text-right font-mono tabular-nums">{money(open)}</td>
+                              <td className="p-2.5 text-right font-mono tabular-nums">{money(row.periodCr)}</td>
+                              <td className="p-2.5 text-right font-mono tabular-nums">{money(row.periodDr)}</td>
+                              <td className="p-2.5 text-right font-mono tabular-nums text-slate-500">₹0</td>
+                              <td className="p-2.5 text-right font-mono tabular-nums font-bold">{money(closing)}</td>
+                            </tr>
+                          );
+                        })}
+                      <tr className="bg-emerald-50/60 dark:bg-emerald-950/20 font-bold">
+                        <td className="p-2.5">Current Year Net Profit / Surplus Transferred ({activeFy})</td>
+                        <td className="p-2.5 text-right font-mono">₹0</td>
+                        <td className="p-2.5 text-right font-mono">{financials.netProfitLoss >= 0 ? money(financials.netProfitLoss) : '₹0'}</td>
+                        <td className="p-2.5 text-right font-mono">{financials.netProfitLoss < 0 ? money(Math.abs(financials.netProfitLoss)) : '₹0'}</td>
+                        <td className="p-2.5 text-right font-mono">{money(financials.netProfitLoss)}</td>
+                        <td className="p-2.5 text-right font-mono">{money(financials.netProfitLoss)}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+
+                {entityFormat === 'Trust / Society' && (
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2 border-t border-slate-200 dark:border-slate-800">
+                    <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-800">
+                      <div className="text-slate-500">Opening Cash &amp; Bank Receipts Base</div>
+                      <div className="font-mono font-bold text-sm mt-0.5">{money(financials.openingCashAndBank)}</div>
+                    </div>
+                    <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-800">
+                      <div className="text-slate-500">Net Cash Inflow / (Outflow) During Year</div>
+                      <div className="font-mono font-bold text-sm mt-0.5">{money(financials.netCashMovement)}</div>
+                    </div>
+                    <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-800">
+                      <div className="text-slate-500">Closing Cash &amp; Bank Balances (R&amp;P)</div>
+                      <div className="font-mono font-bold text-sm mt-0.5">{money(financials.closingCashAndBank)}</div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {statementView === 'ratios' && (
+              <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5 space-y-4 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
+                  <div>
+                    <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                      Schedule III / Statutory Analytical Ratios (Strict Factual Division)
+                    </h4>
+                    <p className="text-[11px] text-slate-500">
+                      Displays &quot;Not Available&quot; whenever denominator data is absent or zero — never shows misleading 0% defaults.
+                    </p>
+                  </div>
+                  <span className="font-mono text-[11px] text-slate-500">FY {activeFy}</span>
+                </div>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                  {[
+                    { label: 'Current Ratio', val: ratiosSummary.currentRatioStrict !== null ? `${ratiosSummary.currentRatioStrict}x` : 'Not Available', note: 'Current Assets / Current Liabilities' },
+                    { label: 'Debt-Equity Ratio', val: ratiosSummary.debtEquityRatioStrict !== null ? `${ratiosSummary.debtEquityRatioStrict}x` : 'Not Available', note: 'Borrowings / Effective Equity' },
+                    { label: 'Gross Profit Margin', val: ratiosSummary.grossProfitMarginPctStrict !== null ? `${ratiosSummary.grossProfitMarginPctStrict}%` : 'Not Available', note: 'Gross Profit / Gross Sales' },
+                    { label: 'Net Profit Margin', val: ratiosSummary.netProfitMarginPctStrict !== null ? `${ratiosSummary.netProfitMarginPctStrict}%` : 'Not Available', note: 'Net Profit / Total Revenue' },
+                    { label: 'Return on Equity (ROE)', val: ratiosSummary.returnOnEquityPctStrict !== null ? `${ratiosSummary.returnOnEquityPctStrict}%` : 'Not Available', note: 'Net Profit / Effective Equity' },
+                    { label: 'Return on Assets (ROA)', val: ratiosSummary.returnOnAssetsPctStrict !== null ? `${ratiosSummary.returnOnAssetsPctStrict}%` : 'Not Available', note: 'Net Profit / Total Assets' },
+                    { label: 'Trade Receivables Turnover', val: ratiosSummary.debtorsTurnoverStrict !== null ? `${ratiosSummary.debtorsTurnoverStrict}x` : 'Not Available', note: 'Sales / Sundry Debtors' },
+                    { label: 'Trade Payables Turnover', val: ratiosSummary.creditorsTurnoverStrict !== null ? `${ratiosSummary.creditorsTurnoverStrict}x` : 'Not Available', note: 'Purchases / Sundry Creditors' },
+                  ].map((r) => (
+                    <div key={r.label} className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-800">
+                      <div className="text-[11px] text-slate-500">{r.label}</div>
+                      <div className={`text-base font-black font-mono mt-1 ${r.val === 'Not Available' ? 'text-amber-700 dark:text-amber-400 text-xs' : 'text-slate-900 dark:text-white'}`}>
+                        {r.val}
+                      </div>
+                      <div className="text-[10px] text-slate-400 mt-1">{r.note}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {statementView === 'finalisation' && (
+              <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5 space-y-4 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
+                  <div>
+                    <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                      14-Point CA Finalisation &amp; Balance Integrity Verifier
+                    </h4>
+                    <p className="text-[11px] text-slate-500">
+                      Zero forced plugs policy: every Trial Balance or Balance Sheet imbalance is reported cleanly with exact rupee variance.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 font-mono text-xs font-bold">
+                    <span className="px-2.5 py-1 rounded bg-emerald-50 text-emerald-800">Passed: {finalisationCheck.passedCount}</span>
+                    <span className="px-2.5 py-1 rounded bg-amber-50 text-amber-800">Warning: {finalisationCheck.warningCount}</span>
+                    <span className="px-2.5 py-1 rounded bg-rose-50 text-rose-800">Failed: {finalisationCheck.failedCount}</span>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                  {finalisationCheck.checks.map((chk) => (
+                    <div
+                      key={chk.id}
+                      className={`p-3 rounded-xl border ${
+                        chk.status === 'Passed'
+                          ? 'border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/40 dark:bg-emerald-950/20'
+                          : chk.status === 'Failed'
+                          ? 'border-rose-300 dark:border-rose-800 bg-rose-50/60 dark:bg-rose-950/30'
+                          : 'border-amber-200 dark:border-amber-800 bg-amber-50/50 dark:bg-amber-950/20'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 font-bold">
+                        <span>{chk.title}</span>
+                        <span
+                          className={`px-2 py-0.5 rounded text-[10px] ${
+                            chk.status === 'Passed'
+                              ? 'bg-emerald-700 text-white'
+                              : chk.status === 'Failed'
+                              ? 'bg-rose-700 text-white'
+                              : 'bg-amber-600 text-white'
+                          }`}
+                        >
+                          {chk.status}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-600 dark:text-slate-300 mt-1">{chk.detail}</div>
+                      {chk.varianceAmount > 0 && (
+                        <div className="text-[10.5px] font-mono font-bold text-rose-700 dark:text-rose-300 mt-1">
+                          Exact Variance: {money(chk.varianceAmount)}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
 
@@ -2943,299 +3642,24 @@ export const AccountingSuiteWorkspace: React.FC<AccountingSuiteWorkspaceProps> =
         </div>
       )}
 
-      {/* TAB 6B: FIXED ASSETS, BOOK VS IT ACT DEPRECIATION & DEFERRED TAX */}
+      {/* TAB 6B: FIXED ASSETS, COMPANIES ACT SLM VS IT ACT BLOCK WDV & DEFERRED TAX */}
       {activeTab === 'assets_dep' && (() => {
-        const assetRows = fixedAssets.map((a) => {
-          const bookBase = Math.max(0, a.openingWdvBooks + a.additions180Plus + a.additionsUnder180 - a.deletions);
-          const bookDep = Math.round((bookBase * a.bookDepRatePct) / 100);
-          const closingBooks = Math.max(0, bookBase - bookDep);
-
-          const taxFullBase = Math.max(0, a.openingWdvTax + a.additions180Plus - a.deletions);
-          const taxDepFull = (taxFullBase * a.taxDepRatePct) / 100;
-          const taxDepHalf = (a.additionsUnder180 * a.taxDepRatePct * 0.5) / 100;
-          const taxDep = Math.round(taxDepFull + taxDepHalf);
-          const closingTax = Math.max(0, a.openingWdvTax + a.additions180Plus + a.additionsUnder180 - a.deletions - taxDep);
-          return { ...a, bookDep, closingBooks, taxDep, closingTax };
-        });
-
-        const totalBookDep = assetRows.reduce((s, r) => s + r.bookDep, 0);
-        const totalTaxDep = assetRows.reduce((s, r) => s + r.taxDep, 0);
         const msmeDisallowed = msmeEntries
           .filter((m) => (!activeClient || m.code === activeClient) && (!m.paymentDate || m.paymentDate > m.dueDate))
           .reduce((s, m) => s + (m.amount || 0), 0);
-        const timingDiff = totalTaxDep - totalBookDep;
-        const deferredTaxLiabAsset = Math.round(Math.abs(timingDiff) * 0.25168);
-        const adjustedBusinessProfit = Math.max(0, financials.netProfitLoss + totalBookDep - totalTaxDep + msmeDisallowed + disallowance40a);
-        const estTaxProvision = Math.round(adjustedBusinessProfit * 0.25168);
 
         return (
-          <div className="space-y-4 text-xs">
-            <div className="bg-gradient-to-r from-[#fffdf7] via-white to-[#f8fafc] text-slate-900 rounded-xl border border-amber-200 border-b-2 border-b-[#d4af37] p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs">
-              <div>
-                <div className="font-extrabold text-[#9a6b06] uppercase tracking-wider">
-                  Fixed Asset Register · Dual Book vs IT Act Depreciation ({assetDepResolution.governingAct === 'ACT_2025' ? 'IT Act 2025 Cl. 33' : 'IT Act 1961 Sec 32'})
-                </div>
-                <p className="text-[11px] text-slate-600 mt-0.5">
-                  Automatically applies 50% half-rate on additions put to use &lt; 180 days, computes AS-22 Deferred Tax Timing Difference &amp; 43B(h) / 40(a) Current Tax Provision.
-                </p>
-              </div>
-              <div className="font-mono text-right">
-                <div className="text-[10.5px] text-slate-500">Governing Provision</div>
-                <div className="font-bold text-[#1e3a8a]">{assetDepResolution.actTitle}</div>
-              </div>
-            </div>
-
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!onMutateAccounting || !assetDraft.assetName?.trim()) return;
-                if (editingAssetId) {
-                  onMutateAccounting(
-                    (prev) => ({
-                      ...prev,
-                      fixedAssets: (prev.fixedAssets || []).map((fa) =>
-                        fa.id === editingAssetId
-                          ? {
-                              ...fa,
-                              assetName: assetDraft.assetName!.trim(),
-                              blockCategory: (assetDraft.blockCategory as any) || fa.blockCategory,
-                              putToUseDate: assetDraft.putToUseDate || fa.putToUseDate,
-                              openingWdvBooks: Number(assetDraft.openingWdvBooks) || 0,
-                              openingWdvTax: Number(assetDraft.openingWdvTax) || 0,
-                              additions180Plus: Number(assetDraft.additions180Plus) || 0,
-                              additionsUnder180: Number(assetDraft.additionsUnder180) || 0,
-                              deletions: Number(assetDraft.deletions) || 0,
-                              bookDepRatePct: Number(assetDraft.bookDepRatePct) || 15,
-                              taxDepRatePct: Number(assetDraft.taxDepRatePct) || 15,
-                            }
-                          : fa
-                      ),
-                    }),
-                    `Updated Fixed Asset ${assetDraft.assetName.trim()}`
-                  );
-                  setEditingAssetId(null);
-                  setAssetDraft((d) => ({ ...d, assetName: '', additions180Plus: 0, additionsUnder180: 0 }));
-                  notify('Fixed Asset Block Updated', 'success');
-                  return;
-                }
-                const targetCode = activeClient || clients[0]?.code || 'C001';
-                const item: FixedAssetItem = {
-                  id: `fa-${uid()}`,
-                  code: targetCode,
-                  fy: activeFy,
-                  assetName: assetDraft.assetName.trim(),
-                  blockCategory: (assetDraft.blockCategory as any) || 'Plant & Machinery (15%)',
-                  putToUseDate: assetDraft.putToUseDate || todayISO(),
-                  openingWdvBooks: Number(assetDraft.openingWdvBooks) || 0,
-                  openingWdvTax: Number(assetDraft.openingWdvTax) || 0,
-                  additions180Plus: Number(assetDraft.additions180Plus) || 0,
-                  additionsUnder180: Number(assetDraft.additionsUnder180) || 0,
-                  deletions: Number(assetDraft.deletions) || 0,
-                  bookDepRatePct: Number(assetDraft.bookDepRatePct) || 15,
-                  taxDepRatePct: Number(assetDraft.taxDepRatePct) || 15,
-                  governingAct: assetDepResolution.governingAct,
-                };
-                onMutateAccounting(
-                  (prev) => ({ ...prev, fixedAssets: [item, ...(prev.fixedAssets || [])] }),
-                  `Added Fixed Asset ${item.assetName} (${item.blockCategory})`
-                );
-                setAssetDraft((d) => ({ ...d, assetName: '', additions180Plus: 0, additionsUnder180: 0 }));
-                notify('Fixed Asset Block Saved', 'success');
-              }}
-              className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-3"
-            >
-              <div className="flex items-center justify-between">
-                <div className="font-bold text-[#0f2145] dark:text-[#f5d061] uppercase">
-                  {editingAssetId ? 'Edit Fixed Asset / IT Block' : 'Add Fixed Asset / IT Block'}
-                </div>
-                {editingAssetId && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditingAssetId(null);
-                      setAssetDraft((d) => ({ ...d, assetName: '', additions180Plus: 0, additionsUnder180: 0 }));
-                    }}
-                    className="text-xs text-slate-500 hover:underline cursor-pointer"
-                  >
-                    Cancel Edit
-                  </button>
-                )}
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
-                <label className="flex flex-col gap-1 sm:col-span-2">
-                  <span className="font-semibold">Asset / Block Name *</span>
-                  <input
-                    required
-                    value={assetDraft.assetName || ''}
-                    onChange={(e) => setAssetDraft({ ...assetDraft, assetName: e.target.value })}
-                    placeholder="CNC Machine / Servers"
-                    className="border border-slate-300 dark:border-slate-700 rounded px-2 py-1.5 bg-white dark:bg-slate-800"
-                  />
-                </label>
-                <label className="flex flex-col gap-1 sm:col-span-2">
-                  <span className="font-semibold">IT Block Category</span>
-                  <select
-                    value={assetDraft.blockCategory}
-                    onChange={(e) => {
-                      const blk = e.target.value as FixedAssetItem['blockCategory'];
-                      const rate = blk.includes('40%') ? 40 : blk.includes('25%') ? 25 : blk.includes('10%') ? 10 : 15;
-                      setAssetDraft({ ...assetDraft, blockCategory: blk, taxDepRatePct: rate });
-                    }}
-                    className="border border-slate-300 dark:border-slate-700 rounded px-2 py-1.5 bg-white dark:bg-slate-800"
-                  >
-                    <option value="Building (10%)">Building (10%)</option>
-                    <option value="Furniture & Fittings (10%)">Furniture &amp; Fittings (10%)</option>
-                    <option value="Plant & Machinery (15%)">Plant &amp; Machinery (15%)</option>
-                    <option value="Computers & Software (40%)">Computers &amp; Software (40%)</option>
-                    <option value="Vehicles (15%)">Vehicles (15%)</option>
-                    <option value="Intangibles (25%)">Intangibles (25%)</option>
-                  </select>
-                </label>
-                <label className="flex flex-col gap-1">
-                  <span className="font-semibold">Op WDV (IT Tax)</span>
-                  <input
-                    type="number"
-                    value={assetDraft.openingWdvTax || 0}
-                    onChange={(e) => setAssetDraft({ ...assetDraft, openingWdvTax: Number(e.target.value) || 0, openingWdvBooks: Number(e.target.value) || 0 })}
-                    className="border border-slate-300 dark:border-slate-700 rounded px-2 py-1.5 font-mono bg-white dark:bg-slate-800"
-                  />
-                </label>
-                <label className="flex flex-col gap-1">
-                  <span className="font-semibold">Add ≥180d</span>
-                  <input
-                    type="number"
-                    value={assetDraft.additions180Plus || 0}
-                    onChange={(e) => setAssetDraft({ ...assetDraft, additions180Plus: Number(e.target.value) || 0 })}
-                    className="border border-slate-300 dark:border-slate-700 rounded px-2 py-1.5 font-mono bg-white dark:bg-slate-800"
-                  />
-                </label>
-                <label className="flex flex-col gap-1">
-                  <span className="font-semibold">Add &lt;180d (Half)</span>
-                  <input
-                    type="number"
-                    value={assetDraft.additionsUnder180 || 0}
-                    onChange={(e) => setAssetDraft({ ...assetDraft, additionsUnder180: Number(e.target.value) || 0 })}
-                    className="border border-slate-300 dark:border-slate-700 rounded px-2 py-1.5 font-mono bg-white dark:bg-slate-800"
-                  />
-                </label>
-                <div className="flex items-end">
-                  <button type="submit" className="w-full py-1.5 rounded-lg bg-[#0f2145] text-white font-bold cursor-pointer">
-                    {editingAssetId ? 'Update Asset' : '+ Add Asset'}
-                  </button>
-                </div>
-              </div>
-            </form>
-
-            <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead className="bg-slate-100 text-slate-800 border-b-2 border-[#d4af37]/60 text-[11px] font-bold">
-                  <tr>
-                    <th className="py-2 px-3">Asset &amp; Block</th>
-                    <th className="py-2 px-3 text-right">Op WDV (Tax)</th>
-                    <th className="py-2 px-3 text-right">Add ≥180d / &lt;180d</th>
-                    <th className="py-2 px-3 text-right">Book Dep (Sch II)</th>
-                    <th className="py-2 px-3 text-right">IT Dep ({assetDepResolution.governingAct === 'ACT_2025' ? 'Cl. 33' : 'Sec 32'})</th>
-                    <th className="py-2 px-3 text-right">Closing WDV (Tax)</th>
-                    <th className="py-2 px-3 text-center">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200 dark:divide-slate-800 font-mono tabular-nums">
-                  {assetRows.map((r) => (
-                    <tr key={r.id}>
-                      <td className="py-2 px-3 font-sans">
-                        <div className="font-bold">{r.assetName}</div>
-                        <div className="text-[11px] text-slate-500">{r.blockCategory} · Book {r.bookDepRatePct}% / Tax {r.taxDepRatePct}%</div>
-                      </td>
-                      <td className="py-2 px-3 text-right">{money(r.openingWdvTax)}</td>
-                      <td className="py-2 px-3 text-right">{money(r.additions180Plus)} / {money(r.additionsUnder180)}</td>
-                      <td className="py-2 px-3 text-right">{money(r.bookDep)}</td>
-                      <td className="py-2 px-3 text-right font-bold text-[#0f2145] dark:text-[#f5d061]">{money(r.taxDep)}</td>
-                      <td className="py-2 px-3 text-right font-bold text-emerald-700 dark:text-emerald-400">{money(r.closingTax)}</td>
-                      <td className="py-2 px-3 text-center whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingAssetId(r.id);
-                            setAssetDraft({ ...r });
-                          }}
-                          className="text-slate-600 hover:text-[#0f2145] mr-2 cursor-pointer"
-                          title="Edit Asset"
-                        >
-                          <Pencil className="w-3.5 h-3.5 inline" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onMutateAccounting?.((prev) => ({
-                              ...prev,
-                              fixedAssets: (prev.fixedAssets || []).filter((x) => x.id !== r.id),
-                            }))
-                          }
-                          className="text-slate-400 hover:text-rose-600 cursor-pointer"
-                          title="Delete Asset"
-                        >
-                          <Trash2 className="w-3.5 h-3.5 inline" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                  {assetRows.length === 0 && (
-                    <tr>
-                      <td colSpan={7} className="py-6 text-center font-sans text-slate-500">
-                        Add fixed asset blocks above to calculate dual Book vs Income-tax Depreciation &amp; Deferred Tax.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Deferred Tax & Statutory Tax Provision Working */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-2">
-                <div className="font-bold text-[#0f2145] dark:text-[#f5d061]">
-                  AS-22 / Ind AS 12 Deferred Tax Timing Difference
-                </div>
-                <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
-                  <span>Book Depreciation (Sch II)</span>
-                  <span className="font-mono font-bold">{money(totalBookDep)}</span>
-                </div>
-                <div className="flex justify-between py-1 border-b border-slate-100 dark:border-slate-800">
-                  <span>IT Act Depreciation ({assetDepResolution.governingAct === 'ACT_2025' ? 'Cl. 33' : 'Sec 32'})</span>
-                  <span className="font-mono font-bold">{money(totalTaxDep)}</span>
-                </div>
-                <div className="flex justify-between py-1 font-bold text-[#0f2145] dark:text-[#f5d061]">
-                  <span>{timingDiff >= 0 ? 'Deferred Tax Liability (DTL @ 25.17%)' : 'Deferred Tax Asset (DTA @ 25.17%)'}</span>
-                  <span className="font-mono">{money(deferredTaxLiabAsset)}</span>
-                </div>
-              </div>
-
-              <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-2">
-                <div className="font-bold text-[#0f2145] dark:text-[#f5d061]">
-                  Current Tax Provision Working ({assetDepResolution.governingAct === 'ACT_2025' ? 'IT Act 2025' : 'IT Act 1961'})
-                </div>
-                <div className="flex justify-between items-center py-1 border-b border-slate-100 dark:border-slate-800">
-                  <span>MSME 43B(h) / Cl. 37(g) Overdue Disallowance</span>
-                  <span className="font-mono font-bold text-rose-700">{money(msmeDisallowed)}</span>
-                </div>
-                <div className="flex justify-between items-center py-1 border-b border-slate-100 dark:border-slate-800">
-                  <span>Sec 40(a) / Cl. 35 TDS Default Disallowance (₹)</span>
-                  <input
-                    type="number"
-                    value={disallowance40a}
-                    onChange={(e) => setDisallowance40a(Number(e.target.value) || 0)}
-                    className="w-28 px-2 py-0.5 rounded border border-slate-300 dark:border-slate-700 text-right font-mono bg-white dark:bg-slate-800"
-                  />
-                </div>
-                <div className="flex justify-between py-1 font-bold">
-                  <span>Taxable Business Income &amp; Est. Provision (25.17%)</span>
-                  <span className="font-mono text-emerald-700 dark:text-emerald-400">
-                    {money(adjustedBusinessProfit)} → Tax {money(estTaxProvision)}
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
+          <FixedAssetDepreciationSchedule
+            state={state}
+            activeClient={activeClient}
+            activeFy={activeFy}
+            suiteContext="accounting"
+            onMutateState={onMutateAccounting}
+            netProfitBooks={financials.netProfitLoss}
+            msmeDisallowed={msmeDisallowed}
+            disallowance40a={disallowance40a}
+            onChangeDisallowance40a={setDisallowance40a}
+          />
         );
       })()}
 
@@ -3270,7 +3694,7 @@ export const AccountingSuiteWorkspace: React.FC<AccountingSuiteWorkspaceProps> =
                     <button
                       key={ef}
                       type="button"
-                      onClick={() => setEntityFormat(ef)}
+                      onClick={() => setEntityFormatOverride(ef)}
                       className={`px-3 py-1.5 rounded-lg font-bold cursor-pointer ${
                         entityFormat === ef
                           ? 'bg-[#0f2145] text-white'
@@ -3439,6 +3863,77 @@ export const AccountingSuiteWorkspace: React.FC<AccountingSuiteWorkspaceProps> =
             </table>
           </div>
         </div>
+      )}
+
+      {/* NEW ENTERPRISE ACCOUNTING WORKSPACES */}
+      {activeTab === 'completion' && onMutateAccounting && (
+        <AccountingCompletionPanel
+          state={state}
+          activeClient={activeClient}
+          activeFy={activeFy}
+          currentUser={currentUser}
+          trialBalancedApproved={financials.trialBalanced}
+          onMutateState={onMutateAccounting}
+          onNavigateTab={onChangeTab}
+        />
+      )}
+
+      {activeTab === 'uploader' && onMutateAccounting && (
+        <UniversalAccountingUploaderPanel
+          state={state}
+          activeClient={activeClient}
+          activeFy={activeFy}
+          currentUser={currentUser}
+          ledgers={ledgers}
+          onMutateState={onMutateAccounting}
+          onNavigateTab={onChangeTab}
+        />
+      )}
+
+      {activeTab === 'ledger_mapping' && onMutateAccounting && (
+        <LedgerClassificationAndMergePanel
+          state={state}
+          activeClient={activeClient}
+          activeFy={activeFy}
+          currentUser={currentUser}
+          ledgers={ledgers}
+          onMutateState={onMutateAccounting}
+        />
+      )}
+
+      {activeTab === 'drcr_mapping' && onMutateAccounting && (
+        <DrCrEntryMapperPanel
+          state={state}
+          activeClient={activeClient}
+          activeFy={activeFy}
+          currentUser={currentUser}
+          ledgers={ledgers}
+          onMutateState={onMutateAccounting}
+        />
+      )}
+
+      {activeTab === 'inventory' && onMutateAccounting && (
+        <InventoryRegisterPanel
+          state={state}
+          activeClient={activeClient}
+          activeFy={activeFy}
+          currentUser={currentUser}
+          onMutateState={onMutateAccounting}
+        />
+      )}
+
+      {activeTab === 'ai_agent' && onMutateAccounting && (
+        <AccountingAuditAgentPanel
+          state={state}
+          activeClient={activeClient}
+          activeFy={activeFy}
+          currentUser={currentUser}
+          vouchers={vouchers}
+          ledgers={ledgers}
+          groups={groups}
+          bankLines={bankLinesForClient}
+          onMutateState={onMutateAccounting}
+        />
       )}
 
       {/* MODAL: NEW / EDIT VOUCHER */}
@@ -3884,6 +4379,75 @@ export const AccountingSuiteWorkspace: React.FC<AccountingSuiteWorkspaceProps> =
                 className="px-4 py-1.5 rounded-lg bg-[#0f2145] text-white font-bold"
               >
                 Save
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* MODAL: START BOOKS MULTI-SHEET EXCEL SELECTOR */}
+      {tbWorkbookModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/65 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 max-w-lg w-full p-5 space-y-3 text-xs shadow-2xl">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-[#0f2145] dark:text-[#f5d061]">
+                  Start Books · Multi-Sheet Excel Selector
+                </h3>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  File: <strong>{tbWorkbookModal.fileName}</strong> ({tbWorkbookModal.sheets.length} worksheets found)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTbWorkbookModal(null)}
+                className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="space-y-1.5 max-h-64 overflow-y-auto">
+              {tbWorkbookModal.sheets.map((s) => (
+                <label
+                  key={s.sheetName}
+                  className={`flex items-start gap-2.5 p-2.5 rounded-lg border cursor-pointer ${
+                    tbWorkbookModal.selectedSheet === s.sheetName
+                      ? 'border-[#0f2145] bg-[#0f2145]/5 dark:bg-slate-800'
+                      : 'border-slate-200 dark:border-slate-800'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="tbSheetChoice"
+                    checked={tbWorkbookModal.selectedSheet === s.sheetName}
+                    onChange={() => setTbWorkbookModal({ ...tbWorkbookModal, selectedSheet: s.sheetName })}
+                  />
+                  <div className="min-w-0">
+                    <div className="font-bold">
+                      {s.sheetName} <span className="font-mono text-slate-500">({s.rowCount} rows)</span>
+                    </div>
+                    {s.previewHeaders.length > 0 && (
+                      <div className="text-[10.5px] text-slate-500 truncate mt-0.5">
+                        Columns: {s.previewHeaders.join(' · ')}
+                      </div>
+                    )}
+                  </div>
+                </label>
+              ))}
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setTbWorkbookModal(null)}
+                className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 font-semibold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmWorkbookSheetImport}
+                className="px-4 py-1.5 rounded-lg bg-[#0f2145] text-white font-bold cursor-pointer"
+              >
+                Import Selected Worksheet
               </button>
             </div>
           </div>

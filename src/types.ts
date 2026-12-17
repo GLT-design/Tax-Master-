@@ -2,9 +2,17 @@
  * TDS Compliance Manager - TypeScript Definitions
  */
 
-import type { AiUserWorkforceAccess, AiWorkforcePolicy } from './types/aiWorkforce';
+import type {
+  AiUserWorkforceAccess,
+  AiWorkforcePolicy,
+  PracticeAssignmentRecord,
+  PracticeCommunicationEntry,
+  PracticeEscalationConfig,
+  PracticeNotificationRecord,
+} from './types/aiWorkforce';
 import type { UserEmailPermissions } from './types/emailOffice';
 import type {
+  ClientDocumentRequestDraft,
   DocumentBatchRecord,
   DocumentIntelligenceRecord,
   DocumentProcessingErrorEntry,
@@ -419,6 +427,25 @@ export type CentralRepoSubfolderCode =
 
 export type DocumentApprovalStatus = 'Draft' | 'Pending Review' | 'Approved' | 'Rejected' | 'Archived';
 
+export type SuiteDocumentAccessLevel = 'View Only' | 'Use & Import' | 'Full Access';
+
+export interface SuiteDocumentShareGrant {
+  suiteId: ManagedSuiteId;
+  accessLevel: SuiteDocumentAccessLevel;
+  canView: boolean;
+  canDownload: boolean;
+  canImportData: boolean;
+  allowedRoles?: AppUserRole[];
+  expiresAt?: string;
+  sharedBy: string;
+  sharedAt: string;
+  updatedAt?: string;
+  revoked?: boolean;
+  revokedBy?: string;
+  revokedAt?: string;
+  remarks?: string;
+}
+
 export interface CentralDocumentRecord {
   id: string;
   clientId: string;
@@ -471,11 +498,21 @@ export interface CentralDocumentRecord {
     pan?: string;
     tan?: string;
     gstin?: string;
+    cin?: string;
+    ifsc?: string;
+    entityName?: string;
+    constitutionHint?: string;
     fy?: string;
     docType?: string;
     keyMetrics?: string[];
   };
+  sharedWithSuites?: SuiteDocumentShareGrant[];
+  originSuiteId?: ManagedSuiteId;
+  sourceUploader?: string;
+  recognizedClientCreated?: boolean;
   isArchived: boolean;
+  customFolderId?: string;
+  customFolderName?: string;
   missingTrackerKey?: string;
   linkedLegacyDocId?: string;
   serverFileId?: string;
@@ -491,7 +528,26 @@ export interface DocumentAuditEntry {
   clientId: string;
   clientCode: string;
   fileName: string;
-  action: 'Uploaded' | 'Viewed' | 'Downloaded' | 'Renamed' | 'Moved' | 'Version Updated' | 'Verified' | 'Rejected' | 'Archived' | 'Deleted' | 'Bulk Exported';
+  action:
+    | 'Uploaded'
+    | 'Viewed'
+    | 'Downloaded'
+    | 'Renamed'
+    | 'Moved'
+    | 'Copied'
+    | 'Tagged'
+    | 'Restored'
+    | 'Version Updated'
+    | 'Verified'
+    | 'Rejected'
+    | 'Archived'
+    | 'Deleted'
+    | 'Bulk Exported'
+    | 'Shared'
+    | 'Access Updated'
+    | 'Access Revoked'
+    | 'Client Auto-Linked'
+    | 'Suite Imported';
   actor: string;
   details: string;
 }
@@ -646,6 +702,18 @@ export interface ComplianceDocument {
   updatedAt: string;
   linkedImportId?: string;
   serverFileId?: string;
+  sha256Hash?: string;
+  fileSizeBytes?: number;
+  mimeType?: string;
+  analysisSummary?: string;
+  detectedIdentifiers?: {
+    pan?: string;
+    tan?: string;
+    gstin?: string;
+    fy?: string;
+    docType?: string;
+    keyMetrics?: string[];
+  };
 }
 
 export type ReconStatus =
@@ -1304,6 +1372,8 @@ export interface TaxComputationRecord {
   tdsAndAdvanceTax: number;
   advanceTaxPaid?: number;
   selfAssessmentTax?: number;
+  tcsCollected?: number;
+  foreignTaxCredit?: number;
   interest234A?: number;
   interest234B?: number;
   interest234C?: number;
@@ -1476,6 +1546,8 @@ export type FieldProvenanceSource =
   | 'books'
   | 'computed'
   | 'manual';
+
+export type ItrPrefillSource = FieldProvenanceSource;
 
 export interface FieldProvenanceEntry {
   path: string;
@@ -1681,6 +1753,7 @@ export interface CanonicalItrReturnRecord {
     email: string;
     natureOfBusinessCode: string;
     natureOfBusinessDesc: string;
+    revisedReturn234IFee?: number;
   };
   filing139_8A: {
     applicable: boolean;
@@ -1729,6 +1802,19 @@ export interface CanonicalItrReturnRecord {
     manufacturingDirectCost: number;
     tradingGrossProfit: number;
     indAsApplicable: boolean;
+    audit43BhDisallow?: number;
+    tps92Ce2A?: number;
+    itr4Financials?: {
+      sundryDebtors?: number;
+      sundryCreditors?: number;
+      stockInTrade?: number;
+      cashBalance?: number;
+      bankBalance?: number;
+      partnersOwnCapital?: number;
+      securedLoans?: number;
+      unsecuredLoans?: number;
+      fixedAssets?: number;
+    };
   };
   capitalGains: {
     stcg111A: number;
@@ -1738,6 +1824,7 @@ export interface CanonicalItrReturnRecord {
     ltcg112_125pct: number;
     exemption54_54F: number;
     exemption54EC: number;
+    buybackLoss46A?: number;
     schedule112ARows: Schedule112ARow[];
     schedule115ADRows: Schedule112ARow[];
   };
@@ -1761,6 +1848,7 @@ export interface CanonicalItrReturnRecord {
     cylaSetOff: number;
     bflaSetOff: number;
     cflCarryForward: number;
+    cfl115BacOptOut?: number;
   };
   deductionsVia: {
     sec80C: number;
@@ -1820,6 +1908,10 @@ export interface CanonicalItrReturnRecord {
     foreignIncomeFsi: number;
     ptiIncome: number;
     esopTaxDeferred: number;
+    darpanId?: string;
+    fcraRegNo?: string;
+    specifiedPersons13_3?: string;
+    rule10TiaSafeHarbour?: boolean;
   };
   tdsRows: ScheduleTdsCreditRow[];
   tcsRows: ScheduleTcsCreditRow[];
@@ -2431,7 +2523,10 @@ export type VoucherType =
   | 'Debit Note'
   | 'Credit Note'
   | 'Opening Balance'
-  | 'Bank Charges';
+  | 'Bank Charges'
+  | 'Payroll'
+  | 'Tax Payment'
+  | 'Adjustment';
 
 export interface VoucherLine {
   id: string;
@@ -2561,6 +2656,29 @@ export interface AccountAggregatorConsentRecord {
   dataLifeDays: number;
 }
 
+export type BankReconciliationStatus14 =
+  | 'Matched (Exact)'
+  | 'Matched (Tolerance)'
+  | 'Matched (Split / Multi-Entry)'
+  | 'Suggested Match (Review Required)'
+  | 'Partially Matched'
+  | 'Unmatched (Bank Only)'
+  | 'Unmatched (Books Only)'
+  | 'Timing Difference (Cheque Issued, Not Cleared)'
+  | 'Timing Difference (Deposit in Transit)'
+  | 'Bank Charges (Auto-Entry Pending)'
+  | 'Interest / Dividend (Auto-Entry Pending)'
+  | 'Reversal / Dishonour'
+  | 'Duplicate Flagged'
+  | 'Manually Reconciled';
+
+export type LedgerClassificationStatus5 =
+  | 'Automatically Classified – High Confidence'
+  | 'Suggested – Review Required'
+  | 'Unmapped'
+  | 'Suspense'
+  | 'Manually Approved';
+
 export interface BankStatementLine {
   id: string;
   code: string;
@@ -2570,20 +2688,42 @@ export interface BankStatementLine {
   txnDate: string;
   valueDate?: string;
   narration: string;
+  originalNarration?: string;
+  aiInterpretation?: string;
+  partyName?: string;
   referenceNo: string;
+  utrNumber?: string;
+  chequeNumber?: string;
+  txnType?: string;
+  pageNumber?: number;
+  sheetName?: string;
+  rowNumber?: number;
   debit: number;
   credit: number;
   closingBalance: number;
+  expectedRunningBalance?: number;
+  runningBalanceVariance?: number;
   suggestedLedger?: string;
   suggestedCategory?: string;
+  classificationStatus?: LedgerClassificationStatus5;
+  classificationReason?: string;
   aiConfidence?: number;
   reviewStatus: 'Pending Review' | 'Approved' | 'Posted to Books' | 'Rejected';
   reconStatus: 'Unmatched' | 'Matched (Exact)' | 'Matched (Fuzzy)' | 'Manual Match' | 'Bank Charge Posted';
+  reconStatus14?: BankReconciliationStatus14;
   matchTier?: 'Matched' | 'Partially Matched' | 'Unmatched';
+  matchConfidencePct?: number;
+  matchExplanation?: string;
+  suggestedJvNote?: string;
+  reviewerName?: string;
   balanceCheckWarning?: string;
   matchedVoucherId?: string;
+  linkedBookVoucherIds?: string[];
   varianceAmount?: number;
   duplicateOfId?: string;
+  sourceDocId?: string;
+  mappedAmount?: number;
+  unmappedAmount?: number;
   remarks?: string;
 }
 
@@ -2594,11 +2734,235 @@ export interface BankImportStagingBatch {
   fy: string;
   bankAccountId: string;
   fileName: string;
-  sourceMethod: 'CSV / Excel' | 'Gemini AI PDF/Image OCR' | 'Manual Entry';
+  sourceMethod: 'CSV / Excel' | 'Gemini AI PDF/Image OCR' | 'Manual Entry' | 'PDF.js Native Text' | 'OFX / MT940 / TXT';
+  uploadMode?: 'New' | 'Replace Existing' | 'Merge';
   totalLines: number;
   duplicatesDetected: number;
   status: 'Staged for Review' | 'Committed';
   notes: string;
+}
+
+export interface BankStatementUploadMetadata {
+  id: string;
+  code: string;
+  fy: string;
+  bankAccountId: string;
+  batchId: string;
+  sourceFileName: string;
+  fileFormat: string;
+  uploadMode: 'New' | 'Replace Existing' | 'Merge';
+  bankName: string;
+  accountHolderName: string;
+  accountNumberMasked: string;
+  accountType: string;
+  branchName: string;
+  ifscCode: string;
+  currency: string;
+  periodFrom: string;
+  periodTo: string;
+  openingBalance: number;
+  closingBalance: number;
+  totalDebits: number;
+  totalCredits: number;
+  txCount: number;
+  balanceEquationValid: boolean;
+  balanceVariance: number;
+  pageOrSheetCount: number;
+  uploadedBy: string;
+  uploadedAt: string;
+}
+
+export interface ClientLedgerMappingRule {
+  id: string;
+  code: string; // Strict client isolation key
+  ruleName: string;
+  pattern: string;
+  matchField: 'narration' | 'party' | 'reference' | 'any';
+  txnDirection: 'Both' | 'Debit' | 'Credit';
+  targetLedgerId: string;
+  targetLedgerName: string;
+  targetGroupName?: string;
+  tdsSection?: string;
+  gstEligible?: boolean;
+  createdBy: string;
+  createdAt: string;
+  active: boolean;
+}
+
+export interface DrCrAllocationLine {
+  id: string;
+  ledgerId: string;
+  ledgerName: string;
+  drCr: 'Dr' | 'Cr';
+  allocatedAmount: number;
+  tdsSection?: string;
+  gstAmount?: number;
+  billRef?: string;
+  remarks?: string;
+}
+
+export interface DrCrMappingHistoryEntry {
+  id: string;
+  timestamp: string;
+  actor: string;
+  action: 'Mapped' | 'Partial Mapped' | 'Unmapped' | 'Posted Voucher' | 'Modified';
+  detail: string;
+}
+
+export interface DrCrEntryMapping {
+  id: string;
+  code: string;
+  fy: string;
+  sourceType: 'Bank Statement Line' | 'Invoice Proposal' | 'Manual Entry';
+  sourceLineId: string;
+  sourceDate: string;
+  sourceNarration: string;
+  totalAmount: number;
+  sourceDirection: 'Debit' | 'Credit';
+  mappingMode: '1-to-1' | '1-to-many' | 'many-to-1' | 'Partial';
+  allocations: DrCrAllocationLine[];
+  allocatedAmount: number;
+  remainingAmount: number;
+  linkedVoucherId?: string;
+  status: 'Unmapped' | 'Partially Mapped' | 'Fully Mapped' | 'Posted';
+  notes?: string;
+  history: DrCrMappingHistoryEntry[];
+  updatedAt: string;
+}
+
+export interface BankReconciliationSnapshot {
+  id: string;
+  code: string;
+  fy: string;
+  bankAccountId: string;
+  bankName: string;
+  asOnDate: string;
+  toleranceDays: number;
+  bookBalance: number;
+  addUnpresentedCheques: number;
+  addDirectBankCredits: number;
+  lessDepositsInTransit: number;
+  lessUnrecordedBankCharges: number;
+  computedAdjustedBankBalance: number;
+  statementClosingBalance: number;
+  reconciliationDifference: number;
+  matchedCount: number;
+  unmatchedBankCount: number;
+  unmatchedBooksCount: number;
+  splitMatchedCount: number;
+  preparedBy: string;
+  reviewedBy?: string;
+  status: 'Draft' | 'Reviewed' | 'Finalized';
+  createdAt: string;
+  notes?: string;
+}
+
+export interface InvoiceVoucherProposal {
+  id: string;
+  code: string;
+  fy: string;
+  sourceDocId?: string;
+  sourceFileName: string;
+  invoiceCategory: 'Purchase Bill' | 'Sales Invoice' | 'Expense Bill' | 'Capital Asset Bill';
+  partyName: string;
+  partyGstin?: string;
+  partyPan?: string;
+  invoiceNo: string;
+  invoiceDate: string;
+  dueDate?: string;
+  taxableValue: number;
+  cgstAmount: number;
+  sgstAmount: number;
+  igstAmount: number;
+  totalAmount: number;
+  suggestedHeadLedgerName: string;
+  assetOrExpenseNature: 'Expense' | 'Fixed Asset' | 'Purchase / Inventory' | 'Sales Revenue';
+  tdsApplicable: boolean;
+  tdsSection?: string;
+  tdsAmount: number;
+  proposedVoucherType: VoucherType;
+  proposedLines: VoucherLine[];
+  approvalStatus: 'Pending Approval' | 'Approved & Posted' | 'Rejected';
+  linkedVoucherId?: string;
+  reviewedBy?: string;
+  reviewedAt?: string;
+  createdAt: string;
+  remarks?: string;
+}
+
+export type AccountingAuditIssueClass =
+  | 'Duplicate Transaction'
+  | 'Unbalanced Entry'
+  | 'Unmapped Ledger'
+  | 'Suspense Balance'
+  | 'Negative Cash / Bank Balance'
+  | 'Duplicate Vendor Bill'
+  | 'Missing GST Classification'
+  | 'Missing TDS Deduction'
+  | 'Personal Expense Mix'
+  | 'Wrong Accounting Group'
+  | 'Fixed Asset Expensed'
+  | 'Bank Statement vs Ledger Mismatch'
+  | 'MSME 43B(h) Overdue Payable'
+  | 'Sec 40A(3) Cash Threshold';
+
+export interface AccountingAuditFinding {
+  id: string;
+  code: string;
+  fy: string;
+  issueClass: AccountingAuditIssueClass;
+  severity: 'Critical' | 'High' | 'Medium' | 'Info';
+  sourceRef: string;
+  title: string;
+  reason: string;
+  suggestedCorrection: string;
+  estimatedImpactInr: number;
+  proposedJournalLines?: VoucherLine[];
+  proposedVoucherType?: VoucherType;
+  assignedStaff?: string;
+  reviewer?: string;
+  approvalStatus: 'Open' | 'Proposed JV Ready' | 'Approved & Posted' | 'Dismissed';
+  linkedVoucherId?: string;
+  createdAt: string;
+  resolvedAt?: string;
+}
+
+export interface InventoryStockItem {
+  id: string;
+  code: string;
+  fy: string;
+  itemCode: string;
+  itemName: string;
+  hsnCode?: string;
+  unit: string;
+  openingQty: number;
+  openingRate: number;
+  openingValue: number;
+  inwardQty: number;
+  inwardValue: number;
+  outwardQty: number;
+  outwardValue: number;
+  closingQty: number;
+  closingValue: number;
+  valuationMethod: 'FIFO' | 'Weighted Average' | 'Specific Identification';
+  updatedAt: string;
+}
+
+export interface AccountingCompletionMeta {
+  id: string;
+  code: string;
+  fy: string;
+  clientSetupComplete: boolean;
+  entityBusinessNature: 'Service / Professional' | 'Trading / Retail' | 'Manufacturing' | 'Trust / NPO';
+  enableInventory: boolean;
+  fiscalYearStart: string;
+  fiscalYearEnd: string;
+  preparerStaff?: string;
+  reviewerCa?: string;
+  signoffStatus: 'In Progress' | 'Ready for Review' | 'Finalized & Locked';
+  signedAt?: string;
+  updatedAt: string;
+  notes?: string;
 }
 
 /* ---------- LEGACY & COMPATIBILITY BANK RECON ENTRY ---------- */
@@ -2840,6 +3204,7 @@ export interface FixedAssetItem {
   code: string;
   fy: string;
   assetName: string;
+  assetTag?: string;
   blockCategory: 'Building (10%)' | 'Furniture & Fittings (10%)' | 'Plant & Machinery (15%)' | 'Computers & Software (40%)' | 'Vehicles (15%)' | 'Intangibles (25%)';
   putToUseDate: string;
   openingWdvBooks: number;
@@ -2850,6 +3215,16 @@ export interface FixedAssetItem {
   bookDepRatePct: number;
   taxDepRatePct: number;
   governingAct: 'ACT_1961' | 'ACT_2025';
+  originalCost?: number;
+  accumulatedDepBooks?: number;
+  residualValuePct?: number;
+  usefulLifeYears?: number;
+  scheduleIIClass?: string;
+  bookMethod?: 'SLM (Companies Act Sch II)' | 'WDV (Books)';
+  disposalDate?: string;
+  saleConsideration?: number;
+  additionalDepEligible?: boolean;
+  additionalDepRatePct?: number;
   remarks?: string;
 }
 
@@ -3618,6 +3993,61 @@ export interface StatutoryRegisterEntry {
   verified: boolean;
 }
 
+export type GovernanceMasterCategory =
+  | 'Client Master Reference'
+  | 'Employee Master'
+  | 'Staff and User Master'
+  | 'Deductor Master'
+  | 'GST Registration Master'
+  | 'PAN/TAN Master'
+  | 'Bank Master'
+  | 'Branch Master'
+  | 'Vendor Master'
+  | 'Customer Master'
+  | 'Ledger Master'
+  | 'Account Group Master'
+  | 'Tax Section Master'
+  | 'Statutory Form Master'
+  | 'Financial Year / Tax Year Master'
+  | 'Compliance Calendar'
+  | 'Document Category Master'
+  | 'Email and Communication Templates'
+  | 'Workflow Master'
+  | 'Reporting Master';
+
+export interface GovernanceMasterVersionEntry {
+  version: number;
+  changedBy: string;
+  changedAt: string;
+  action: 'Created' | 'Updated' | 'Approved' | 'Deactivated' | 'Restored' | 'Imported';
+  note: string;
+}
+
+export interface GovernanceMasterRecord {
+  id: string;
+  category: GovernanceMasterCategory;
+  code: string;
+  name: string;
+  subLabel?: string;
+  taxOrStatutoryCode?: string;
+  status: 'Active' | 'Pending Approval' | 'Inactive';
+  approvedBy?: string;
+  approvedAt?: string;
+  version: number;
+  metadata?: Record<string, string>;
+  versionHistory: GovernanceMasterVersionEntry[];
+  updatedBy: string;
+  updatedAt: string;
+}
+
+export interface DocumentCustomFolderConfig {
+  id: string;
+  name: string;
+  constitutionScope?: string;
+  createdBy: string;
+  createdAt: string;
+}
+
 export interface AppState {
   schemaVersion?: number;
   firm: FirmInfo;
@@ -3629,6 +4059,12 @@ export interface AppState {
   clientSyncLogs?: ClientSyncLogEntry[];
   centralDocuments?: CentralDocumentRecord[];
   documentAuditLogs?: DocumentAuditEntry[];
+  documentCustomFolders?: DocumentCustomFolderConfig[];
+  masterDataRecords?: GovernanceMasterRecord[];
+  practiceAssignments?: PracticeAssignmentRecord[];
+  practiceEscalationConfig?: PracticeEscalationConfig;
+  practiceNotifications?: PracticeNotificationRecord[];
+  practiceCommunicationLog?: PracticeCommunicationEntry[];
   deductors: Deductor[];
   records: FilingRecord[];
   documents?: ComplianceDocument[];
@@ -3716,6 +4152,14 @@ export interface AppState {
   bankAccounts?: BankAccountRecord[];
   bankStatementLines?: BankStatementLine[];
   bankImportBatches?: BankImportStagingBatch[];
+  bankUploadMetas?: BankStatementUploadMetadata[];
+  bankReconciliationSnapshots?: BankReconciliationSnapshot[];
+  clientLedgerMappingRules?: ClientLedgerMappingRule[];
+  drCrMappings?: DrCrEntryMapping[];
+  invoiceVoucherProposals?: InvoiceVoucherProposal[];
+  accountingAuditFindings?: AccountingAuditFinding[];
+  inventoryStockItems?: InventoryStockItem[];
+  accountingCompletionMetas?: AccountingCompletionMeta[];
   accountingEntries?: AccountingReconEntry[];
   statutoryRuleVersions?: StatutoryRuleVersion[];
   updateHistory?: UpdateHistoryEntry[];
@@ -3765,6 +4209,7 @@ export interface AppState {
   documentBatches?: DocumentBatchRecord[];
   documentErrorLogs?: DocumentProcessingErrorEntry[];
   documentReconciliations?: DocumentReconciliationItem[];
+  clientDocumentRequests?: ClientDocumentRequestDraft[];
   tdsInvoices?: TdsInvoiceRecord[];
   tdsInvoiceDeductees?: TdsDeducteeMasterProfile[];
   tdsInvoiceStatutoryMaster?: TdsInvoiceStatutoryRule[];
@@ -3773,7 +4218,7 @@ export interface AppState {
   unifiedChallans?: UnifiedChallanRecord[];
   challanAuditLogs?: ChallanAuditEntry[];
   officialPortalConfigs?: OfficialPortalUrlConfig[];
-  statutoryFormSchemas?: StatutoryFormSchemaVersion[];
+  statutoryFormSchemas?:StatutoryFormSchemaVersion[];
   form141Schedules?: Form141SpecialScheduleEntry[];
   form142VdaEntries?: Form142VdaStatementEntry[];
   tracesConsolidatedFiles?: TracesConsolidatedFileRecord[];

@@ -26,6 +26,7 @@ import {
 } from '../../utils/tds';
 import { buildAuthHeaders } from '../../utils/sync';
 import { uploadFileToServerVault, fetchServerVaultBlob } from '../../utils/fileVaultClient';
+import { registerRecognizedUploadIntoState } from '../../utils/documentRepositoryEngine';
 import {
   buildDeterministicFallbackExtraction,
   detectDuplicateTdsInvoice,
@@ -423,103 +424,114 @@ export const TdsInvoiceAnalyzerWorkspace: React.FC<TdsInvoiceAnalyzerWorkspacePr
       setUploadQueue([...initialRows, ...skippedRows]);
 
       const createdRecords: TdsInvoiceRecord[] = [];
+      const uploadedRepoPayloads: Array<{
+        rec: TdsInvoiceRecord;
+        bytes: Uint8Array;
+        mimeType: string;
+        textSample?: string;
+      }> = [];
       let runningExisting = [...allInvoices];
 
-      for (let idx = 0; idx < items.length; idx++) {
-        const item = items[idx];
+      const processSingleItem = async (item: (typeof items)[number], idx: number) => {
         const rowId = initialRows[idx].id;
-
+        const startedAt = Date.now();
         try {
           updateQueueRow(rowId, {
-            stage: 'vaulting',
-            stageLabel: 'Archiving to Vault...',
-            detail: `Uploading ${item.fileFormat} to Server Document Vault`,
-          });
-
-          // 1. Upload raw file to Server Document Vault cleanly
-          let vaultFileId: string | undefined;
-          let vaultStatus: 'stored' | 'skipped' | 'failed' = 'failed';
-          let vaultErrorNote = '';
-          try {
-            const vRes = await uploadFileToServerVault({
-              fileName: item.originalFileName,
-              mimeType: item.mimeType,
-              bytes: item.bytes,
-              suite: 'TDS/TCS',
-              clientCode: targetCode,
-              fy: state.ui.fy || '2026-27',
-              remarks: item.archivedFromZip ? `Unpacked from ${item.archivedFromZip}` : 'TDS Invoice Analyzer Upload',
-            });
-            if (vRes.ok && vRes.meta?.fileId) {
-              vaultFileId = vRes.meta.fileId;
-              vaultStatus = 'stored';
-            } else {
-              vaultErrorNote = vRes.error || 'Vault unavailable';
-              if (/HTTP 401|Authentication|login/i.test(vaultErrorNote)) {
-                vaultStatus = 'skipped';
-                vaultErrorNote = 'Local session mode (sign in to archive remotely)';
-              }
-            }
-          } catch (err: any) {
-            vaultErrorNote = err?.message || 'Vault unavailable';
-          }
-
-          updateQueueRow(rowId, {
             stage: 'parsing',
-            stageLabel: 'AI Interpretation & Law Math...',
-            vaultFileId,
-            vaultStatus,
+            stageLabel: 'Vault + AI Analysis...',
             detail: item.isScannedOrImage
-              ? 'Running Vision OCR & Dual-Act statutory engine'
-              : 'Extracting fields & evaluating Act 1961 / 2025 sections',
+              ? 'Archiving & running Vision OCR + Dual-Act engine'
+              : 'Archiving & extracting Act 1961 / 2025 fields',
           });
 
-          // 2. Call Server-Side Gemini AI Extraction Endpoint (with 25s abort timeout so queue never spins indefinitely)
-          let extraction: TdsInvoiceAiExtraction | null = null;
-          let aiErrorNote = '';
-          const aiController = typeof AbortController !== 'undefined' ? new AbortController() : null;
-          const aiTimer = aiController ? setTimeout(() => aiController.abort(), 25000) : null;
-          try {
-            const resp = await fetch('/api/tds-invoice/analyze', {
-              method: 'POST',
-              credentials: 'include',
-              signal: aiController?.signal,
-              headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
-              body: JSON.stringify({
+          const vaultPromise = (async () => {
+            try {
+              const vRes = await uploadFileToServerVault({
                 fileName: item.originalFileName,
                 mimeType: item.mimeType,
-                textContent: item.textContent,
-                base64Data: item.base64ForAi,
+                bytes: item.bytes,
+                suite: 'TDS/TCS',
                 clientCode: targetCode,
-                clientContext: {
-                  clientCode: targetCode,
-                  clientName: targetName,
-                  deductorPan: activeClientObj?.pan || '',
-                  deductorTan: targetTan,
-                  deductorGstin: activeClientObj?.gstin || '',
-                  deductorCategory: activeClientObj?.category || 'Company',
-                },
-              }),
-            });
-            const json = await resp.json().catch(() => null);
-            if (resp.ok && json?.success && json?.extraction) {
-              extraction = {
-                ...(json.extraction as TdsInvoiceAiExtraction),
-                deductorTurnoverAbove10Cr: buyerTurnoverAbove10Cr,
-                deductorAuditTurnoverAboveLimit: buyerAuditApplicable,
+                fy: state.ui.fy || '2026-27',
+                remarks: item.archivedFromZip ? `Unpacked from ${item.archivedFromZip}` : 'TDS Invoice Analyzer Upload',
+              });
+              if (vRes.ok && vRes.meta?.fileId) {
+                return {
+                  vaultFileId: vRes.meta.fileId,
+                  vaultStatus: 'stored' as const,
+                  vaultErrorNote: '',
+                };
+              }
+              const errNote = vRes.error || 'Vault unavailable';
+              if (/HTTP 401|Authentication|login/i.test(errNote)) {
+                return {
+                  vaultFileId: undefined,
+                  vaultStatus: 'skipped' as const,
+                  vaultErrorNote: 'Local session mode',
+                };
+              }
+              return { vaultFileId: undefined, vaultStatus: 'failed' as const, vaultErrorNote: errNote };
+            } catch (err: any) {
+              return {
+                vaultFileId: undefined,
+                vaultStatus: 'failed' as const,
+                vaultErrorNote: err?.message || 'Vault unavailable',
               };
-            } else {
-              aiErrorNote = json?.error || `AI endpoint returned HTTP ${resp.status}`;
             }
-          } catch (err: any) {
-            if (err?.name === 'AbortError') {
-              aiErrorNote = 'AI analysis timed out after 25s — local deterministic parser applied';
-            } else {
-              aiErrorNote = err?.message || 'Network/AI extraction error';
+          })();
+
+          const aiPromise = (async () => {
+            let extraction: TdsInvoiceAiExtraction | null = null;
+            let aiErrorNote = '';
+            const aiController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+            const aiTimer = aiController ? setTimeout(() => aiController.abort(), 16000) : null;
+            try {
+              const resp = await fetch('/api/tds-invoice/analyze', {
+                method: 'POST',
+                credentials: 'include',
+                signal: aiController?.signal,
+                headers: buildAuthHeaders({ 'Content-Type': 'application/json' }),
+                body: JSON.stringify({
+                  fileName: item.originalFileName,
+                  mimeType: item.mimeType,
+                  textContent: item.textContent,
+                  base64Data: item.base64ForAi,
+                  clientCode: targetCode,
+                  clientContext: {
+                    clientCode: targetCode,
+                    clientName: targetName,
+                    deductorPan: activeClientObj?.pan || '',
+                    deductorTan: targetTan,
+                    deductorGstin: activeClientObj?.gstin || '',
+                    deductorCategory: activeClientObj?.category || 'Company',
+                  },
+                }),
+              });
+              const json = await resp.json().catch(() => null);
+              if (resp.ok && json?.success && json?.extraction) {
+                extraction = {
+                  ...(json.extraction as TdsInvoiceAiExtraction),
+                  deductorTurnoverAbove10Cr: buyerTurnoverAbove10Cr,
+                  deductorAuditTurnoverAboveLimit: buyerAuditApplicable,
+                };
+              } else {
+                aiErrorNote = json?.error || `AI endpoint returned HTTP ${resp.status}`;
+              }
+            } catch (err: any) {
+              aiErrorNote =
+                err?.name === 'AbortError'
+                  ? 'AI analysis timed out after 16s — deterministic local parser applied'
+                  : err?.message || 'Network/AI extraction error';
+            } finally {
+              if (aiTimer) clearTimeout(aiTimer);
             }
-          } finally {
-            if (aiTimer) clearTimeout(aiTimer);
-          }
+            return { extraction, aiErrorNote };
+          })();
+
+          const [vaultInfo, aiRes] = await Promise.all([vaultPromise, aiPromise]);
+          const { vaultFileId, vaultStatus, vaultErrorNote } = vaultInfo;
+          let { extraction } = aiRes;
+          const { aiErrorNote } = aiRes;
 
           if (!extraction) {
             extraction = buildDeterministicFallbackExtraction({
@@ -535,7 +547,7 @@ export const TdsInvoiceAnalyzerWorkspace: React.FC<TdsInvoiceAnalyzerWorkspacePr
             extraction.deductorAuditTurnoverAboveLimit = buyerAuditApplicable;
           }
 
-          // 3. Deterministic Statutory Engine Evaluation
+          // Deterministic Statutory Engine Evaluation
           const docId = `TDSINV-${Date.now().toString(36).toUpperCase().slice(-5)}-${idx + 1}`;
           const recId = uid();
           const dup = detectDuplicateTdsInvoice(
@@ -622,7 +634,7 @@ export const TdsInvoiceAnalyzerWorkspace: React.FC<TdsInvoiceAnalyzerWorkspacePr
                 actorName,
                 actorRole,
                 action: 'UPLOADED',
-                summary: `Uploaded ${item.originalFileName} (${item.fileFormat}, ${Math.max(1, Math.round(item.sizeBytes / 1024))} KB)${item.archivedFromZip ? ` from ${item.archivedFromZip}` : ''}`,
+                summary: `Uploaded ${item.originalFileName} (${item.fileFormat}, ${Math.max(1, Math.round(item.sizeBytes / 1024))} KB) in ${Date.now() - startedAt}ms${item.archivedFromZip ? ` from ${item.archivedFromZip}` : ''}`,
               },
               {
                 id: uid(),
@@ -640,14 +652,21 @@ export const TdsInvoiceAnalyzerWorkspace: React.FC<TdsInvoiceAnalyzerWorkspacePr
           if (item.sha256Hash) sessionBlobsRef.current.set(item.sha256Hash, blobCopy);
 
           createdRecords.push(newRec);
+          uploadedRepoPayloads.push({
+            rec: newRec,
+            bytes: item.bytes,
+            mimeType: item.mimeType,
+            textSample: item.textContent,
+          });
           runningExisting = [newRec, ...runningExisting];
+          const elapsedMs = Date.now() - startedAt;
           const needsReview = initialStatus === 'Pending Review';
           updateQueueRow(rowId, {
             stage: needsReview ? 'warning' : 'done',
             stageLabel: needsReview ? 'Review Required' : 'Computed',
             vaultFileId,
             vaultStatus,
-            detail: `${docId} · ${statutoryResult.sectionCode} · TDS ₹${statutoryResult.totalTdsDeductible.toLocaleString('en-IN')}${
+            detail: `${docId} · ${statutoryResult.sectionCode} · TDS ₹${statutoryResult.totalTdsDeductible.toLocaleString('en-IN')} (${elapsedMs}ms)${
               dup.duplicateWarning ? ' · Duplicate warning' : ''
             }${vaultErrorNote ? ` · Vault: ${vaultErrorNote}` : ''}`,
           });
@@ -658,7 +677,20 @@ export const TdsInvoiceAnalyzerWorkspace: React.FC<TdsInvoiceAnalyzerWorkspacePr
             detail: fileErr?.message || 'Unexpected error processing file',
           });
         }
-      }
+      };
+
+      // Run up to 3 files concurrently so large multi-file batches complete rapidly without hanging
+      let cursor = 0;
+      const limit = Math.min(3, items.length);
+      await Promise.all(
+        Array.from({ length: limit }, async () => {
+          while (true) {
+            const idx = cursor++;
+            if (idx >= items.length) break;
+            await processSingleItem(items[idx], idx);
+          }
+        })
+      );
 
       if (onMutateState && createdRecords.length > 0) {
         onMutateState((prev) => {
@@ -693,7 +725,7 @@ export const TdsInvoiceAnalyzerWorkspace: React.FC<TdsInvoiceAnalyzerWorkspacePr
               }
             }
           }
-          return {
+          let nextState: AppState = {
             ...prev,
             tdsInvoices: nextInvoices,
             tdsInvoiceDeductees: Array.from(profileMap.values()),
@@ -708,6 +740,30 @@ export const TdsInvoiceAnalyzerWorkspace: React.FC<TdsInvoiceAnalyzerWorkspacePr
               ...(prev.auditLogs || []),
             ].slice(0, 200),
           };
+          for (const payload of uploadedRepoPayloads) {
+            const { rec, bytes, mimeType, textSample } = payload;
+            nextState = registerRecognizedUploadIntoState(nextState, {
+              fileName: rec.originalFileName,
+              mimeType: mimeType || 'application/octet-stream',
+              bytes,
+              textSample,
+              sha256Hash: rec.sha256Hash,
+              serverFileId: rec.vaultFileId,
+              originSuiteId: 'tds',
+              sourceUploader: 'AI Invoice TDS Analyzer',
+              clientCodeHint: rec.clientCode !== 'GENERAL' ? rec.clientCode : undefined,
+              fyHint: rec.fy,
+              actorName,
+              actorUserId: currentUser?.id,
+              hints: {
+                pan: activeClientObj?.pan || undefined,
+                tan: rec.deductorTan || undefined,
+                gstin: activeClientObj?.gstin || undefined,
+                entityName: rec.clientName && rec.clientName !== 'GENERAL' ? rec.clientName : undefined,
+              },
+            }).nextState;
+          }
+          return nextState;
         });
         setSelectedInvoiceId(createdRecords[0].id);
         notify(
@@ -1241,31 +1297,40 @@ export const TdsInvoiceAnalyzerWorkspace: React.FC<TdsInvoiceAnalyzerWorkspacePr
         </div>
       </div>
 
-      {/* Clean Segmented Tab Bar */}
-      <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => setActiveTab(t.id)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
-              activeTab === t.id
-                ? 'bg-white dark:bg-slate-800 text-[#0f2145] dark:text-[#f5d061] shadow-xs border border-slate-200 dark:border-slate-700'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-            }`}
-          >
-            <span>{t.label}</span>
-            {t.badge !== undefined && t.badge > 0 && (
-              <span
-                className={`font-mono tabular-nums text-[11px] ${
-                  activeTab === t.id ? 'text-[#0f2145] dark:text-[#f5d061] font-bold' : 'text-slate-500'
-                }`}
-              >
-                ({t.badge})
-              </span>
-            )}
-          </button>
-        ))}
+      {/* Balanced 5x2 Stage Tab Grid (Zero Wrapping Clutter) */}
+      <div
+        role="tablist"
+        aria-label="TDS Invoice Analysis Workflow Stages"
+        className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 p-1.5 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl"
+      >
+        {TABS.map((t) => {
+          const active = activeTab === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setActiveTab(t.id)}
+              className={`min-h-[36px] w-full px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer flex items-center justify-between gap-2 ${
+                active
+                  ? 'bg-white dark:bg-slate-800 text-[#0f2145] dark:text-[#f5d061] shadow-xs border border-slate-200 dark:border-slate-700 font-bold'
+                  : 'text-slate-600 dark:text-slate-400 hover:bg-white/60 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-slate-100'
+              }`}
+            >
+              <span className="truncate">{t.label}</span>
+              {t.badge !== undefined && t.badge > 0 && (
+                <span
+                  className={`font-mono tabular-nums text-[11px] shrink-0 ${
+                    active ? 'text-[#881337] dark:text-[#f5d061] font-bold' : 'text-slate-500'
+                  }`}
+                >
+                  {t.badge}
+                </span>
+              )}
+            </button>
+          );
+        })}
       </div>
 
       {/* Global Search / Invoice Selector Bar when viewing single-invoice tabs */}

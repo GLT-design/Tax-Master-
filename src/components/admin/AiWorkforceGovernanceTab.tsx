@@ -26,6 +26,7 @@ import {
 import {
   Bot,
   CheckCircle2,
+  CloudUpload,
   Loader2,
   Mail,
   RefreshCw,
@@ -34,6 +35,8 @@ import {
   ShieldCheck,
   Sliders,
 } from 'lucide-react';
+import { auth } from '../../firebase';
+import { syncLiveAiWorkforceToCloud } from '../../services/aiWorkforceCloudSync';
 
 interface AiWorkforceGovernanceTabProps {
   state: AppState;
@@ -82,6 +85,7 @@ export const AiWorkforceGovernanceTab: React.FC<AiWorkforceGovernanceTabProps> =
   const [statusData, setStatusData] = useState<AiWorkforceStatusResponse | null>(null);
   const [auditLogs, setAuditLogs] = useState<AiActivityAuditLog[]>([]);
   const [loadingMeta, setLoadingMeta] = useState(false);
+  const [syncingCloud, setSyncingCloud] = useState(false);
 
   useEffect(() => {
     setDraftAccess(resolveUserAiWorkforceAccess(selectedUser));
@@ -186,6 +190,32 @@ export const AiWorkforceGovernanceTab: React.FC<AiWorkforceGovernanceTabProps> =
     void loadGovernanceTelemetry();
   };
 
+  const handleSyncAiCloud = async () => {
+    if (!auth.currentUser || !auth.currentUser.emailVerified) {
+      onNotify(
+        'Open Common Utilities → Firebase Cloud Sync and sign in with Google first to sync AI Workforce to Cloud.',
+        'warning'
+      );
+      return;
+    }
+    setSyncingCloud(true);
+    try {
+      const res = await syncLiveAiWorkforceToCloud({
+        firmName: state.firm?.name || 'TaxMaster Pro Practice',
+        actorName: currentUser?.name || auth.currentUser.displayName || 'Partner',
+        policyOverride: draftPolicy,
+      });
+      onNotify(
+        `AI Workforce Cloud Synced: ${res.syncedAssignments} assignments, ${res.syncedWorkingPapers} working papers, ${res.syncedExceptions} exceptions, ${res.syncedAuditLogs} new audit logs.`,
+        'success'
+      );
+    } catch (err: any) {
+      onNotify(err?.message || 'AI Workforce Cloud Sync failed.', 'error');
+    } finally {
+      setSyncingCloud(false);
+    }
+  };
+
   const targetIsSuperAdmin = selectedUser ? isSuperAdminUser(selectedUser) : false;
 
   return (
@@ -210,15 +240,30 @@ export const AiWorkforceGovernanceTab: React.FC<AiWorkforceGovernanceTabProps> =
             </div>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={() => void loadGovernanceTelemetry()}
-          disabled={loadingMeta}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[#0f2145] font-bold cursor-pointer disabled:opacity-50"
-        >
-          {loadingMeta ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
-          <span>Refresh AI Telemetry</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void handleSyncAiCloud()}
+            disabled={syncingCloud}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0f2145] hover:bg-[#162d59] text-white font-bold cursor-pointer disabled:opacity-50"
+          >
+            {syncingCloud ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#f5d061]" />
+            ) : (
+              <CloudUpload className="w-3.5 h-3.5 text-[#f5d061]" />
+            )}
+            <span>{syncingCloud ? 'Syncing AI Cloud...' : 'Sync AI Cloud'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => void loadGovernanceTelemetry()}
+            disabled={loadingMeta}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[#0f2145] font-bold cursor-pointer disabled:opacity-50"
+          >
+            {loadingMeta ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+            <span>Refresh AI Telemetry</span>
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">

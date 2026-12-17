@@ -33,6 +33,7 @@ import {
   decodeTextBufferSmart,
   unpackSuiteFiles,
 } from '../utils/suiteUploadKit';
+import { registerRecognizedUploadIntoState } from '../utils/documentRepositoryEngine';
 import {
   AlertTriangle,
   Building2,
@@ -56,6 +57,7 @@ interface ItrFormsWorkbenchProps {
   activeClientCode: string;
   initialForm?: ItrFormType;
   onSaveWorkbench: (wb: ItrFormWorkbenchState, syncItr?: ItrFilingRecord) => void;
+  onMutateState?: (updater: (prev: AppState) => AppState) => void;
 }
 
 const DEFAULT_FILING_SECTION_BY_FORM: Record<ItrFormType, string> = {
@@ -89,6 +91,7 @@ export const ItrFormsWorkbench: React.FC<ItrFormsWorkbenchProps> = ({
   activeClientCode,
   initialForm = 'ITR-1',
   onSaveWorkbench,
+  onMutateState,
 }) => {
   const { notify } = useUiFeedback();
   const [selectedForm, setSelectedForm] = useState<ItrFormType>(initialForm);
@@ -536,7 +539,7 @@ export const ItrFormsWorkbench: React.FC<ItrFormsWorkbenchProps> = ({
       const item = items[0];
       if (!item) return;
 
-      void archiveSuiteFileToVault({
+      const vaultRes = await archiveSuiteFileToVault({
         item,
         suite: 'Income Tax',
         clientCode: resolvedCode,
@@ -590,6 +593,23 @@ export const ItrFormsWorkbench: React.FC<ItrFormsWorkbenchProps> = ({
         });
         notify(`Mapped ${rows.length} Excel row(s) into ${selectedForm} (${item.originalFileName}).`, 'success');
       }
+      onMutateState?.((prev) =>
+        registerRecognizedUploadIntoState(prev, {
+          fileName: item.originalFileName,
+          mimeType: item.mimeType || 'application/octet-stream',
+          bytes: item.bytes,
+          sha256Hash: item.sha256Hash,
+          serverFileId: vaultRes.meta?.fileId,
+          originSuiteId: 'incometax',
+          sourceUploader: `${selectedForm} Forms Workbench`,
+          clientCodeHint: resolvedCode !== 'CL001' ? resolvedCode : undefined,
+          fyHint: fy,
+          hints: {
+            pan: clientObj?.pan || undefined,
+            entityName: clientObj?.name || undefined,
+          },
+        }).nextState
+      );
     } catch (err: any) {
       notify(`Import failed: ${err?.message || 'Invalid file'}`, 'error');
     }

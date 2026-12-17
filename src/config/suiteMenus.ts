@@ -618,6 +618,14 @@ export const SUITE_MENU_BLUEPRINTS: Record<ManagedSuiteId, SuiteMenuBlueprint[]>
       iconKey: 'calculator',
     },
     {
+      id: 'assets_dep',
+      label: 'Fixed Assets & Dep (Sch II / IT)',
+      description: 'Companies Act Schedule II SLM & Income Tax Act Block WDV schedule',
+      category: 'transactions',
+      frequentlyUsed: true,
+      iconKey: 'spreadsheet',
+    },
+    {
       id: 'mca_filings',
       label: 'MCA / ROC Filings',
       description: 'AOC-4, MGT-7, DPT-3, ADT-1 & DIR-3 KYC SRN tracker',
@@ -980,6 +988,14 @@ export const SUITE_MENU_BLUEPRINTS: Record<ManagedSuiteId, SuiteMenuBlueprint[]>
       category: 'masters',
       frequentlyUsed: true,
       iconKey: 'users',
+    },
+    {
+      id: 'master_data',
+      label: '20 Governance Masters',
+      description: 'Central governance registers across 20 practice masters with version history & approval',
+      category: 'masters',
+      frequentlyUsed: true,
+      iconKey: 'database',
     },
     {
       id: 'vault',

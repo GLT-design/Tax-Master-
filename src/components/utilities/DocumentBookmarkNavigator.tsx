@@ -3,9 +3,11 @@ import * as pdfjsLib from 'pdfjs-dist';
 import pdfjsWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { PDFDocument, PDFArray, PDFName, PDFString, StandardFonts, rgb } from 'pdf-lib';
 import mammoth from 'mammoth';
+import { AppState, AppUser } from '../../types';
 import { getAuraCardProps } from '../../utils/aura3d';
 import { uid } from '../../utils/tds';
 import { fetchServerVaultBlob, uploadFileToServerVault } from '../../utils/fileVaultClient';
+import { registerRecognizedUploadIntoState } from '../../utils/documentRepositoryEngine';
 import { unpackSuiteFiles } from '../../utils/suiteUploadKit';
 import {
   Bookmark,
@@ -84,7 +86,17 @@ function sanitizeFilename(name: string): string {
 
 const STORAGE_KEY = 'tmpro_doc_bookmark_navigator_v1';
 
-export const DocumentBookmarkNavigator: React.FC = () => {
+interface DocumentBookmarkNavigatorProps {
+  state?: AppState;
+  currentUser?: AppUser | null;
+  onUpdateState?: (updater: (prev: AppState) => AppState) => void;
+}
+
+export const DocumentBookmarkNavigator: React.FC<DocumentBookmarkNavigatorProps> = ({
+  state,
+  currentUser,
+  onUpdateState,
+}) => {
   const [docs, setDocs] = useState<LoadedDocRecord[]>([]);
   const [activeDocId, setActiveDocId] = useState<string>('');
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -233,6 +245,13 @@ export const DocumentBookmarkNavigator: React.FC = () => {
         setStatusMsg(`Skipped ${skipped.length} file(s): ${skipped.map((s) => `${s.fileName} (${s.reason})`).join('; ')}`);
       }
       const loaded: LoadedDocRecord[] = [];
+      const repoPayloads: Array<{
+        fileName: string;
+        mimeType: string;
+        bytes: Uint8Array;
+        sha256Hash?: string;
+        serverFileId?: string;
+      }> = [];
       for (const item of items) {
         const file = item.file;
         const lower = item.originalFileName.toLowerCase();
@@ -253,6 +272,13 @@ export const DocumentBookmarkNavigator: React.FC = () => {
         } catch {
           // non-blocking offline fallback
         }
+        repoPayloads.push({
+          fileName: item.originalFileName,
+          mimeType: item.mimeType,
+          bytes: rawBytes,
+          sha256Hash: item.sha256Hash,
+          serverFileId,
+        });
 
         if (lower.endsWith('.pdf')) {
           const bytes = rawBytes;
@@ -289,6 +315,26 @@ export const DocumentBookmarkNavigator: React.FC = () => {
             serverFileId,
           });
         }
+      }
+      if (repoPayloads.length > 0 && onUpdateState) {
+        onUpdateState((prev) => {
+          let next = prev;
+          for (const p of repoPayloads) {
+            next = registerRecognizedUploadIntoState(next, {
+              fileName: p.fileName,
+              mimeType: p.mimeType,
+              bytes: p.bytes,
+              sha256Hash: p.sha256Hash,
+              serverFileId: p.serverFileId,
+              originSuiteId: 'utilities',
+              sourceUploader: 'Document Bookmark Navigator',
+              fyHint: state?.ui?.fy,
+              actorName: currentUser?.name,
+              actorUserId: currentUser?.id,
+            }).nextState;
+          }
+          return next;
+        });
       }
       if (loaded.length > 0) {
         setDocs((prev) => [...prev, ...loaded]);

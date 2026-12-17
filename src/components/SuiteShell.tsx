@@ -53,11 +53,15 @@ import {
   PanelRightOpen,
   Scale,
   Search,
+  Share2,
   Sparkles,
   Star,
+  Upload,
   Users,
   X,
 } from 'lucide-react';
+import { getSharedDocumentsForSuite } from '../utils/documentRepositoryEngine';
+import { SuiteSharedDocsModal } from './shared/SuiteSharedDocsModal';
 
 export interface SuiteMenuItem {
   id: string;
@@ -98,6 +102,7 @@ interface SuiteShellProps {
   onOpenDocRepository?: () => void;
   onOpenShortcutsHelp?: () => void;
   onOpenAiWorkforce?: () => void;
+  onMutateState?: (updater: (prev: AppState) => AppState) => void;
   currentUser?: AppUser | null;
   children: React.ReactNode;
 }
@@ -123,6 +128,7 @@ export const SuiteShell: React.FC<SuiteShellProps> = ({
   onOpenDocRepository,
   onOpenShortcutsHelp,
   onOpenAiWorkforce,
+  onMutateState,
   currentUser = null,
   children,
 }) => {
@@ -131,7 +137,19 @@ export const SuiteShell: React.FC<SuiteShellProps> = ({
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [showDescriptions, setShowDescriptions] = useState(false);
   const [contextRailOpen, setContextRailOpen] = useState(true);
+  const [sharedDocsOpen, setSharedDocsOpen] = useState(false);
+  const [sharedDocsMode, setSharedDocsMode] = useState<'shared' | 'upload'>('shared');
   const [suiteSearch, setSuiteSearch] = useState('');
+
+  const sharedSuiteDocsCount = useMemo(
+    () =>
+      getSharedDocumentsForSuite(state, suite, {
+        clientCode: ui.client,
+        currentUser,
+        includeAllClients: true,
+      }).length,
+    [state, suite, ui.client, currentUser]
+  );
   const [collapsedCategories, setCollapsedCategories] = useState<Record<string, boolean>>({});
   const [expandedParents, setExpandedParents] = useState<Record<string, boolean>>({});
   const [menuHistory, setMenuHistory] = useState<
@@ -1359,6 +1377,19 @@ export const SuiteShell: React.FC<SuiteShellProps> = ({
               </button>
             )}
 
+            <button
+              type="button"
+              onClick={() => setSharedDocsOpen(true)}
+              className="min-h-[36px] inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[#DCE3EC] dark:border-slate-700 bg-[#F4F7FC] dark:bg-slate-800 hover:bg-slate-100 text-[11px] font-bold text-[#102B60] dark:text-slate-100 cursor-pointer whitespace-nowrap"
+              title={`View documents shared from Master Repository to ${suiteTitle} (${sharedSuiteDocsCount})`}
+            >
+              <Share2 className="w-3.5 h-3.5" style={{ color: suiteTheme.primary }} />
+              <span>Shared Docs</span>
+              <span className="px-1.5 py-0.5 rounded bg-white dark:bg-slate-900 border border-[#DCE3EC] dark:border-slate-600 font-mono text-[10px] tabular-nums">
+                {sharedSuiteDocsCount}
+              </span>
+            </button>
+
             {onOpenShortcutsHelp && (
               <button
                 type="button"
@@ -1708,6 +1739,33 @@ export const SuiteShell: React.FC<SuiteShellProps> = ({
                     All {clientOptions.length} {suiteTitle} clients in scope. Select a client from the filter bar above to isolate schedules.
                   </div>
                 )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSharedDocsMode('shared');
+                    setSharedDocsOpen(true);
+                  }}
+                  className="mt-2 w-full px-2.5 py-1.5 rounded-lg border border-[#DCE3EC] dark:border-slate-700 bg-[#F4F7FC] dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-[11px] font-bold text-[#102B60] dark:text-slate-100 flex items-center justify-between cursor-pointer"
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <Share2 className="w-3.5 h-3.5" style={{ color: suiteTheme.primary }} />
+                    <span>Shared Suite Docs</span>
+                  </span>
+                  <span className="font-mono tabular-nums">{sharedSuiteDocsCount}</span>
+                </button>
+                {onMutateState && !isReadOnlyMode && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSharedDocsMode('upload');
+                      setSharedDocsOpen(true);
+                    }}
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-[#0f2145] hover:bg-[#162d59] text-white text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Upload className="w-3.5 h-3.5 text-[#d4af37]" />
+                    <span>Upload / Scan Doc Here</span>
+                  </button>
+                )}
               </div>
 
               {/* Suite Due Dates */}
@@ -1777,6 +1835,20 @@ export const SuiteShell: React.FC<SuiteShellProps> = ({
           )}
         </div>
       </div>
+
+      <SuiteSharedDocsModal
+        open={sharedDocsOpen}
+        onClose={() => setSharedDocsOpen(false)}
+        suiteId={suite}
+        suiteTitle={suiteTitle}
+        state={state}
+        currentUser={currentUser}
+        activeClientCode={ui.client}
+        onChangeClient={onChangeClient}
+        onOpenDocRepository={onOpenDocRepository}
+        onMutateState={onMutateState}
+        initialMode={sharedDocsMode}
+      />
     </div>
   );
 };

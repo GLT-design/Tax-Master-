@@ -28,6 +28,7 @@ import {
   diff,
 } from '../utils/tds';
 import { uploadFileToServerVault } from '../utils/fileVaultClient';
+import { registerRecognizedUploadIntoState } from '../utils/documentRepositoryEngine';
 import { useUiFeedback } from './UiFeedback';
 import {
   FileText,
@@ -64,6 +65,7 @@ interface DocsReconTabProps {
   onUpdateNotice: (notice: NoticeRecord) => void;
   onDeleteNotice: (id: string) => void;
   onAddAuditNote: (summary: string) => void;
+  onMutateState?: (updater: (prev: AppState) => AppState) => void;
   onPrintTab: () => void;
 }
 
@@ -83,6 +85,7 @@ export const DocsReconTab: React.FC<DocsReconTabProps> = ({
   onUpdateNotice,
   onDeleteNotice,
   onAddAuditNote,
+  onMutateState,
   onPrintTab,
 }) => {
   const { notify, confirmAction } = useUiFeedback();
@@ -550,13 +553,13 @@ For ${ded?.name || n.code}`;
       {/* Main Container Card */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
         {/* Sub-Tab Header Bar */}
-        <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 dark:bg-slate-900/60 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-1.5">
+        <div className="p-3 border-b border-slate-200 bg-slate-50 dark:bg-slate-900/60">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-1.5">
             {(
               [
-                { id: 'documents', label: 'Document Vault & Working Papers', count: fyDocs.length, icon: <FileText className="w-3.5 h-3.5" /> },
-                { id: 'recon', label: 'Books vs 26AS Reconciliation', count: fyRecon.length, icon: <Scale className="w-3.5 h-3.5" /> },
-                { id: 'notices', label: 'Notices & Demand Tracker', count: openNotices.length, icon: <Gavel className="w-3.5 h-3.5" /> },
+                { id: 'documents', label: 'Document Vault & Papers', count: fyDocs.length, icon: <FileText className="w-3.5 h-3.5" /> },
+                { id: 'recon', label: 'Books vs 26AS Recon', count: fyRecon.length, icon: <Scale className="w-3.5 h-3.5" /> },
+                { id: 'notices', label: 'Notices & Demands', count: openNotices.length, icon: <Gavel className="w-3.5 h-3.5" /> },
                 { id: 'audit', label: 'Office Audit Trail', count: visibleAuditLogs.length, icon: <History className="w-3.5 h-3.5" /> },
               ] as const
             ).map((t) => {
@@ -564,23 +567,24 @@ For ${ded?.name || n.code}`;
               return (
                 <button
                   key={t.id}
+                  type="button"
                   onClick={() => {
                     setSubTab(t.id);
                     setStatusFilter('all');
                   }}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer whitespace-nowrap ${
+                  className={`min-h-[36px] w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
                     active
                       ? 'bg-[#0f2145] text-white shadow-xs'
-                      : 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-50'
+                      : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
                   }`}
                 >
-                  {t.icon}
-                  <span>{t.label}</span>
+                  <span className="inline-flex items-center gap-1.5 min-w-0">
+                    <span className="shrink-0">{t.icon}</span>
+                    <span className="truncate">{t.label}</span>
+                  </span>
                   <span
-                    className={`px-1.5 py-0.2 rounded text-[10px] font-extrabold ${
-                      active
-                        ? 'bg-[#d4af37] text-slate-950'
-                        : 'bg-slate-100 text-slate-700'
+                    className={`font-mono tabular-nums text-[11px] shrink-0 ${
+                      active ? 'text-[#f5d061]' : 'text-slate-500'
                     }`}
                   >
                     {t.count}
@@ -1349,12 +1353,13 @@ For ${ded?.name || n.code}`;
                         if (!f) return;
                         const kb = Math.max(1, Math.round(f.size / 1024));
                         let serverFileId: string | undefined;
+                        let fileBytes: Uint8Array | undefined;
                         try {
-                          const bytes = new Uint8Array(await f.arrayBuffer());
+                          fileBytes = new Uint8Array(await f.arrayBuffer());
                           const uploaded = await uploadFileToServerVault({
                             fileName: f.name,
                             mimeType: f.type || 'application/octet-stream',
-                            bytes,
+                            bytes: fileBytes,
                             suite: editingDoc.suite || 'TDS/TCS',
                             clientCode: editingDoc.code || 'GENERAL',
                             fy: editingDoc.fy || ui.fy,
@@ -1364,6 +1369,21 @@ For ${ded?.name || n.code}`;
                         } catch {
                           // fallback cleanly if offline
                         }
+                        onMutateState?.((prev) =>
+                          registerRecognizedUploadIntoState(prev, {
+                            fileName: f.name,
+                            mimeType: f.type || 'application/octet-stream',
+                            bytes: fileBytes,
+                            fileSizeBytes: f.size,
+                            serverFileId,
+                            originSuiteId: 'tds',
+                            sourceUploader: 'TDS Compliance Document Register',
+                            clientCodeHint: editingDoc.code && editingDoc.code !== 'GENERAL' ? editingDoc.code : undefined,
+                            fyHint: editingDoc.fy || ui.fy,
+                            title: editingDoc.title || f.name,
+                            remarks: editingDoc.remarks,
+                          }).nextState
+                        );
                         setEditingDoc((prevDoc) =>
                           prevDoc
                             ? {

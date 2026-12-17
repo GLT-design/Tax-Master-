@@ -13,7 +13,11 @@ import {
   calculateCorporateDisallowance,
   COMPANY_ANNUAL_COMPLIANCE_CATALOG,
   computeCorporateTaxAndMat,
+  getCorporateBaseRateAndSurcharge,
 } from '../utils/companyTaxEngine';
+import { computeFixedAssetScheduleSummary } from '../utils/fixedAssetDepreciationEngine';
+import { determineGoverningTaxAct } from '../utils/statutoryTaxEngine';
+import { FixedAssetDepreciationSchedule } from './shared/FixedAssetDepreciationSchedule';
 import { uid } from '../utils/tds';
 import { useUiFeedback } from './UiFeedback';
 import {
@@ -58,12 +62,14 @@ interface CompanyTaxSuiteWorkspaceProps {
   onSaveResolution: (rec: BoardResolutionRecord) => void;
   onSaveRegisterEntry: (rec: StatutoryRegisterEntry) => void;
   onAddRocFiling: (rec: RocFilingRecord) => void;
+  onMutateState?: (updater: (prev: AppState) => AppState, auditSummary?: string) => void;
   onOpenItr6Workbench?: () => void;
 }
 
 const COMP_TABS = [
   { id: 'dashboard', label: 'Corporate Hub' },
   { id: 'tax_mat', label: 'Tax & MAT (115JB / 115BAA)' },
+  { id: 'assets_dep', label: 'Fixed Assets & Dep (Sch II / IT)' },
   { id: 'disallowances', label: '43B(h) · 40(a) · 14A' },
   { id: 'mca_filings', label: 'MCA / ROC Filings' },
   { id: 'resolutions_registers', label: 'Board & Statutory Registers' },
@@ -82,6 +88,7 @@ export const CompanyTaxSuiteWorkspace: React.FC<CompanyTaxSuiteWorkspaceProps> =
   onSaveResolution,
   onSaveRegisterEntry,
   onAddRocFiling,
+  onMutateState,
   onOpenItr6Workbench,
 }) => {
   const { notify } = useUiFeedback();
@@ -191,14 +198,50 @@ export const CompanyTaxSuiteWorkspace: React.FC<CompanyTaxSuiteWorkspaceProps> =
     [state.statutoryRegisters, activeClientCode]
   );
 
+  const corpRates = useMemo(
+    () => getCorporateBaseRateAndSurcharge(taxForm.companyType, liveTax.taxableNormalIncome, false),
+    [taxForm.companyType, liveTax.taxableNormalIncome]
+  );
+  const corpEffectiveTaxRatePct = useMemo(
+    () => Number((corpRates.baseRatePct * (1 + corpRates.surchargePct / 100) * (1 + corpRates.cessPct / 100)).toFixed(3)),
+    [corpRates]
+  );
+
   const handleExportCorporatePack = () => {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(scopedTaxRecs.length ? scopedTaxRecs : [liveTax]), 'Corporate_Tax_MAT');
+    const scopedAssets = (state.fixedAssets || []).filter(
+      (a) => a.fy === fy && (!activeClientCode || a.code === activeClientCode)
+    );
+    const govAct = determineGoverningTaxAct({ fy, yearMode: state.ui?.yearMode || 'fy', ty: state.ui?.ty }).governingAct;
+    const faSummary = computeFixedAssetScheduleSummary({
+      assets: scopedAssets,
+      fy,
+      governingAct: govAct,
+      effectiveTaxRatePct: corpEffectiveTaxRatePct,
+      allowAdditionalDep: !taxForm.companyType.includes('115BAA') && !taxForm.companyType.includes('115BAB'),
+    });
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.json_to_sheet(
+        faSummary.taxSchedule.blockRows.map((b) => ({
+          Block: b.blockCategory,
+          RatePct: b.statutoryRatePct,
+          OpeningWDV: b.openingWdvTax,
+          Add180Plus: b.additions180Plus,
+          AddUnder180: b.additionsUnder180,
+          Deletions: b.deletionsMoneyPayable,
+          TotalITDep: b.totalTaxDepreciation,
+          ClosingWDV: b.closingWdvTax,
+        }))
+      ),
+      'Fixed_Assets_IT_Block'
+    );
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(scopedDis), 'Disallowances_3CD');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(scopedRoc), 'MCA_ROC_Filings');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(COMPANY_ANNUAL_COMPLIANCE_CATALOG), 'Annual_Calendar');
     XLSX.writeFile(wb, `Company_Tax_MCA_${fy}.xlsx`);
-    notify('Corporate Pack Exported', 'success', 'Exported Tax/MAT, Disallowances, MCA ROC & Annual Calendar.');
+    notify('Corporate Pack Exported', 'success', 'Exported Tax/MAT, Fixed Asset Block WDV, Disallowances, MCA ROC & Annual Calendar.');
   };
 
   return (
@@ -546,6 +589,32 @@ export const CompanyTaxSuiteWorkspace: React.FC<CompanyTaxSuiteWorkspaceProps> =
             </div>
           )}
         </div>
+      )}
+
+      {/* FIXED ASSETS & DEPRECIATION SCHEDULE (COMPANIES ACT SCH II SLM & IT ACT WDV) */}
+      {activeTab === 'assets_dep' && (
+        <FixedAssetDepreciationSchedule
+          state={state}
+          activeClient={activeClientCode || selectedCompany?.code}
+          activeFy={fy}
+          suiteContext="company_tax"
+          onMutateState={onMutateState}
+          companyType={taxForm.companyType}
+          effectiveTaxRatePct={corpEffectiveTaxRatePct}
+          netProfitBooks={taxForm.netProfitAsPerPnl}
+          onApplyNetAdjustmentToCompanyTax={(depAdj) => {
+            setTaxForm((prev) => ({
+              ...prev,
+              disallowancesTotal: Math.max(0, Math.round(depAdj)),
+            }));
+            onChangeTab('tax_mat');
+            notify(
+              'Synced to Tax & MAT Calculator',
+              'success',
+              `Applied net PGBP depreciation adjustment (₹ ${Math.round(depAdj).toLocaleString('en-IN')}) into Tax & MAT engine.`
+            );
+          }}
+        />
       )}
 
       {/* DISALLOWANCES (43B, 43B(h), 40(a), 40A(3), 14A, 197) */}

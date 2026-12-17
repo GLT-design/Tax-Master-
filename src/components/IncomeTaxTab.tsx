@@ -242,6 +242,10 @@ export const IncomeTaxTab: React.FC<IncomeTaxTabProps> = ({
     }
   }, [forcedSubTab?.nonce]);
 
+  const activeSavedComp = ui.client
+    ? fyComps.find((c) => c.code === ui.client)
+    : fyComps.find((c) => c.id === calcForm.id) || fyComps[0];
+
   useEffect(() => {
     if (ui.client) {
       const savedForClient = fyComps.find((c) => c.code === ui.client);
@@ -261,10 +265,11 @@ export const IncomeTaxTab: React.FC<IncomeTaxTabProps> = ({
           )
         );
       }
-    } else if (fyComps.length > 0 && !fyComps.some((c) => c.id === calcForm.id)) {
-      setCalcForm(fyComps[0]);
+    } else if (fyComps.length > 0) {
+      const matchingCurrent = fyComps.find((c) => c.id === calcForm.id);
+      setCalcForm(matchingCurrent || fyComps[0]);
     }
-  }, [ui.client, ui.fy, fyComps.length]);
+  }, [ui.client, ui.fy, fyComps.length, activeSavedComp?.id, activeSavedComp?.updatedAt]);
 
   const headSchedules = useMemo(
     () => createDefaultHeadSchedules(calcForm.headSchedules),

@@ -3114,6 +3114,7 @@ export const blankState = (): AppState => {
     documentBatches: [],
     documentErrorLogs: [],
     documentReconciliations: [],
+    clientDocumentRequests: [],
     lossCarryForwards: [],
     itChallans280: [],
     itNotices: [],
@@ -3188,6 +3189,14 @@ export const blankState = (): AppState => {
     bankAccounts: [],
     bankStatementLines: [],
     bankImportBatches: [],
+    bankUploadMetas: [],
+    bankReconciliationSnapshots: [],
+    clientLedgerMappingRules: [],
+    drCrMappings: [],
+    invoiceVoucherProposals: [],
+    accountingAuditFindings: [],
+    inventoryStockItems: [],
+    accountingCompletionMetas: [],
     accountingEntries: [],
     tdsControlItems: [],
     globalForeignIncomes: [],
@@ -3656,6 +3665,7 @@ export function convertAny(j: any): Partial<AppState> | null {
   if (!j || typeof j !== 'object') return null;
   if (Array.isArray(j.deductors) && Array.isArray(j.records)) {
     return {
+      ...j,
       schemaVersion: typeof j.schemaVersion === 'number' ? j.schemaVersion : 5,
       clients: Array.isArray(j.clients) ? j.clients : [],
       clientGroups: Array.isArray(j.clientGroups) ? j.clientGroups : [],
@@ -3767,6 +3777,11 @@ export function convertAny(j: any): Partial<AppState> | null {
       backupHistory: Array.isArray(j.backupHistory) ? j.backupHistory : [],
       errorLogs: Array.isArray(j.errorLogs) ? j.errorLogs : [],
       noteTemplates: Array.isArray(j.noteTemplates) ? j.noteTemplates : undefined,
+      documentIntelligenceRecords: Array.isArray(j.documentIntelligenceRecords) ? j.documentIntelligenceRecords : [],
+      documentBatches: Array.isArray(j.documentBatches) ? j.documentBatches : [],
+      documentErrorLogs: Array.isArray(j.documentErrorLogs) ? j.documentErrorLogs : [],
+      documentReconciliations: Array.isArray(j.documentReconciliations) ? j.documentReconciliations : [],
+      clientDocumentRequests: Array.isArray(j.clientDocumentRequests) ? j.clientDocumentRequests : [],
       firm: j.firm,
       signer: j.signer,
     };
@@ -3840,11 +3855,16 @@ export function convertAny(j: any): Partial<AppState> | null {
 export function hydrateAppState(raw: any): AppState {
   const b = blankState();
   if (!raw || typeof raw !== 'object') return b;
+  // Spread raw first so ALL newly introduced & upgrade collections (Document Intelligence,
+  // Client Completeness, Canonical ITR, Accounting Workbench, Cloud Sync, Practice Ops, etc.)
+  // are preserved 100% without silent field drops.
   return migrateGovernanceState({
+    ...b,
+    ...raw,
     schemaVersion: typeof raw.schemaVersion === 'number' ? raw.schemaVersion : 5,
-    firm: Object.assign(b.firm, raw.firm),
-    signer: Object.assign(b.signer, raw.signer, {
-      dsc: Object.assign(b.signer.dsc, (raw.signer || {}).dsc),
+    firm: Object.assign({}, b.firm, raw.firm || {}),
+    signer: Object.assign({}, b.signer, raw.signer || {}, {
+      dsc: Object.assign({}, b.signer.dsc, (raw.signer || {}).dsc || {}),
     }),
     clients: Array.isArray(raw.clients) ? raw.clients : [],
     clientGroups: Array.isArray(raw.clientGroups) ? raw.clientGroups : [],
@@ -3853,8 +3873,14 @@ export function hydrateAppState(raw: any): AppState {
     clientSyncLogs: Array.isArray(raw.clientSyncLogs) ? raw.clientSyncLogs : [],
     centralDocuments: Array.isArray(raw.centralDocuments) ? raw.centralDocuments : [],
     documentAuditLogs: Array.isArray(raw.documentAuditLogs) ? raw.documentAuditLogs : [],
-    deductors: (raw.deductors || []).map(normDed),
-    records: (raw.records || []).map((r: any) => mkRec(r)),
+    documentCustomFolders: Array.isArray(raw.documentCustomFolders) ? raw.documentCustomFolders : [],
+    documentIntelligenceRecords: Array.isArray(raw.documentIntelligenceRecords) ? raw.documentIntelligenceRecords : [],
+    documentBatches: Array.isArray(raw.documentBatches) ? raw.documentBatches : [],
+    documentErrorLogs: Array.isArray(raw.documentErrorLogs) ? raw.documentErrorLogs : [],
+    documentReconciliations: Array.isArray(raw.documentReconciliations) ? raw.documentReconciliations : [],
+    clientDocumentRequests: Array.isArray(raw.clientDocumentRequests) ? raw.clientDocumentRequests : [],
+    deductors: Array.isArray(raw.deductors) ? raw.deductors.map(normDed) : [],
+    records: Array.isArray(raw.records) ? raw.records.map((r: any) => mkRec(r)) : [],
     documents: Array.isArray(raw.documents) ? raw.documents : [],
     reconItems: Array.isArray(raw.reconItems) ? raw.reconItems : [],
     notices: Array.isArray(raw.notices) ? raw.notices : [],
@@ -3869,6 +3895,15 @@ export function hydrateAppState(raw: any): AppState {
     gstImports: Array.isArray(raw.gstImports) ? raw.gstImports : [],
     gstRecon: Array.isArray(raw.gstRecon) ? raw.gstRecon : [],
     itrFilings: Array.isArray(raw.itrFilings) ? raw.itrFilings : [],
+    canonicalItrReturns:
+      raw.canonicalItrReturns && typeof raw.canonicalItrReturns === 'object' && !Array.isArray(raw.canonicalItrReturns)
+        ? raw.canonicalItrReturns
+        : {},
+    itrGapRegister: Array.isArray(raw.itrGapRegister) ? raw.itrGapRegister : [],
+    uploadedOfficialSchemas:
+      raw.uploadedOfficialSchemas && typeof raw.uploadedOfficialSchemas === 'object' && !Array.isArray(raw.uploadedOfficialSchemas)
+        ? raw.uploadedOfficialSchemas
+        : {},
     taxComputations: Array.isArray(raw.taxComputations) ? raw.taxComputations : [],
     itImports: Array.isArray(raw.itImports) ? raw.itImports : [],
     lossCarryForwards: Array.isArray(raw.lossCarryForwards) ? raw.lossCarryForwards : [],
@@ -3933,6 +3968,14 @@ export function hydrateAppState(raw: any): AppState {
     bankAccounts: Array.isArray(raw.bankAccounts) ? raw.bankAccounts : [],
     bankStatementLines: Array.isArray(raw.bankStatementLines) ? raw.bankStatementLines : [],
     bankImportBatches: Array.isArray(raw.bankImportBatches) ? raw.bankImportBatches : [],
+    bankUploadMetas: Array.isArray(raw.bankUploadMetas) ? raw.bankUploadMetas : [],
+    bankReconciliationSnapshots: Array.isArray(raw.bankReconciliationSnapshots) ? raw.bankReconciliationSnapshots : [],
+    clientLedgerMappingRules: Array.isArray(raw.clientLedgerMappingRules) ? raw.clientLedgerMappingRules : [],
+    drCrMappings: Array.isArray(raw.drCrMappings) ? raw.drCrMappings : [],
+    invoiceVoucherProposals: Array.isArray(raw.invoiceVoucherProposals) ? raw.invoiceVoucherProposals : [],
+    accountingAuditFindings: Array.isArray(raw.accountingAuditFindings) ? raw.accountingAuditFindings : [],
+    inventoryStockItems: Array.isArray(raw.inventoryStockItems) ? raw.inventoryStockItems : [],
+    accountingCompletionMetas: Array.isArray(raw.accountingCompletionMetas) ? raw.accountingCompletionMetas : [],
     accountingEntries: Array.isArray(raw.accountingEntries) ? raw.accountingEntries : [],
     tdsControlItems: Array.isArray(raw.tdsControlItems) ? raw.tdsControlItems : [],
     globalForeignIncomes: Array.isArray(raw.globalForeignIncomes) ? raw.globalForeignIncomes : [],
@@ -4066,12 +4109,247 @@ export function hydrateAppState(raw: any): AppState {
   });
 }
 
+export function hasMeaningfulAppState(st: any): boolean {
+  if (!st || typeof st !== 'object') return false;
+  return Boolean(
+    (st.clients && st.clients.length > 0) ||
+      (st.deductors && st.deductors.length > 0) ||
+      (st.records && st.records.length > 0) ||
+      (st.centralDocuments && st.centralDocuments.length > 0) ||
+      (st.documents && st.documents.length > 0) ||
+      (st.documentIntelligenceRecords && st.documentIntelligenceRecords.length > 0) ||
+      (st.documentBatches && st.documentBatches.length > 0) ||
+      (st.clientDocumentRequests && st.clientDocumentRequests.length > 0) ||
+      (st.gstReturns && st.gstReturns.length > 0) ||
+      (st.gstRegisters && st.gstRegisters.length > 0) ||
+      (st.gstImports && st.gstImports.length > 0) ||
+      (st.itrFilings && st.itrFilings.length > 0) ||
+      (st.taxComputations && st.taxComputations.length > 0) ||
+      (st.itImports && st.itImports.length > 0) ||
+      (st.accountingVouchers && st.accountingVouchers.length > 0) ||
+      (st.accountingEntries && st.accountingEntries.length > 0) ||
+      (st.bankAccounts && st.bankAccounts.length > 0) ||
+      (st.bankStatementLines && st.bankStatementLines.length > 0) ||
+      (st.bankReconciliationSnapshots && st.bankReconciliationSnapshots.length > 0) ||
+      (st.clientLedgerMappingRules && st.clientLedgerMappingRules.length > 0) ||
+      (st.drCrMappings && st.drCrMappings.length > 0) ||
+      (st.invoiceVoucherProposals && st.invoiceVoucherProposals.length > 0) ||
+      (st.inventoryStockItems && st.inventoryStockItems.length > 0) ||
+      (st.payrollEmployees && st.payrollEmployees.length > 0) ||
+      (st.auditWorkpapers && st.auditWorkpapers.length > 0) ||
+      (st.auditClauses && st.auditClauses.length > 0) ||
+      (st.companyTaxRecords && st.companyTaxRecords.length > 0) ||
+      (st.tdsInvoices && st.tdsInvoices.length > 0) ||
+      (st.unifiedChallans && st.unifiedChallans.length > 0) ||
+      (st.ldcCertificates && st.ldcCertificates.length > 0) ||
+      (st.fvuRecords && st.fvuRecords.length > 0) ||
+      (st.canonicalItrReturns && Object.keys(st.canonicalItrReturns).length > 0)
+  );
+}
+
+const DURABLE_IDB_NAME = 'TaxMasterProDurableDB';
+const DURABLE_IDB_STORE = 'snapshots';
+
+export function saveDurableIndexedDbMirror(state: AppState): void {
+  if (typeof window === 'undefined' || typeof indexedDB === 'undefined') return;
+  try {
+    const req = indexedDB.open(DURABLE_IDB_NAME, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(DURABLE_IDB_STORE)) {
+        db.createObjectStore(DURABLE_IDB_STORE);
+      }
+    };
+    req.onsuccess = () => {
+      try {
+        const db = req.result;
+        const tx = db.transaction(DURABLE_IDB_STORE, 'readwrite');
+        tx.objectStore(DURABLE_IDB_STORE).put(
+          {
+            savedAt: new Date().toISOString(),
+            state,
+          },
+          'latest'
+        );
+      } catch {
+        // ignore IndexedDB transaction error
+      }
+    };
+  } catch {
+    // ignore IndexedDB open error
+  }
+}
+
+export function loadDurableIndexedDbMirror(): Promise<AppState | null> {
+  return new Promise((resolve) => {
+    if (typeof window === 'undefined' || typeof indexedDB === 'undefined') {
+      resolve(null);
+      return;
+    }
+    try {
+      const req = indexedDB.open(DURABLE_IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(DURABLE_IDB_STORE)) {
+          db.createObjectStore(DURABLE_IDB_STORE);
+        }
+      };
+      req.onerror = () => resolve(null);
+      req.onsuccess = () => {
+        try {
+          const db = req.result;
+          const tx = db.transaction(DURABLE_IDB_STORE, 'readonly');
+          const getReq = tx.objectStore(DURABLE_IDB_STORE).get('latest');
+          getReq.onerror = () => resolve(null);
+          getReq.onsuccess = () => {
+            const payload = getReq.result?.state;
+            resolve(payload && typeof payload === 'object' ? hydrateAppState(payload) : null);
+          };
+        } catch {
+          resolve(null);
+        }
+      };
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+function unionRecordsByKey<T>(
+  primary: T[] | undefined,
+  secondary: T[] | undefined,
+  getKey: (item: T) => string
+): T[] {
+  const map = new Map<string, T>();
+  for (const item of primary || []) {
+    const k = getKey(item);
+    if (k) map.set(k, item);
+  }
+  for (const item of secondary || []) {
+    const k = getKey(item);
+    if (k && !map.has(k)) {
+      map.set(k, item);
+    }
+  }
+  return Array.from(map.values());
+}
+
+/**
+ * Non-destructive union recovery merge used after app upgrades, container restarts,
+ * or empty-server bootstrap so user-uploaded documents & created clients survive cleanly.
+ */
+export function mergeStatesNonDestructively(
+  serverStateRaw: Partial<AppState> | null | undefined,
+  localStateRaw: Partial<AppState> | null | undefined,
+  options?: { allowedClientCodes?: Set<string> | 'ALL' }
+): AppState {
+  const s = hydrateAppState(serverStateRaw || {});
+  const l = hydrateAppState(localStateRaw || {});
+  const scopeFilter = <T extends Record<string, any>>(arr: T[] | undefined): T[] => {
+    if (!options?.allowedClientCodes || options.allowedClientCodes === 'ALL') {
+      return arr || [];
+    }
+    const allowed = options.allowedClientCodes;
+    return (arr || []).filter((item) => {
+      const code = String(item?.code || item?.clientCode || '').trim().toUpperCase();
+      return Boolean(code && allowed.has(code));
+    });
+  };
+
+  const serverHas = hasMeaningfulAppState(s);
+  const localClients = scopeFilter(l.clients);
+
+  return hydrateAppState({
+    ...s,
+    firm: s.firm?.name ? s.firm : l.firm,
+    signer: s.signer?.name ? s.signer : l.signer,
+    clients: unionRecordsByKey(s.clients, localClients, (c) => String(c.code || c.clientId || '').toUpperCase()),
+    deductors: unionRecordsByKey(s.deductors, scopeFilter(l.deductors), (d) => String(d.code || d.tan || d.pan || '').toUpperCase()),
+    records: unionRecordsByKey(s.records, scopeFilter(l.records), (r) => r.id),
+    centralDocuments: unionRecordsByKey(s.centralDocuments, scopeFilter(l.centralDocuments), (d) => d.id),
+    documents: unionRecordsByKey(s.documents, scopeFilter(l.documents), (d) => d.id),
+    documentIntelligenceRecords: unionRecordsByKey(
+      s.documentIntelligenceRecords,
+      scopeFilter(l.documentIntelligenceRecords),
+      (d) => d.docId
+    ),
+    documentBatches: unionRecordsByKey(s.documentBatches, l.documentBatches, (b) => b.batchId),
+    documentErrorLogs: unionRecordsByKey(s.documentErrorLogs, l.documentErrorLogs, (e) => e.id),
+    documentReconciliations: unionRecordsByKey(
+      s.documentReconciliations,
+      scopeFilter(l.documentReconciliations),
+      (r) => r.id
+    ),
+    clientDocumentRequests: unionRecordsByKey(
+      s.clientDocumentRequests,
+      scopeFilter(l.clientDocumentRequests),
+      (r) => r.id
+    ),
+    gstReturns: unionRecordsByKey(s.gstReturns, scopeFilter(l.gstReturns), (r) => r.id),
+    gstRegistrations: unionRecordsByKey(s.gstRegistrations, scopeFilter(l.gstRegistrations), (r) => r.id),
+    gstRegisters: unionRecordsByKey(s.gstRegisters, scopeFilter(l.gstRegisters), (r) => r.id),
+    gstImports: unionRecordsByKey(s.gstImports, scopeFilter(l.gstImports), (r) => r.id),
+    gstRecon: unionRecordsByKey(s.gstRecon, scopeFilter(l.gstRecon), (r) => r.id),
+    itrFilings: unionRecordsByKey(s.itrFilings, scopeFilter(l.itrFilings), (r) => r.id),
+    taxComputations: unionRecordsByKey(s.taxComputations, scopeFilter(l.taxComputations), (r) => r.id),
+    itImports: unionRecordsByKey(s.itImports, scopeFilter(l.itImports), (r) => r.id),
+    itChallans280: unionRecordsByKey(s.itChallans280, scopeFilter(l.itChallans280), (r) => r.id),
+    lossCarryForwards: unionRecordsByKey(s.lossCarryForwards, scopeFilter(l.lossCarryForwards), (r) => r.id),
+    accountingVouchers: unionRecordsByKey(s.accountingVouchers, scopeFilter(l.accountingVouchers), (r) => r.id),
+    accountingEntries: unionRecordsByKey(s.accountingEntries, scopeFilter(l.accountingEntries), (r) => r.id),
+    bankAccounts: unionRecordsByKey(s.bankAccounts, scopeFilter(l.bankAccounts), (r) => r.id),
+    bankStatementLines: unionRecordsByKey(s.bankStatementLines, scopeFilter(l.bankStatementLines), (r) => r.id),
+    bankImportBatches: unionRecordsByKey(s.bankImportBatches, scopeFilter(l.bankImportBatches), (r) => r.id),
+    bankUploadMetas: unionRecordsByKey(s.bankUploadMetas, scopeFilter(l.bankUploadMetas), (r) => r.id),
+    bankReconciliationSnapshots: unionRecordsByKey(s.bankReconciliationSnapshots, scopeFilter(l.bankReconciliationSnapshots), (r) => r.id),
+    clientLedgerMappingRules: unionRecordsByKey(s.clientLedgerMappingRules, scopeFilter(l.clientLedgerMappingRules), (r) => r.id),
+    drCrMappings: unionRecordsByKey(s.drCrMappings, scopeFilter(l.drCrMappings), (r) => r.id),
+    invoiceVoucherProposals: unionRecordsByKey(s.invoiceVoucherProposals, scopeFilter(l.invoiceVoucherProposals), (r) => r.id),
+    accountingAuditFindings: unionRecordsByKey(s.accountingAuditFindings, scopeFilter(l.accountingAuditFindings), (r) => r.id),
+    inventoryStockItems: unionRecordsByKey(s.inventoryStockItems, scopeFilter(l.inventoryStockItems), (r) => r.id),
+    accountingCompletionMetas: unionRecordsByKey(s.accountingCompletionMetas, scopeFilter(l.accountingCompletionMetas), (r) => r.id),
+    tdsInvoices: unionRecordsByKey(s.tdsInvoices, scopeFilter(l.tdsInvoices), (r) => r.id),
+    unifiedChallans: unionRecordsByKey(s.unifiedChallans, scopeFilter(l.unifiedChallans), (r) => r.id),
+    ldcCertificates: unionRecordsByKey(s.ldcCertificates, scopeFilter(l.ldcCertificates), (r) => r.id),
+    payrollEmployees: unionRecordsByKey(s.payrollEmployees, scopeFilter(l.payrollEmployees), (r) => r.id),
+    auditWorkpapers: unionRecordsByKey(s.auditWorkpapers, scopeFilter(l.auditWorkpapers), (r) => r.id),
+    companyTaxRecords: unionRecordsByKey(s.companyTaxRecords, scopeFilter(l.companyTaxRecords), (r) => r.id),
+    canonicalItrReturns:
+      Object.keys(s.canonicalItrReturns || {}).length > 0 || !serverHas
+        ? { ...(l.canonicalItrReturns || {}), ...(s.canonicalItrReturns || {}) }
+        : s.canonicalItrReturns,
+    appUsers:
+      Array.isArray(s.appUsers) && s.appUsers.length > 0 ? s.appUsers : l.appUsers,
+  });
+}
+
 export function loadStoredState(): AppState {
   const b = blankState();
   try {
-    const j = JSON.parse(localStorage.getItem(LOCAL_STORAGE_KEY) || 'null');
-    if (j) {
-      return hydrateAppState(j);
+    for (const key of [
+      LOCAL_STORAGE_KEY,
+      'tds_compliance_persistent_mirror',
+      'tds_compliance_state_backup',
+    ]) {
+      const rawText = localStorage.getItem(key);
+      if (!rawText) continue;
+      const parsed = JSON.parse(rawText);
+      if (parsed && hasMeaningfulAppState(parsed)) {
+        return hydrateAppState(parsed);
+      }
+      if (key === LOCAL_STORAGE_KEY && parsed) {
+        // Check if persistent mirror/backup has data while primary key was overwritten empty
+        const backupText =
+          localStorage.getItem('tds_compliance_persistent_mirror') ||
+          localStorage.getItem('tds_compliance_state_backup');
+        if (backupText) {
+          const backupParsed = JSON.parse(backupText);
+          if (backupParsed && hasMeaningfulAppState(backupParsed)) {
+            return hydrateAppState(backupParsed);
+          }
+        }
+        return hydrateAppState(parsed);
+      }
     }
     for (const k of ['tanRegisterV2', 'filingModuleV1']) {
       const o = localStorage.getItem(k);
@@ -4124,17 +4402,10 @@ export function buildCompactLocalCachePayload(state: AppState): string {
 }
 
 export function saveState(state: AppState): boolean {
+  saveDurableIndexedDbMirror(state);
   try {
     const raw = JSON.stringify(state);
-    const hasMeaningful = Boolean(
-      (state.deductors && state.deductors.length > 0) ||
-        (state.records && state.records.length > 0) ||
-        (state.clients && state.clients.length > 0) ||
-        (state.gstReturns && state.gstReturns.length > 0) ||
-        (state.itrFilings && state.itrFilings.length > 0) ||
-        (state.unifiedChallans && state.unifiedChallans.length > 0) ||
-        (state.ldcCertificates && state.ldcCertificates.length > 0)
-    );
+    const hasMeaningful = hasMeaningfulAppState(state);
     try {
       localStorage.setItem(LOCAL_STORAGE_KEY, raw);
       if (raw.length < 1_500_000) {
@@ -4146,7 +4417,7 @@ export function saveState(state: AppState): boolean {
       return true;
     } catch {
       // Fallback for 10,000+ record datasets exceeding ~5MB localStorage budget:
-      // full data remains intact in active session & server persistence (/api/tds/state).
+      // full data remains intact in IndexedDB durable mirror & server persistence (/api/tds/state).
       const compact = buildCompactLocalCachePayload(state);
       try {
         localStorage.removeItem('tds_compliance_persistent_mirror');

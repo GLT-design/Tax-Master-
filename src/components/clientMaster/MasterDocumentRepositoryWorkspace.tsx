@@ -9,6 +9,8 @@ import {
   ChevronDown,
   ChevronRight,
   Clock,
+  Cloud,
+  Copy,
   Download,
   Edit3,
   Eye,
@@ -16,12 +18,16 @@ import {
   FilePlus2,
   Folder,
   FolderOpen,
+  FolderPlus,
   FolderTree,
   History,
   RefreshCw,
+  RotateCcw,
   Search,
+  Share2,
   ShieldAlert,
   Sparkles,
+  Tag,
   Trash2,
   Upload,
   X,
@@ -34,6 +40,8 @@ import {
   ClientConstitutionCategory,
   ClientMaster,
   DocumentApprovalStatus,
+  DocumentCustomFolderConfig,
+  ManagedSuiteId,
 } from '../../types';
 import { hasClientPermission } from '../../utils/clientRbac';
 import {
@@ -58,12 +66,18 @@ import {
   computeMissingDocSummaryForPortfolio,
   evaluateMissingDocumentsForClient,
   formatFileSize,
+  getActiveGrantForSuite,
+  getShareableSuites,
   getSubfolderMeta,
   inferClientCategoryFolder,
+  registerRecognizedUploadIntoState,
+  syncSuiteDocToCentralRepo,
 } from '../../utils/documentRepositoryEngine';
 import { uid } from '../../utils/tds';
 import { unpackSuiteFiles } from '../../utils/suiteUploadKit';
+import { ShareDocumentsToSuitesModal } from '../shared/ShareDocumentsToSuitesModal';
 import { useSuiteBackNavigation } from '../SuiteBackContext';
+import { ClientDocumentCompletenessPanel } from '../documents/ClientDocumentCompletenessPanel';
 
 interface MasterDocumentRepositoryWorkspaceProps {
   state: AppState;
@@ -96,13 +110,14 @@ export const MasterDocumentRepositoryWorkspace: React.FC<MasterDocumentRepositor
     [state.clients, allowedClientScope]
   );
 
+  const effectiveInitialClient = initialClientCode || state.ui?.client || '';
   const [selectedCategory, setSelectedCategory] = useState<ClientConstitutionCategory | 'ALL'>('ALL');
-  const [selectedClientCode, setSelectedClientCode] = useState<string>(initialClientCode || '');
+  const [selectedClientCode, setSelectedClientCode] = useState<string>(effectiveInitialClient);
   const [selectedSubfolder, setSelectedSubfolder] = useState<CentralRepoSubfolderCode | 'ALL'>('ALL');
   const [selectedFyFilter, setSelectedFyFilter] = useState<string>('ALL');
   const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>(() => {
-    const initialClient = initialClientCode
-      ? clients.find((c) => c.code === initialClientCode)
+    const initialClient = effectiveInitialClient
+      ? clients.find((c) => c.code === effectiveInitialClient)
       : undefined;
     if (initialClient) {
       return { [inferClientCategoryFolder(initialClient)]: true };
@@ -152,6 +167,9 @@ export const MasterDocumentRepositoryWorkspace: React.FC<MasterDocumentRepositor
       docType: string;
       subfolderLabel: string;
       fy: string;
+      clientName?: string;
+      clientCode?: string;
+      clientCreated?: boolean;
       pan?: string;
       tan?: string;
       gstin?: string;
@@ -159,13 +177,26 @@ export const MasterDocumentRepositoryWorkspace: React.FC<MasterDocumentRepositor
       summary: string;
     }>
   >([]);
+  const [selectedDocIds, setSelectedDocIds] = useState<string[]>([]);
+  const [shareModalDocs, setShareModalDocs] = useState<CentralDocumentRecord[]>([]);
+  const [sharedSuiteFilter, setSharedSuiteFilter] = useState<ManagedSuiteId | 'ALL'>('ALL');
+  const shareableSuites = useMemo(() => getShareableSuites(), []);
+  const suiteLabelMap = useMemo(() => {
+    const map = new Map<string, string>();
+    shareableSuites.forEach((s) => map.set(s.id, s.shortName));
+    return map;
+  }, [shareableSuites]);
 
-  // Upload options
+  // Upload & custom folder options
   const [uploadSubfolder, setUploadSubfolder] = useState<CentralRepoSubfolderCode>('01');
   const [uploadFy, setUploadFy] = useState<string>(activeFy);
   const [uploadTags, setUploadTags] = useState<string>('');
   const [uploadExpiry, setUploadExpiry] = useState<string>('');
   const [missingTargetKey, setMissingTargetKey] = useState<string | undefined>(undefined);
+  const [customFolderFilter, setCustomFolderFilter] = useState<string>('ALL');
+  const [uploadCustomFolderId, setUploadCustomFolderId] = useState<string>('');
+  const [showCustomFolderModal, setShowCustomFolderModal] = useState(false);
+  const [newCustomFolderName, setNewCustomFolderName] = useState('');
 
   // Modals
   const [previewDoc, setPreviewDoc] = useState<CentralDocumentRecord | null>(null);
@@ -174,6 +205,12 @@ export const MasterDocumentRepositoryWorkspace: React.FC<MasterDocumentRepositor
   const [moveSubfolder, setMoveSubfolder] = useState<CentralRepoSubfolderCode>('01');
   const [moveFy, setMoveFy] = useState<string>(activeFy);
   const [versionDocTarget, setVersionDocTarget] = useState<CentralDocumentRecord | null>(null);
+  const [copyDoc, setCopyDoc] = useState<CentralDocumentRecord | null>(null);
+  const [copySubfolder, setCopySubfolder] = useState<CentralRepoSubfolderCode>('01');
+  const [copyFy, setCopyFy] = useState<string>(activeFy);
+  const [copyCustomFolderId, setCopyCustomFolderId] = useState<string>('');
+  const [tagEditDoc, setTagEditDoc] = useState<CentralDocumentRecord | null>(null);
+  const [tagEditInput, setTagEditInput] = useState<string>('');
 
   const actorName = currentUser?.name || 'Practice Operator';
   const canUpload = hasClientPermission(currentUser, 'uploadDocuments');
@@ -188,8 +225,39 @@ export const MasterDocumentRepositoryWorkspace: React.FC<MasterDocumentRepositor
   );
 
   useEffect(() => {
+    if (initialClientCode && initialClientCode !== selectedClientCode) {
+      setSelectedClientCode(initialClientCode);
+      const cl = clients.find((c) => c.code === initialClientCode);
+      if (cl) {
+        const folder = inferClientCategoryFolder(cl);
+        setExpandedCategories((prev) => ({ ...prev, [folder]: true }));
+      }
+    }
+  }, [initialClientCode, clients]);
+
+  // Auto-reconcile any suite `documents` or synced `documentIntelligenceRecords` not yet indexed in `centralDocuments`
+  useEffect(() => {
+    const suiteDocs = state.documents || [];
+    const existingCentral = state.centralDocuments || [];
+    const linkedIds = new Set(existingCentral.map((cd) => cd.linkedLegacyDocId).filter(Boolean));
+    const missingSuite = suiteDocs.filter((d) => !linkedIds.has(d.id));
+    if (missingSuite.length === 0) return;
+    onUpdateState((prev) => {
+      let next = prev;
+      const curLinked = new Set((prev.centralDocuments || []).map((cd) => cd.linkedLegacyDocId).filter(Boolean));
+      for (const doc of prev.documents || []) {
+        if (!curLinked.has(doc.id)) {
+          next = syncSuiteDocToCentralRepo(next, doc, actorName);
+        }
+      }
+      return next;
+    });
+  }, [state.documents?.length, state.centralDocuments?.length, state.clients?.length]);
+
+  useEffect(() => {
     setDocPage(1);
-  }, [selectedClientCode, selectedSubfolder, selectedFyFilter, statusFilter, searchQuery, selectedCategory]);
+    setSelectedDocIds([]);
+  }, [selectedClientCode, selectedSubfolder, selectedFyFilter, statusFilter, searchQuery, selectedCategory, sharedSuiteFilter]);
 
   const centralDocs = useMemo(
     () =>
@@ -230,14 +298,26 @@ export const MasterDocumentRepositoryWorkspace: React.FC<MasterDocumentRepositor
     return map;
   }, [clients]);
 
+  const customFolders = useMemo(
+    () => state.documentCustomFolders || [],
+    [state.documentCustomFolders]
+  );
+
   const filteredDocs = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return centralDocs.filter((doc) => {
       if (selectedCategory !== 'ALL' && doc.categoryFolder !== selectedCategory) return false;
       if (selectedClientCode && doc.clientCode !== selectedClientCode) return false;
       if (selectedSubfolder !== 'ALL' && doc.subfolderCode !== selectedSubfolder) return false;
+      if (customFolderFilter !== 'ALL' && doc.customFolderId !== customFolderFilter) return false;
       if (selectedFyFilter !== 'ALL' && doc.fy !== selectedFyFilter) return false;
       if (statusFilter !== 'ALL' && doc.approvalStatus !== statusFilter) return false;
+      if (
+        sharedSuiteFilter !== 'ALL' &&
+        !getActiveGrantForSuite(doc, sharedSuiteFilter)
+      ) {
+        return false;
+      }
       if (!q) return true;
       return [
         doc.title,
@@ -245,8 +325,15 @@ export const MasterDocumentRepositoryWorkspace: React.FC<MasterDocumentRepositor
         doc.clientName,
         doc.clientCode,
         doc.subfolderName,
+        doc.customFolderName || '',
         doc.suiteName,
         doc.fy,
+        doc.analysisSummary || '',
+        doc.remarks || '',
+        doc.detectedIdentifiers?.pan || '',
+        doc.detectedIdentifiers?.tan || '',
+        doc.detectedIdentifiers?.gstin || '',
+        doc.detectedIdentifiers?.docType || '',
         ...(doc.tags || []),
       ]
         .join(' ')
@@ -258,8 +345,10 @@ export const MasterDocumentRepositoryWorkspace: React.FC<MasterDocumentRepositor
     selectedCategory,
     selectedClientCode,
     selectedSubfolder,
+    customFolderFilter,
     selectedFyFilter,
     statusFilter,
+    sharedSuiteFilter,
     searchQuery,
   ]);
 
@@ -338,17 +427,35 @@ export const MasterDocumentRepositoryWorkspace: React.FC<MasterDocumentRepositor
   const vaultGovernanceSummary = useMemo(() => {
     const nowMs = Date.now();
     const horizonMs = nowMs + 60 * 24 * 60 * 60 * 1000;
+    const activeClientCodes = new Set(clients.map((c) => String(c.code || '').trim().toUpperCase()).filter(Boolean));
     const isCodeAllowed = (code?: string) => {
       if (allowedClientScope === 'ALL') return true;
       const c = String(code || '').trim().toUpperCase();
       return Boolean(c) && allowedClientScope.has(c);
     };
-    const verifiedCount = centralDocs.filter(
-      (d) => !d.isArchived && (d.approvalStatus === 'Approved' || d.documentStatus === 'Verified')
+    const activeDocs = centralDocs.filter((d) => !d.isArchived);
+    const activeFyDocs = activeDocs.filter((d) => d.fy === activeFy || d.fy === 'Permanent');
+    const archivedCount = centralDocs.length - activeDocs.length;
+    const verifiedCount = activeDocs.filter(
+      (d) => d.approvalStatus === 'Approved' || d.documentStatus === 'Verified'
     ).length;
-    const pendingReviewCount = centralDocs.filter(
-      (d) => !d.isArchived && (d.approvalStatus === 'Pending Review' || d.approvalStatus === 'Draft')
+    const rejectedCount = activeDocs.filter(
+      (d) => d.approvalStatus === 'Rejected'
     ).length;
+    const pendingReviewCount = Math.max(0, activeDocs.length - verifiedCount - rejectedCount);
+    const clientsWithDocsCount = new Set(
+      activeDocs
+        .map((d) => String(d.clientCode || '').trim().toUpperCase())
+        .filter((c) => Boolean(c) && activeClientCodes.has(c))
+    ).size;
+    const clientsWithActiveFyDocsCount = new Set(
+      activeFyDocs
+        .map((d) => String(d.clientCode || '').trim().toUpperCase())
+        .filter((c) => Boolean(c) && activeClientCodes.has(c))
+    ).size;
+    const selectedClientActiveCount = selectedClientCode
+      ? activeDocs.filter((d) => d.clientCode === selectedClientCode).length
+      : activeDocs.length;
     const dscExpiringCount = (state.dscTokens || []).filter((t) => {
       if (!isCodeAllowed(t.code) || !t.expiryDate) return false;
       const ts = Date.parse(t.expiryDate);
@@ -363,9 +470,16 @@ export const MasterDocumentRepositoryWorkspace: React.FC<MasterDocumentRepositor
     ).length;
 
     return {
-      totalCentralDocs: centralDocs.length,
+      totalCentralDocs: activeDocs.length,
+      activeFyDocsCount: activeFyDocs.length,
+      totalIndexedAll: centralDocs.length,
+      archivedCount,
       verifiedCount,
       pendingReviewCount,
+      rejectedCount,
+      clientsWithDocsCount,
+      clientsWithActiveFyDocsCount,
+      selectedClientActiveCount,
       expiryAlertsTotal: expiringDocs.length + dscExpiringCount,
       dscExpiringCount,
       storedNoticesCount,
@@ -373,7 +487,10 @@ export const MasterDocumentRepositoryWorkspace: React.FC<MasterDocumentRepositor
     };
   }, [
     allowedClientScope,
+    activeFy,
+    clients,
     centralDocs,
+    selectedClientCode,
     expiringDocs.length,
     state.documentAuditLogs,
     state.dscTokens,
@@ -394,32 +511,26 @@ export const MasterDocumentRepositoryWorkspace: React.FC<MasterDocumentRepositor
       setErrorBanner('Upload restricted: Your role lacks Upload Documents permission.');
       return;
     }
-    const targetClient = selectedClient;
-    if (!targetClient) {
-      setErrorBanner('Select a client from the Client Folder Hierarchy or Vault Grid before uploading documents.');
-      return;
-    }
 
     let added = 0;
     let duplicatesSkipped = 0;
+    let autoCreatedClients = 0;
+    let lastResolvedClientCode = selectedClient?.code || '';
     const batchAnalysis: Array<{
       fileName: string;
       status: 'Stored' | 'Duplicate Skipped' | 'Version Updated';
       docType: string;
       subfolderLabel: string;
       fy: string;
+      clientName?: string;
+      clientCode?: string;
+      clientCreated?: boolean;
       pan?: string;
       tan?: string;
       gstin?: string;
       keyMetrics: string[];
       summary: string;
     }> = [];
-
-    const seenClientHashes = new Set(
-      (state.centralDocuments || [])
-        .filter((d) => !d.isArchived && d.clientCode === targetClient.code)
-        .map((d) => d.sha256Hash)
-    );
 
     let activeVersionTarget = versionDocTarget;
     if (activeVersionTarget) {
@@ -435,64 +546,41 @@ export const MasterDocumentRepositoryWorkspace: React.FC<MasterDocumentRepositor
       );
     }
     const vaultNotes: string[] = [];
+    let rollingPreviewState: AppState = state;
+    const manualTags = uploadTags
+      .split(',')
+      .map((t) => t.trim())
+      .filter(Boolean);
+    const chosenCustomFolder = uploadCustomFolderId
+      ? customFolders.find((cf) => cf.id === uploadCustomFolderId)
+      : undefined;
 
     for (const item of unpackedItems) {
       const file = item.file;
       const bytes = item.bytes;
       const sha256Hash = item.sha256Hash || (await computeFileSha256(bytes));
+      const effectiveFileName = item.originalFileName || file.name;
+      const mimeType = item.mimeType || file.type || 'application/octet-stream';
 
-      const analysis = analyzeRepositoryDocumentFile({
-        fileName: item.originalFileName,
-        mimeType: item.mimeType || 'application/octet-stream',
+      const preAnalysis = analyzeRepositoryDocumentFile({
+        fileName: effectiveFileName,
+        mimeType,
         bytes,
         defaultFy: overrideFy || uploadFy || activeFy,
       });
 
-      const subCode: CentralRepoSubfolderCode =
+      const explicitSubfolder =
         overrideSubfolder ||
-        (!activeVersionTarget && autoDetectSubfolder ? analysis.suggestedSubfolder : uploadSubfolder);
-      const sfMeta = getSubfolderMeta(subCode);
-      const fyVal = sfMeta.hasFySubfolders
-        ? overrideFy || (autoDetectSubfolder && analysis.suggestedFy !== 'Permanent' ? analysis.suggestedFy : uploadFy || activeFy)
+        (!activeVersionTarget && !autoDetectSubfolder ? uploadSubfolder : undefined);
+      const effectiveSubCode: CentralRepoSubfolderCode =
+        explicitSubfolder || preAnalysis.suggestedSubfolder || uploadSubfolder;
+      const sfMeta = getSubfolderMeta(effectiveSubCode);
+      const fyHint = sfMeta.hasFySubfolders
+        ? overrideFy ||
+          (autoDetectSubfolder && preAnalysis.suggestedFy !== 'Permanent'
+            ? preAnalysis.suggestedFy
+            : uploadFy || activeFy)
         : 'Permanent';
-
-      if (!activeVersionTarget && seenClientHashes.has(sha256Hash)) {
-        duplicatesSkipped += 1;
-        batchAnalysis.push({
-          fileName: item.originalFileName,
-          status: 'Duplicate Skipped',
-          docType: analysis.detectedDocType,
-          subfolderLabel: sfMeta.fullLabel,
-          fy: fyVal,
-          pan: analysis.detectedPan,
-          tan: analysis.detectedTan,
-          gstin: analysis.detectedGstin,
-          keyMetrics: analysis.keyMetrics,
-          summary: `Duplicate SHA-256 prevented (${analysis.summary})`,
-        });
-        continue;
-      }
-      seenClientHashes.add(sha256Hash);
-
-      let serverFileId: string | undefined;
-      try {
-        const vaultRes = await uploadFileToServerVault({
-          fileName: item.originalFileName,
-          mimeType: item.mimeType || 'application/octet-stream',
-          bytes,
-          suite: sfMeta.defaultSuite,
-          clientCode: targetClient.code,
-          fy: fyVal,
-          replaceFileId: activeVersionTarget?.serverFileId,
-        });
-        if (vaultRes.ok) {
-          serverFileId = vaultRes.meta?.fileId;
-        } else {
-          vaultNotes.push(`${item.originalFileName}: ${vaultRes.error || 'Vault offline'}`);
-        }
-      } catch (err: any) {
-        vaultNotes.push(`${item.originalFileName}: ${err?.message || 'Vault unreachable'}`);
-      }
 
       let previewDataUrl: string | undefined;
       if (file.size <= 1_800_000) {
@@ -504,168 +592,146 @@ export const MasterDocumentRepositoryWorkspace: React.FC<MasterDocumentRepositor
         });
       }
 
+      const replaceTargetForItem = activeVersionTarget;
       if (activeVersionTarget) {
-        const currentTarget = activeVersionTarget;
         activeVersionTarget = null;
-        const nextVersion = (currentTarget.versionNumber || 1) + 1;
-        onUpdateState((prev) => ({
-          ...prev,
-          centralDocuments: (prev.centralDocuments || []).map((d) =>
-            d.id === currentTarget.id
-              ? {
-                  ...d,
-                  fileName: file.name,
-                  fileSizeBytes: file.size,
-                  mimeType: file.type || d.mimeType,
-                  sha256Hash,
-                  serverFileId: serverFileId ?? d.serverFileId,
-                  vaultOriginalFileName: file.name,
-                  versionNumber: nextVersion,
-                  analysisSummary: analysis.summary,
-                  detectedIdentifiers: {
-                    pan: analysis.detectedPan,
-                    tan: analysis.detectedTan,
-                    gstin: analysis.detectedGstin,
-                    fy: analysis.suggestedFy,
-                    docType: analysis.detectedDocType,
-                    keyMetrics: analysis.keyMetrics,
-                  },
-                  localPreviewDataUrl: previewDataUrl ?? d.localPreviewDataUrl,
-                  versionHistory: [
-                    ...(d.versionHistory || []),
-                    {
-                      versionNumber: nextVersion,
-                      fileName: file.name,
-                      sha256Hash,
-                      uploadedAt: new Date().toISOString(),
-                      uploadedBy: actorName,
-                      remarks: `Uploaded v${nextVersion} · ${analysis.detectedDocType}`,
-                    },
-                  ],
-                  updatedAt: new Date().toISOString(),
-                }
-              : d
-          ),
-          documentAuditLogs: appendDocAudit(prev.documentAuditLogs, {
-            documentId: currentTarget.id,
-            clientId: targetClient.clientId,
-            clientCode: targetClient.code,
-            fileName: file.name,
-            action: 'Version Updated',
-            actor: actorName,
-            details: `Uploaded version v${nextVersion} replacing ${currentTarget.fileName}`,
-          }),
-        }));
-        added += 1;
+      }
+
+      // Preview outcome synchronously to obtain resolved client code & status
+      const previewOutcome = registerRecognizedUploadIntoState(rollingPreviewState, {
+        fileName: effectiveFileName,
+        mimeType,
+        bytes,
+        fileSizeBytes: file.size,
+        sha256Hash,
+        localPreviewDataUrl: previewDataUrl,
+        originSuiteId: 'utilities',
+        sourceUploader: 'Master Document Repository',
+        clientCodeHint: selectedClient?.code,
+        fyHint,
+        overrideSubfolder: explicitSubfolder,
+        tags: manualTags,
+        trackerKey,
+        replaceDocId: replaceTargetForItem?.id,
+        actorName,
+        actorUserId: currentUser?.id,
+      });
+      rollingPreviewState = previewOutcome.nextState;
+      lastResolvedClientCode = previewOutcome.resolvedClient.code;
+      if (previewOutcome.clientCreated) {
+        autoCreatedClients += 1;
+      }
+
+      if (previewOutcome.status === 'Duplicate Skipped') {
+        duplicatesSkipped += 1;
         batchAnalysis.push({
-          fileName: file.name,
-          status: 'Version Updated',
-          docType: analysis.detectedDocType,
-          subfolderLabel: getSubfolderMeta(currentTarget.subfolderCode).fullLabel,
-          fy: currentTarget.fy,
-          pan: analysis.detectedPan,
-          tan: analysis.detectedTan,
-          gstin: analysis.detectedGstin,
-          keyMetrics: analysis.keyMetrics,
-          summary: analysis.summary,
+          fileName: effectiveFileName,
+          status: 'Duplicate Skipped',
+          docType: previewOutcome.analysis.detectedDocType,
+          subfolderLabel: sfMeta.fullLabel,
+          fy: previewOutcome.record.fy,
+          clientName: previewOutcome.resolvedClient.name,
+          clientCode: previewOutcome.resolvedClient.code,
+          clientCreated: previewOutcome.clientCreated,
+          pan: previewOutcome.analysis.detectedPan,
+          tan: previewOutcome.analysis.detectedTan,
+          gstin: previewOutcome.analysis.detectedGstin,
+          keyMetrics: previewOutcome.analysis.keyMetrics,
+          summary: `Duplicate SHA-256 prevented (${previewOutcome.analysis.summary})`,
         });
         continue;
       }
 
-      const manualTags = uploadTags
-        .split(',')
-        .map((t) => t.trim())
-        .filter(Boolean);
-      const mergedTags = Array.from(new Set([...manualTags, ...analysis.autoTags]));
+      let serverFileId: string | undefined;
+      try {
+        const vaultRes = await uploadFileToServerVault({
+          fileName: effectiveFileName,
+          mimeType,
+          bytes,
+          suite: sfMeta.defaultSuite,
+          clientCode: previewOutcome.resolvedClient.code,
+          fy: previewOutcome.record.fy,
+          replaceFileId: replaceTargetForItem?.serverFileId,
+        });
+        if (vaultRes.ok) {
+          serverFileId = vaultRes.meta?.fileId;
+        } else {
+          vaultNotes.push(`${effectiveFileName}: ${vaultRes.error || 'Vault offline'}`);
+        }
+      } catch (err: any) {
+        vaultNotes.push(`${effectiveFileName}: ${err?.message || 'Vault unreachable'}`);
+      }
 
-      const newDoc: CentralDocumentRecord = {
-        id: `cdoc-${uid()}`,
-        clientId: targetClient.clientId,
-        clientCode: targetClient.code,
-        clientName: targetClient.name,
-        categoryFolder: inferClientCategoryFolder(targetClient),
-        subfolderCode: subCode,
-        subfolderName: sfMeta.fullLabel,
-        suiteName: sfMeta.defaultSuite,
-        fy: fyVal,
-        ay: fyVal === 'Permanent' ? 'Permanent' : computeAyFromFy(fyVal),
-        docCategory: sfMeta.name,
-        docType: analysis.detectedDocType || file.name.split('.').pop()?.toUpperCase() || 'PDF',
-        title: file.name.replace(/\.[^.]+$/, ''),
-        fileName: file.name,
-        mimeType: file.type || 'application/octet-stream',
-        fileSizeBytes: file.size,
-        sha256Hash,
-        serverFileId,
-        vaultOriginalFileName: file.name,
-        versionNumber: 1,
-        versionHistory: [
-          {
-            versionNumber: 1,
-            fileName: file.name,
-            sha256Hash,
-            uploadedAt: new Date().toISOString(),
-            uploadedBy: actorName,
-            remarks: analysis.summary,
-          },
-        ],
-        uploadDate: new Date().toISOString().slice(0, 10),
-        expiryDate: uploadExpiry || undefined,
-        preparedBy: actorName,
-        approvalStatus: 'Pending Review',
-        documentStatus: 'Pending Review',
-        tags: mergedTags,
-        remarks: analysis.summary,
-        analysisSummary: analysis.summary,
-        detectedIdentifiers: {
-          pan: analysis.detectedPan,
-          tan: analysis.detectedTan,
-          gstin: analysis.detectedGstin,
-          fy: fyVal,
-          docType: analysis.detectedDocType,
-          keyMetrics: analysis.keyMetrics,
-        },
-        isArchived: subCode === '18',
-        missingTrackerKey: trackerKey,
-        localPreviewDataUrl: previewDataUrl,
-        updatedAt: new Date().toISOString(),
-      };
+      onUpdateState((prev) => {
+        const outcome = registerRecognizedUploadIntoState(prev, {
+          fileName: effectiveFileName,
+          mimeType,
+          bytes,
+          fileSizeBytes: file.size,
+          sha256Hash,
+          serverFileId,
+          localPreviewDataUrl: previewDataUrl,
+          originSuiteId: 'utilities',
+          sourceUploader: 'Master Document Repository',
+          clientCodeHint: selectedClient?.code,
+          fyHint,
+          overrideSubfolder: explicitSubfolder,
+          tags: manualTags,
+          trackerKey,
+          replaceDocId: replaceTargetForItem?.id,
+          actorName,
+          actorUserId: currentUser?.id,
+        });
+        let nextState = outcome.nextState;
+        if (chosenCustomFolder && outcome.record) {
+          nextState = {
+            ...nextState,
+            centralDocuments: (nextState.centralDocuments || []).map((d) =>
+              d.id === outcome.record.id
+                ? {
+                    ...d,
+                    customFolderId: chosenCustomFolder.id,
+                    customFolderName: chosenCustomFolder.name,
+                  }
+                : d
+            ),
+          };
+        }
+        return nextState;
+      });
 
-      onUpdateState((prev) => ({
-        ...prev,
-        centralDocuments: [newDoc, ...(prev.centralDocuments || [])],
-        documentAuditLogs: appendDocAudit(prev.documentAuditLogs, {
-          documentId: newDoc.id,
-          clientId: targetClient.clientId,
-          clientCode: targetClient.code,
-          fileName: newDoc.fileName,
-          action: 'Uploaded',
-          actor: actorName,
-          details: `Analyzed & stored into ${sfMeta.fullLabel} (${fyVal}) — ${analysis.summary}`,
-        }),
-      }));
       added += 1;
       batchAnalysis.push({
-        fileName: file.name,
-        status: 'Stored',
-        docType: analysis.detectedDocType,
-        subfolderLabel: sfMeta.fullLabel,
-        fy: fyVal,
-        pan: analysis.detectedPan,
-        tan: analysis.detectedTan,
-        gstin: analysis.detectedGstin,
-        keyMetrics: analysis.keyMetrics,
-        summary: analysis.summary,
+        fileName: effectiveFileName,
+        status: previewOutcome.status,
+        docType: previewOutcome.analysis.detectedDocType,
+        subfolderLabel: chosenCustomFolder
+          ? `${previewOutcome.record.subfolderName} / ${chosenCustomFolder.name}`
+          : previewOutcome.record.subfolderName,
+        fy: previewOutcome.record.fy,
+        clientName: previewOutcome.resolvedClient.name,
+        clientCode: previewOutcome.resolvedClient.code,
+        clientCreated: previewOutcome.clientCreated,
+        pan: previewOutcome.analysis.detectedPan,
+        tan: previewOutcome.analysis.detectedTan,
+        gstin: previewOutcome.analysis.detectedGstin,
+        keyMetrics: previewOutcome.analysis.keyMetrics,
+        summary: previewOutcome.analysis.summary,
       });
     }
 
     setLastUploadAnalysis(batchAnalysis);
     setMissingTargetKey(undefined);
+    if (!selectedClient && lastResolvedClientCode && added > 0) {
+      setSelectedClientCode(lastResolvedClientCode);
+    }
     if (added > 0 || duplicatesSkipped > 0) {
       setStatusBanner(
-        `Analyzed & processed ${unpackedItems.length} file(s) for ${targetClient.name}: ${added} stored${
-          duplicatesSkipped > 0 ? `, ${duplicatesSkipped} duplicate SHA-256 file(s) prevented` : ''
-        }.${vaultNotes.length > 0 ? ` Vault notice: ${vaultNotes.slice(0, 2).join('; ')}` : ''}`
+        `Analyzed & processed ${unpackedItems.length} file(s): ${added} stored${
+          autoCreatedClients > 0 ? `, ${autoCreatedClients} new client(s) auto-created in Client Master` : ''
+        }${duplicatesSkipped > 0 ? `, ${duplicatesSkipped} duplicate SHA-256 prevented` : ''}.${
+          vaultNotes.length > 0 ? ` Vault notice: ${vaultNotes.slice(0, 2).join('; ')}` : ''
+        }`
       );
     }
   };
@@ -802,6 +868,132 @@ export const MasterDocumentRepositoryWorkspace: React.FC<MasterDocumentRepositor
     setRenameDoc(null);
   };
 
+  const handleRestoreArchived = (doc: CentralDocumentRecord, targetSub: CentralRepoSubfolderCode = '17') => {
+    const meta = getSubfolderMeta(targetSub);
+    onUpdateState((prev) => ({
+      ...prev,
+      centralDocuments: (prev.centralDocuments || []).map((d) =>
+        d.id === doc.id
+          ? {
+              ...d,
+              isArchived: false,
+              approvalStatus: 'Pending Review',
+              documentStatus: 'Pending Review',
+              subfolderCode: targetSub,
+              subfolderName: meta.fullLabel,
+              updatedAt: new Date().toISOString(),
+            }
+          : d
+      ),
+      documentAuditLogs: appendDocAudit(prev.documentAuditLogs, {
+        documentId: doc.id,
+        clientId: doc.clientId,
+        clientCode: doc.clientCode,
+        fileName: doc.fileName,
+        action: 'Restored',
+        actor: actorName,
+        details: `Restored from Archive to ${meta.fullLabel}`,
+      }),
+    }));
+    setStatusBanner(`Restored ${doc.fileName} to ${meta.fullLabel}.`);
+  };
+
+  const handleCopySave = () => {
+    if (!copyDoc) return;
+    const meta = getSubfolderMeta(copySubfolder);
+    const fyVal = meta.hasFySubfolders ? copyFy : 'Permanent';
+    const customF = copyCustomFolderId ? customFolders.find((cf) => cf.id === copyCustomFolderId) : undefined;
+    const clonedDoc: CentralDocumentRecord = {
+      ...copyDoc,
+      id: `cdoc-${uid()}`,
+      subfolderCode: copySubfolder,
+      subfolderName: meta.fullLabel,
+      fy: fyVal,
+      ay: fyVal === 'Permanent' ? 'Permanent' : computeAyFromFy(fyVal),
+      isArchived: copySubfolder === '18',
+      customFolderId: customF?.id,
+      customFolderName: customF?.name,
+      uploadDate: new Date().toISOString().slice(0, 10),
+      updatedAt: new Date().toISOString(),
+    };
+    onUpdateState((prev) => ({
+      ...prev,
+      centralDocuments: [clonedDoc, ...(prev.centralDocuments || [])],
+      documentAuditLogs: appendDocAudit(prev.documentAuditLogs, {
+        documentId: clonedDoc.id,
+        clientId: copyDoc.clientId,
+        clientCode: copyDoc.clientCode,
+        fileName: copyDoc.fileName,
+        action: 'Copied',
+        actor: actorName,
+        details: `Copied from ${copyDoc.subfolderName} to ${meta.fullLabel}${customF ? ` / ${customF.name}` : ''} (${fyVal})`,
+      }),
+    }));
+    setStatusBanner(`Copied ${copyDoc.fileName} into ${meta.fullLabel}${customF ? ` / ${customF.name}` : ''}.`);
+    setCopyDoc(null);
+  };
+
+  const handleTagEditSave = () => {
+    if (!tagEditDoc) return;
+    const parsedTags = Array.from(
+      new Set(
+        tagEditInput
+          .split(',')
+          .map((t) => t.trim())
+          .filter(Boolean)
+      )
+    );
+    onUpdateState((prev) => ({
+      ...prev,
+      centralDocuments: (prev.centralDocuments || []).map((d) =>
+        d.id === tagEditDoc.id ? { ...d, tags: parsedTags, updatedAt: new Date().toISOString() } : d
+      ),
+      documentAuditLogs: appendDocAudit(prev.documentAuditLogs, {
+        documentId: tagEditDoc.id,
+        clientId: tagEditDoc.clientId,
+        clientCode: tagEditDoc.clientCode,
+        fileName: tagEditDoc.fileName,
+        action: 'Tagged',
+        actor: actorName,
+        details: `Updated tags: ${parsedTags.length > 0 ? parsedTags.join(', ') : '(cleared)'}`,
+      }),
+    }));
+    setTagEditDoc(null);
+  };
+
+  const handleCreateCustomFolder = () => {
+    if (!isAdmin) return;
+    const trimmed = newCustomFolderName.trim();
+    if (!trimmed) return;
+    if (customFolders.some((f) => f.name.toLowerCase() === trimmed.toLowerCase())) {
+      setErrorBanner(`Custom folder "${trimmed}" already exists.`);
+      return;
+    }
+    const newFolder: DocumentCustomFolderConfig = {
+      id: `cfolder-${uid()}`,
+      name: trimmed,
+      createdBy: actorName,
+      createdAt: new Date().toISOString(),
+    };
+    onUpdateState((prev) => ({
+      ...prev,
+      documentCustomFolders: [...(prev.documentCustomFolders || []), newFolder],
+    }));
+    setNewCustomFolderName('');
+    setShowCustomFolderModal(false);
+    setStatusBanner(`Created Admin custom folder "${trimmed}".`);
+  };
+
+  const handleDeleteCustomFolder = (folderId: string) => {
+    if (!isAdmin) return;
+    onUpdateState((prev) => ({
+      ...prev,
+      documentCustomFolders: (prev.documentCustomFolders || []).filter((f) => f.id !== folderId),
+    }));
+    if (customFolderFilter === folderId) setCustomFolderFilter('ALL');
+    if (uploadCustomFolderId === folderId) setUploadCustomFolderId('');
+  };
+
   return (
     <div className="space-y-4">
       {/* Module Header */}
@@ -817,6 +1009,25 @@ export const MasterDocumentRepositoryWorkspace: React.FC<MasterDocumentRepositor
             <p className="text-xs text-slate-500">
               Standardized 8 Category Folders · 18 Statutory Subfolders · Financial Year Versioning · SHA-256 Deduplication
             </p>
+            <div className="flex flex-wrap items-center gap-2 mt-1.5 text-[11px] font-mono">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-emerald-200 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/30 dark:border-emerald-800 dark:text-emerald-200">
+                <Cloud className="w-3 h-3" /> Firebase Cloud Sync: Active
+              </span>
+              <span
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border ${
+                  state.microsoft365State?.accountConnected
+                    ? 'border-sky-200 bg-sky-50 text-sky-800 dark:bg-sky-950/30 dark:border-sky-800 dark:text-sky-200'
+                    : 'border-slate-200 bg-slate-50 text-slate-600 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300'
+                }`}
+              >
+                <Cloud className="w-3 h-3" />
+                OneDrive ({state.microsoft365State?.oneDriveRootFolder || '/TaxMasterPro'}):{' '}
+                {state.microsoft365State?.accountConnected ? 'Connected' : 'Ready to Connect'}
+              </span>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-slate-200 bg-slate-50 text-slate-700 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300">
+                Server Vault: {centralDocs.filter((d) => Boolean(d.serverFileId)).length}/{centralDocs.length} Linked
+              </span>
+            </div>
           </div>
         </div>
 
@@ -879,102 +1090,97 @@ export const MasterDocumentRepositoryWorkspace: React.FC<MasterDocumentRepositor
       </div>
 
       {/* Amber Gold (#B17A27 / #E5C88C) Client Document Vault Governance Summary */}
-      <div
-        className="rounded-xl border p-4 shadow-xs"
-        style={{
-          backgroundColor: '#FCF7EC',
-          borderColor: '#E5C88C',
-          borderTopWidth: '3px',
-          borderTopColor: '#B17A27',
-        }}
-      >
+      <div className="rounded-xl border border-[#E5C88C] dark:border-amber-700/60 border-t-[3px] border-t-[#B17A27] bg-[#FCF7EC] dark:bg-[#1e170b] p-4 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <div className="flex items-center gap-2">
-            <span
-              className="w-7 h-7 rounded-lg flex items-center justify-center text-white shrink-0"
-              style={{ backgroundColor: '#B17A27' }}
-            >
+            <span className="w-7 h-7 rounded-lg flex items-center justify-center text-white shrink-0 bg-[#B17A27]">
               <FolderOpen className="w-4 h-4" />
             </span>
             <div>
-              <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#754F14]">
+              <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#754F14] dark:text-amber-300">
                 CLIENT DOCUMENT VAULT GOVERNANCE SUMMARY
               </div>
-              <div className="text-[11px] text-[#8F611D]">
+              <div className="text-[11px] text-[#8F611D] dark:text-amber-400/80">
                 Amber Gold Vault Identity · Centralized 18-Folder Statutory Evidence &amp; DSC Alerts
               </div>
             </div>
           </div>
-          <span
-            className="px-2.5 py-1 rounded-md text-[10.5px] font-bold font-mono"
-            style={{ backgroundColor: '#F9EFD8', color: '#754F14', border: '1px solid #E5C88C' }}
-          >
-            FY {activeFy} · {clients.length} Client Vault(s)
+          <span className="px-2.5 py-1 rounded-md text-[10.5px] font-bold font-mono bg-[#F9EFD8] dark:bg-amber-950/60 text-[#754F14] dark:text-amber-200 border border-[#E5C88C] dark:border-amber-700/60">
+            FY {activeFy}: {vaultGovernanceSummary.activeFyDocsCount} doc(s) · All FYs: {vaultGovernanceSummary.totalCentralDocs} · {clients.length} Client Vault(s) ({vaultGovernanceSummary.clientsWithDocsCount} populated)
           </span>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-          <div className="rounded-lg bg-white border border-[#E5C88C] px-3 py-2">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-              Total Central Docs
+          <div className="rounded-lg bg-white dark:bg-slate-900 border border-[#E5C88C] dark:border-amber-800/50 px-3 py-2">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Active Central Docs
             </div>
-            <div className="text-lg font-black font-mono tabular-nums text-[#754F14] mt-0.5">
+            <div className="text-lg font-black font-mono tabular-nums text-[#754F14] dark:text-amber-300 mt-0.5">
               {vaultGovernanceSummary.totalCentralDocs}
+              {selectedClientCode && (
+                <span className="ml-1.5 text-xs font-bold text-slate-500 dark:text-slate-400">
+                  ({vaultGovernanceSummary.selectedClientActiveCount} in {selectedClientCode})
+                </span>
+              )}
             </div>
-            <div className="text-[10px] text-slate-500">SHA-256 indexed files</div>
+            <div className="text-[10px] text-slate-500 dark:text-slate-400">
+              {vaultGovernanceSummary.activeFyDocsCount} in FY {activeFy} · {vaultGovernanceSummary.archivedCount} archived
+            </div>
           </div>
 
-          <div className="rounded-lg bg-white border border-[#E5C88C] px-3 py-2">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+          <div className="rounded-lg bg-white dark:bg-slate-900 border border-[#E5C88C] dark:border-amber-800/50 px-3 py-2">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               Verified / Pending
             </div>
-            <div className="text-lg font-black font-mono tabular-nums text-[#102B60] mt-0.5">
+            <div className="text-lg font-black font-mono tabular-nums text-[#102B60] dark:text-slate-100 mt-0.5">
               {vaultGovernanceSummary.verifiedCount}{' '}
-              <span className="text-xs font-bold text-[#B17A27]">
+              <span className="text-xs font-bold text-[#B17A27] dark:text-amber-400">
                 / {vaultGovernanceSummary.pendingReviewCount}
               </span>
             </div>
-            <div className="text-[10px] text-slate-500">Approved vs Pending Review</div>
+            <div className="text-[10px] text-slate-500 dark:text-slate-400">
+              Approved vs Pending Review{vaultGovernanceSummary.rejectedCount > 0 ? ` · ${vaultGovernanceSummary.rejectedCount} rejected` : ''}
+            </div>
           </div>
 
           <button
             type="button"
             onClick={() => setActiveSubView('expiring')}
-            className="text-left rounded-lg bg-white border border-[#E5C88C] hover:border-[#B17A27] px-3 py-2 transition cursor-pointer"
+            className="text-left rounded-lg bg-white dark:bg-slate-900 border border-[#E5C88C] dark:border-amber-800/50 hover:border-[#B17A27] px-3 py-2 transition cursor-pointer"
           >
-            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               Expiry &amp; DSC Alerts
             </div>
-            <div className="text-lg font-black font-mono tabular-nums text-[#B17A27] mt-0.5">
+            <div className="text-lg font-black font-mono tabular-nums text-[#B17A27] dark:text-amber-400 mt-0.5">
               {vaultGovernanceSummary.expiryAlertsTotal}
             </div>
-            <div className="text-[10px] text-slate-500">
+            <div className="text-[10px] text-slate-500 dark:text-slate-400">
               {expiringDocs.length} docs · {vaultGovernanceSummary.dscExpiringCount} DSCs ≤60d
             </div>
           </button>
 
-          <div className="rounded-lg bg-white border border-[#E5C88C] px-3 py-2">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+          <div className="rounded-lg bg-white dark:bg-slate-900 border border-[#E5C88C] dark:border-amber-800/50 px-3 py-2">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               Stored Notices
             </div>
-            <div className="text-lg font-black font-mono tabular-nums text-[#963D59] mt-0.5">
+            <div className="text-lg font-black font-mono tabular-nums text-[#963D59] dark:text-rose-400 mt-0.5">
               {vaultGovernanceSummary.storedNoticesCount}
             </div>
-            <div className="text-[10px] text-slate-500">TDS · GST · Income Tax</div>
+            <div className="text-[10px] text-slate-500 dark:text-slate-400">TDS · GST · Income Tax</div>
           </div>
 
           <button
             type="button"
             onClick={() => setActiveSubView('audit')}
-            className="text-left rounded-lg bg-white border border-[#E5C88C] hover:border-[#B17A27] px-3 py-2 transition cursor-pointer"
+            className="text-left rounded-lg bg-white dark:bg-slate-900 border border-[#E5C88C] dark:border-amber-800/50 hover:border-[#B17A27] px-3 py-2 transition cursor-pointer"
           >
-            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               Activity Log Count
             </div>
-            <div className="text-lg font-black font-mono tabular-nums text-[#102B60] mt-0.5">
+            <div className="text-lg font-black font-mono tabular-nums text-[#102B60] dark:text-slate-100 mt-0.5">
               {vaultGovernanceSummary.activityLogCount}
             </div>
-            <div className="text-[10px] text-slate-500">Immutable vault events</div>
+            <div className="text-[10px] text-slate-500 dark:text-slate-400">Immutable vault events</div>
           </button>
         </div>
       </div>
@@ -1140,6 +1346,51 @@ export const MasterDocumentRepositoryWorkspace: React.FC<MasterDocumentRepositor
                     />
                   </div>
                 </div>
+
+                {canUpload && (
+                  <div
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setDragOver(true);
+                    }}
+                    onDragLeave={() => setDragOver(false)}
+                    onDrop={async (e) => {
+                      e.preventDefault();
+                      setDragOver(false);
+                      const files = Array.from(e.dataTransfer.files || []);
+                      if (files.length > 0) await ingestFiles(files);
+                    }}
+                    className={`p-3.5 rounded-xl border-2 border-dashed flex flex-wrap items-center justify-between gap-3 transition-colors ${
+                      dragOver
+                        ? 'border-[#881337] bg-[#fff1f2] dark:bg-[#881337]/20'
+                        : 'border-slate-300 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-950/40'
+                    }`}
+                  >
+                    <div className="space-y-0.5 min-w-0">
+                      <div className="flex items-center gap-2 text-xs font-bold text-[#0f2145] dark:text-white">
+                        <Sparkles className="w-4 h-4 text-[#881337]" />
+                        <span>Universal Zero-Preselection Upload (Auto-Recognize Client, PAN/TAN/GSTIN &amp; Archive)</span>
+                      </div>
+                      <p className="text-[11px] text-slate-500">
+                        Drop any ITR JSON, AIS/26AS, GST JSON, Bank CSV, TDS FVU/CONSO or KYC PDF here — automatically matches or creates the Client Master record &amp; files into the 18 statutory folders.
+                      </p>
+                    </div>
+                    <label className="px-3.5 py-2 rounded-lg bg-[#881337] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer hover:bg-[#6e0f2c] shrink-0">
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>Upload &amp; Auto-Recognize Files</span>
+                      <input
+                        type="file"
+                        multiple
+                        className="hidden"
+                        onChange={async (e) => {
+                          const files = Array.from(e.target.files || []);
+                          if (files.length > 0) await ingestFiles(files);
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                  </div>
+                )}
 
                 {clients.length === 0 ? (
                   <div className="p-8 text-center text-xs text-slate-500">
@@ -1310,17 +1561,78 @@ export const MasterDocumentRepositoryWorkspace: React.FC<MasterDocumentRepositor
                       );
                     })}
                   </div>
+
+                  {/* Admin Custom Folders Bar */}
+                  {(customFolders.length > 0 || isAdmin) && (
+                    <div className="pt-2.5 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-bold text-slate-600 dark:text-slate-300">Custom Folders:</span>
+                        <button
+                          type="button"
+                          onClick={() => setCustomFolderFilter('ALL')}
+                          className={`px-2 py-0.5 rounded border cursor-pointer ${
+                            customFolderFilter === 'ALL'
+                              ? 'bg-[#0f2145] text-white border-[#0f2145]'
+                              : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          All
+                        </button>
+                        {customFolders.map((cf) => {
+                          const cfCount = centralDocs.filter(
+                            (d) => d.clientCode === selectedClient.code && d.customFolderId === cf.id
+                          ).length;
+                          const isCfActive = customFolderFilter === cf.id;
+                          return (
+                            <span key={cf.id} className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => setCustomFolderFilter(cf.id)}
+                                className={`px-2 py-0.5 rounded border cursor-pointer font-semibold ${
+                                  isCfActive
+                                    ? 'bg-[#881337] text-white border-[#881337]'
+                                    : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200'
+                                }`}
+                              >
+                                {cf.name} ({cfCount})
+                              </button>
+                              {isAdmin && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteCustomFolder(cf.id)}
+                                  title={`Remove custom folder ${cf.name}`}
+                                  className="text-rose-500 hover:text-rose-700 cursor-pointer"
+                                >
+                                  <X className="w-3 h-3" />
+                                </button>
+                              )}
+                            </span>
+                          );
+                        })}
+                      </div>
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          onClick={() => setShowCustomFolderModal(true)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[#0f2145] text-[#0f2145] dark:border-amber-400 dark:text-amber-300 font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                        >
+                          <FolderPlus className="w-3 h-3" />
+                          <span>New Custom Folder</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {/* Search & Filters */}
-                <div className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-[#DCE3EC] dark:border-slate-800 grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                <div className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-[#DCE3EC] dark:border-slate-800 grid grid-cols-1 sm:grid-cols-5 gap-2.5">
                   <div className="sm:col-span-2 relative">
                     <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
                     <input
                       type="text"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Search by file name, tag, PAN, GSTIN, subfolder, FY..."
+                      placeholder="Search by file name, tag, summary, PAN, GSTIN, subfolder, FY..."
                       className="w-full pl-8 pr-3 py-1.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
                     />
                   </div>
@@ -1349,9 +1661,21 @@ export const MasterDocumentRepositoryWorkspace: React.FC<MasterDocumentRepositor
                     <option value="Rejected">Rejected</option>
                     <option value="Archived">Archived</option>
                   </select>
+                  <select
+                    value={sharedSuiteFilter}
+                    onChange={(e) => setSharedSuiteFilter(e.target.value as ManagedSuiteId | 'ALL')}
+                    className="px-3 py-1.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                  >
+                    <option value="ALL">All Shared Suites</option>
+                    {shareableSuites.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        Shared: {s.shortName}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
-                {/* Smart Multi-File Analyzer & Upload Bar */}
+                {/* Smart Multi-File & Folder Analyzer & Upload Bar */}
                 {canUpload && (
                   <div
                     onDragOver={(e) => {
@@ -1377,7 +1701,7 @@ export const MasterDocumentRepositoryWorkspace: React.FC<MasterDocumentRepositor
                         <span>
                           {versionDocTarget
                             ? `Uploading New Version for: ${versionDocTarget.fileName} (v${versionDocTarget.versionNumber + 1})`
-                            : `Smart Document Analyzer & Multi-File Upload · ${selectedClient.clientId} - ${selectedClient.name}`}
+                            : `Smart Document Analyzer & Multi-File / Folder Upload · ${selectedClient.clientId} - ${selectedClient.name}`}
                         </span>
                       </div>
                       <div className="flex items-center gap-3 text-[11px]">
@@ -1402,7 +1726,7 @@ export const MasterDocumentRepositoryWorkspace: React.FC<MasterDocumentRepositor
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-6 gap-2">
                       <select
                         value={uploadSubfolder}
                         onChange={(e) => {
@@ -1429,13 +1753,28 @@ export const MasterDocumentRepositoryWorkspace: React.FC<MasterDocumentRepositor
                           </option>
                         ))}
                       </select>
-                      <input
-                        type="text"
-                        value={uploadTags}
-                        onChange={(e) => setUploadTags(e.target.value)}
-                        placeholder="Tags (comma-separated)"
-                        className="px-2.5 py-1.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
-                      />
+                      {customFolders.length > 0 ? (
+                        <select
+                          value={uploadCustomFolderId}
+                          onChange={(e) => setUploadCustomFolderId(e.target.value)}
+                          className="px-2.5 py-1.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                        >
+                          <option value="">No Custom Folder</option>
+                          {customFolders.map((cf) => (
+                            <option key={cf.id} value={cf.id}>
+                              {cf.name}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          type="text"
+                          value={uploadTags}
+                          onChange={(e) => setUploadTags(e.target.value)}
+                          placeholder="Tags (comma-separated)"
+                          className="px-2.5 py-1.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                        />
+                      )}
                       <label className="px-3 py-1.5 rounded bg-[#881337] text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer hover:bg-[#6e0f2c]">
                         <FilePlus2 className="w-3.5 h-3.5" />
                         <span>Analyze &amp; Upload</span>
@@ -1450,7 +1789,31 @@ export const MasterDocumentRepositoryWorkspace: React.FC<MasterDocumentRepositor
                           }}
                         />
                       </label>
+                      <label className="px-3 py-1.5 rounded bg-[#0f2145] text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer hover:bg-[#1a346b]">
+                        <Folder className="w-3.5 h-3.5" />
+                        <span>Upload Folder</span>
+                        <input
+                          type="file"
+                          multiple
+                          {...({ webkitdirectory: '', directory: '' } as any)}
+                          className="hidden"
+                          onChange={async (e) => {
+                            const files = Array.from(e.target.files || []);
+                            if (files.length > 0) await ingestFiles(files, undefined, undefined, missingTargetKey);
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
                     </div>
+                    {customFolders.length > 0 && (
+                      <input
+                        type="text"
+                        value={uploadTags}
+                        onChange={(e) => setUploadTags(e.target.value)}
+                        placeholder="Optional tags (comma-separated, e.g., Verified, Bank Statement, Q4)"
+                        className="w-full px-2.5 py-1.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                      />
+                    )}
                   </div>
                 )}
 
@@ -1475,10 +1838,17 @@ export const MasterDocumentRepositoryWorkspace: React.FC<MasterDocumentRepositor
                           <div className="space-y-0.5 min-w-0">
                             <div className="font-bold text-slate-900 dark:text-white truncate">
                               {item.fileName} <span className="text-emerald-700 dark:text-emerald-300 font-semibold">· {item.status}</span>
+                              {item.clientName && (
+                                <span className="ml-2 text-[11px] font-semibold text-[#0f2145] dark:text-sky-300">
+                                  · {item.clientCreated ? 'New Client Created: ' : 'Linked: '}
+                                  {item.clientName} ({item.clientCode})
+                                </span>
+                              )}
                             </div>
                             <div className="text-[11px] text-slate-600 dark:text-slate-300">
                               {item.docType} · Folder: <strong>{item.subfolderLabel}</strong> · FY {item.fy}
                               {item.pan ? ` · PAN ${item.pan}` : ''}
+                              {item.tan ? ` · TAN ${item.tan}` : ''}
                               {item.gstin ? ` · GSTIN ${item.gstin}` : ''}
                               {item.keyMetrics.length > 0 ? ` · ${item.keyMetrics.join(', ')}` : ''}
                             </div>
@@ -1498,10 +1868,39 @@ export const MasterDocumentRepositoryWorkspace: React.FC<MasterDocumentRepositor
                   return (
                     <div className="rounded-xl bg-white dark:bg-slate-900 border border-[#DCE3EC] dark:border-slate-800 overflow-hidden">
                       <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <span className="font-bold text-[#0f2145] dark:text-white">
-                          Files ({filteredDocs.length})
-                          {selectedSubfolder !== 'ALL' ? ` · ${getSubfolderMeta(selectedSubfolder).fullLabel}` : ''}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-bold text-[#0f2145] dark:text-white">
+                            Files ({filteredDocs.length})
+                            {selectedSubfolder !== 'ALL' ? ` · ${getSubfolderMeta(selectedSubfolder).fullLabel}` : ''}
+                          </span>
+                          {filteredDocs.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setSelectedDocIds((prev) =>
+                                  prev.length === filteredDocs.length ? [] : filteredDocs.map((d) => d.id)
+                                )
+                              }
+                              className="px-2 py-0.5 rounded border border-slate-300 dark:border-slate-700 text-[11px] font-semibold cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800"
+                            >
+                              {selectedDocIds.length === filteredDocs.length
+                                ? 'Clear Selection'
+                                : 'Select All Filtered'}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={selectedDocIds.length === 0}
+                            onClick={() => {
+                              const picked = filteredDocs.filter((d) => selectedDocIds.includes(d.id));
+                              if (picked.length > 0) setShareModalDocs(picked);
+                            }}
+                            className="px-2.5 py-1 rounded bg-[#0f2145] text-white text-[11px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
+                          >
+                            <Share2 className="w-3 h-3" />
+                            <span>Share Selected to Suites ({selectedDocIds.length})</span>
+                          </button>
+                        </div>
                         <div className="flex items-center gap-3">
                           {totalPages > 1 && (
                             <div className="flex items-center gap-1.5 text-[11px]">
@@ -1538,12 +1937,29 @@ export const MasterDocumentRepositoryWorkspace: React.FC<MasterDocumentRepositor
                         </div>
                       ) : (
                         <div className="divide-y divide-slate-200 dark:divide-slate-800">
-                          {pagedDocs.map((doc) => (
+                          {pagedDocs.map((doc) => {
+                            const activeGrants = (doc.sharedWithSuites || []).filter((g) => !g.revoked);
+                            const checked = selectedDocIds.includes(doc.id);
+                            return (
                             <div
                               key={doc.id}
                               className="px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs hover:bg-slate-50/70 dark:hover:bg-slate-800/30"
                             >
-                              <div className="min-w-0 flex-1 space-y-1">
+                              <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={(e) =>
+                                    setSelectedDocIds((prev) =>
+                                      e.target.checked
+                                        ? [...prev, doc.id]
+                                        : prev.filter((id) => id !== doc.id)
+                                    )
+                                  }
+                                  className="mt-1 shrink-0 cursor-pointer"
+                                  aria-label={`Select ${doc.fileName}`}
+                                />
+                                <div className="min-w-0 flex-1 space-y-1">
                                 <div className="flex items-center gap-2 flex-wrap">
                                   <FolderOpen className="w-3.5 h-3.5 text-[#881337] shrink-0" />
                                   <span className="font-bold text-slate-900 dark:text-white truncate">{doc.title}</span>
@@ -1556,21 +1972,62 @@ export const MasterDocumentRepositoryWorkspace: React.FC<MasterDocumentRepositor
                                   <span className="font-mono">{doc.docType}</span>
                                   <span>·</span>
                                   <span>{doc.subfolderName}</span>
+                                  {doc.customFolderName && (
+                                    <>
+                                      <span>·</span>
+                                      <span className="font-semibold text-[#881337] dark:text-rose-300">
+                                        {doc.customFolderName}
+                                      </span>
+                                    </>
+                                  )}
                                   <span>·</span>
                                   <span className="font-mono">FY {doc.fy}</span>
                                   <span>·</span>
                                   <span className="font-mono">{formatFileSize(doc.fileSizeBytes)}</span>
                                   <span>·</span>
                                   <span>By {doc.preparedBy}</span>
+                                  <span className="font-mono text-[10px] text-emerald-700 dark:text-emerald-300">
+                                    · {doc.serverFileId ? 'Vault Linked' : 'Local Indexed'}
+                                  </span>
                                 </div>
                                 {(doc.analysisSummary || doc.detectedIdentifiers?.pan || doc.detectedIdentifiers?.gstin) && (
                                   <div className="text-[11px] text-emerald-700 dark:text-emerald-300 truncate">
                                     {doc.analysisSummary || [doc.detectedIdentifiers?.pan ? `PAN ${doc.detectedIdentifiers.pan}` : '', doc.detectedIdentifiers?.gstin ? `GSTIN ${doc.detectedIdentifiers.gstin}` : ''].filter(Boolean).join(' · ')}
                                   </div>
                                 )}
+                                {((doc.tags && doc.tags.length > 0) || activeGrants.length > 0) && (
+                                  <div className="flex flex-wrap gap-1 pt-0.5">
+                                    {activeGrants.map((g) => (
+                                      <span
+                                        key={g.suiteId}
+                                        className="px-1.5 py-0.5 rounded bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 text-[10px] font-semibold text-[#0f2145] dark:text-sky-200"
+                                      >
+                                        {suiteLabelMap.get(g.suiteId) || g.suiteId} · {g.accessLevel}
+                                      </span>
+                                    ))}
+                                    {(doc.tags || []).slice(0, 6).map((tg) => (
+                                      <span
+                                        key={tg}
+                                        className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px] font-mono text-slate-600 dark:text-slate-300"
+                                      >
+                                        #{tg}
+                                      </span>
+                                    ))}
+                                  </div>
+                                )}
+                                </div>
                               </div>
 
                               <div className="flex flex-wrap items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setShareModalDocs([doc])}
+                                  className="px-2 py-1 rounded border border-[#0f2145]/30 dark:border-sky-700 bg-sky-50/70 dark:bg-sky-950/30 hover:bg-sky-100 dark:hover:bg-sky-900/40 text-[#0f2145] dark:text-sky-200 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                                  title="Share to Suites with role & access permissions"
+                                >
+                                  <Share2 className="w-3 h-3 text-[#881337] dark:text-rose-300" />
+                                  <span>Share</span>
+                                </button>
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -1627,6 +2084,30 @@ export const MasterDocumentRepositoryWorkspace: React.FC<MasterDocumentRepositor
                                     </button>
                                     <button
                                       type="button"
+                                      onClick={() => {
+                                        setCopyDoc(doc);
+                                        setCopySubfolder(doc.subfolderCode);
+                                        setCopyFy(doc.fy === 'Permanent' ? activeFy : doc.fy);
+                                        setCopyCustomFolderId(doc.customFolderId || '');
+                                      }}
+                                      className="p-1.5 rounded border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                                      title="Copy document to another folder or FY"
+                                    >
+                                      <Copy className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setTagEditDoc(doc);
+                                        setTagEditInput((doc.tags || []).join(', '));
+                                      }}
+                                      className="p-1.5 rounded border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                                      title="Edit document tags"
+                                    >
+                                      <Tag className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
                                       onClick={() => setVersionDocTarget(doc)}
                                       className="p-1.5 rounded border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                                       title="Upload new version"
@@ -1635,7 +2116,7 @@ export const MasterDocumentRepositoryWorkspace: React.FC<MasterDocumentRepositor
                                     </button>
                                   </>
                                 )}
-                                {canApprove && doc.approvalStatus !== 'Approved' && (
+                                {canApprove && doc.approvalStatus !== 'Approved' && !doc.isArchived && (
                                   <button
                                     type="button"
                                     onClick={() => handleVerifyOrStatus(doc, 'Approved')}
@@ -1653,6 +2134,16 @@ export const MasterDocumentRepositoryWorkspace: React.FC<MasterDocumentRepositor
                                     title="Move to 18. Archived Documents"
                                   >
                                     <Archive className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                                {canUpload && (doc.isArchived || doc.subfolderCode === '18') && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRestoreArchived(doc, '17')}
+                                    className="p-1.5 rounded border border-emerald-300 text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 cursor-pointer"
+                                    title="Restore archived document to folder 17"
+                                  >
+                                    <RotateCcw className="w-3.5 h-3.5" />
                                   </button>
                                 )}
                                 {canDelete && (
@@ -1681,7 +2172,8 @@ export const MasterDocumentRepositoryWorkspace: React.FC<MasterDocumentRepositor
                                 )}
                               </div>
                             </div>
-                          ))}
+                          );
+                          })}
                         </div>
                       )}
                     </div>
@@ -1695,6 +2187,17 @@ export const MasterDocumentRepositoryWorkspace: React.FC<MasterDocumentRepositor
 
       {activeSubView === 'missing' && (
         <div className="space-y-4">
+          <ClientDocumentCompletenessPanel
+            state={state}
+            actorName={currentUser?.name || currentUser?.username || 'Practice Admin'}
+            initialClientCode={selectedClientCode}
+            onMutateState={(updater) => onUpdateState(updater)}
+            onTriggerUploadForClient={(code) => {
+              setSelectedClientCode(code);
+              setActiveSubView('explorer');
+            }}
+          />
+
           {/* Cross-Reference Summary KPI Strip */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
@@ -2102,6 +2605,7 @@ export const MasterDocumentRepositoryWorkspace: React.FC<MasterDocumentRepositor
           activeFy={activeFy}
           currentUser={currentUser}
           onSelectClientCode={(code) => setSelectedClientCode(code)}
+          onUpdateState={(updater) => onUpdateState?.(updater)}
         />
       )}
 
@@ -2233,6 +2737,180 @@ export const MasterDocumentRepositoryWorkspace: React.FC<MasterDocumentRepositor
           </div>
         </div>
       )}
+
+      {/* Copy-to-Folder Modal */}
+      {copyDoc && (
+        <div className="fixed inset-0 z-50 bg-slate-950/65 flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-4 space-y-3 text-xs">
+            <div className="flex items-center justify-between font-bold text-sm">
+              <span>Copy Document to Folder</span>
+              <button type="button" onClick={() => setCopyDoc(null)}>
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="text-[11px] text-slate-500">
+              Creates a linked repository copy preserving the source file ({copyDoc.fileName}).
+            </div>
+            <div>
+              <label className="block font-semibold mb-1">Destination Subfolder (01–18)</label>
+              <select
+                value={copySubfolder}
+                onChange={(e) => setCopySubfolder(e.target.value as CentralRepoSubfolderCode)}
+                className="w-full px-3 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+              >
+                {CENTRAL_REPO_SUBFOLDERS.map((sf) => (
+                  <option key={sf.code} value={sf.code}>
+                    {sf.fullLabel}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {getSubfolderMeta(copySubfolder).hasFySubfolders && (
+              <div>
+                <label className="block font-semibold mb-1">Financial Year</label>
+                <select
+                  value={copyFy}
+                  onChange={(e) => setCopyFy(e.target.value)}
+                  className="w-full px-3 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono"
+                >
+                  {FY_CHOICES.map((f) => (
+                    <option key={f} value={f}>
+                      FY {f}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            {customFolders.length > 0 && (
+              <div>
+                <label className="block font-semibold mb-1">Custom Folder (Optional)</label>
+                <select
+                  value={copyCustomFolderId}
+                  onChange={(e) => setCopyCustomFolderId(e.target.value)}
+                  className="w-full px-3 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                >
+                  <option value="">None</option>
+                  {customFolders.map((cf) => (
+                    <option key={cf.id} value={cf.id}>
+                      {cf.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setCopyDoc(null)}
+                className="px-3 py-1.5 rounded border border-slate-300"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleCopySave}
+                className="px-3.5 py-1.5 rounded bg-[#0f2145] text-white font-semibold"
+              >
+                Copy Document
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Tag Editor Modal */}
+      {tagEditDoc && (
+        <div className="fixed inset-0 z-50 bg-slate-950/65 flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-4 space-y-3 text-xs">
+            <div className="flex items-center justify-between font-bold text-sm">
+              <span>Edit Document Tags</span>
+              <button type="button" onClick={() => setTagEditDoc(null)}>
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="font-mono text-[11px] text-slate-500">{tagEditDoc.fileName}</div>
+            <div>
+              <label className="block font-semibold mb-1">Tags (comma-separated)</label>
+              <input
+                type="text"
+                value={tagEditInput}
+                onChange={(e) => setTagEditInput(e.target.value)}
+                placeholder="e.g., Form 168, Verified, Audited, Q4"
+                className="w-full px-3 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setTagEditDoc(null)}
+                className="px-3 py-1.5 rounded border border-slate-300"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleTagEditSave}
+                className="px-3.5 py-1.5 rounded bg-[#881337] text-white font-semibold"
+              >
+                Save Tags
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Create Admin Custom Folder Modal */}
+      {showCustomFolderModal && isAdmin && (
+        <div className="fixed inset-0 z-50 bg-slate-950/65 flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-4 space-y-3 text-xs">
+            <div className="flex items-center justify-between font-bold text-sm">
+              <span>Create Admin Custom Folder</span>
+              <button type="button" onClick={() => setShowCustomFolderModal(false)}>
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div>
+              <label className="block font-semibold mb-1">Custom Folder Name</label>
+              <input
+                type="text"
+                value={newCustomFolderName}
+                onChange={(e) => setNewCustomFolderName(e.target.value)}
+                placeholder="e.g., FEMA / RBI Filings, Due Diligence Working"
+                className="w-full px-3 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowCustomFolderModal(false)}
+                className="px-3 py-1.5 rounded border border-slate-300"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleCreateCustomFolder}
+                className="px-3.5 py-1.5 rounded bg-[#0f2145] text-white font-semibold"
+              >
+                Create Folder
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <ShareDocumentsToSuitesModal
+        open={shareModalDocs.length > 0}
+        onClose={() => setShareModalDocs([])}
+        documents={shareModalDocs}
+        state={state}
+        actorName={actorName}
+        onCommitState={(updater, msg) => {
+          onUpdateState(updater);
+          setSelectedDocIds([]);
+          if (msg) setStatusBanner(msg);
+        }}
+      />
     </div>
   );
 };

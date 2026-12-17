@@ -160,7 +160,7 @@ export const OFFICIAL_ITR_FORMS_CATALOG: Record<CanonicalItrFormId, OfficialItrF
     isProvisionalSchema: false,
     rootObjectKey: 'ITR1',
     shortTitle: 'ITR-1 (Sahaj) · AY 2026-27',
-    applicabilitySummary: 'Resident Individuals with Total Income <= Rs. 50 Lakh (Salary, 1 HP, OS, 112A <= Rs. 1.25L)',
+    applicabilitySummary: 'Resident Individuals with Total Income <= Rs. 50 Lakh (Salary, up to 2 HP, OS, 112A <= Rs. 1.25L)',
     excludedHelperSheetsNote: 'Utility helper sheets (lookup tables, temporary state, help, prior-year templates) are converted to reference data and excluded from navigation.',
     sheets: [
       s('income_details'), s('hp'), s('ea_10_13a'), s('sch_24b'), s('part_a_gen_139_8a'),
@@ -178,7 +178,7 @@ export const OFFICIAL_ITR_FORMS_CATALOG: Record<CanonicalItrFormId, OfficialItrF
     isProvisionalSchema: false,
     rootObjectKey: 'ITR2',
     shortTitle: 'ITR-2 · AY 2026-27',
-    applicabilitySummary: 'Individuals & HUFs without Business/Profession (CG, >1 HP, VDA, Foreign Assets TR_FA)',
+    applicabilitySummary: 'Individuals & HUFs without Business/Profession (CG, >2 HP / B/F Loss, VDA, Foreign Assets TR_FA)',
     excludedHelperSheetsNote: 'Utility helper sheets excluded; Business/BS/P&L sheets carry utility reference support.',
     sheets: [
       s('home'), s('part_a_general'), s('part_a_gen_139_8a'), s('schedule_s'), s('house_property'),

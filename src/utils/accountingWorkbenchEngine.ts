@@ -907,6 +907,23 @@ export function computeAccountingRatiosAndFundsFlow(financials: FinancialStateme
     effectiveEquity > 0 ? +((financials.netProfitLoss / effectiveEquity) * 100).toFixed(2) : 0;
   const workingCapital = currentAssets - currentLiabilities;
 
+  const currentRatioStrict = currentLiabilities > 0 ? +(currentAssets / currentLiabilities).toFixed(2) : null;
+  const debtEquityRatioStrict = effectiveEquity > 0 ? +(borrowings / effectiveEquity).toFixed(2) : null;
+  const netProfitMarginPctStrict =
+    financials.totalIncome > 0 ? +((financials.netProfitLoss / financials.totalIncome) * 100).toFixed(2) : null;
+  const grossProfitMarginPctStrict =
+    financials.grossSalesRevenue > 0 ? +((financials.grossProfitLoss / financials.grossSalesRevenue) * 100).toFixed(2) : null;
+  const returnOnEquityPctStrict =
+    effectiveEquity > 0 ? +((financials.netProfitLoss / effectiveEquity) * 100).toFixed(2) : null;
+  const returnOnAssetsPctStrict =
+    financials.totalAssets > 0 ? +((financials.netProfitLoss / financials.totalAssets) * 100).toFixed(2) : null;
+  const debtorsTurnoverStrict =
+    debtors > 0 && financials.grossSalesRevenue > 0 ? +(financials.grossSalesRevenue / debtors).toFixed(2) : null;
+  const creditorsTurnoverStrict =
+    creditors > 0 && financials.purchasesAndDirectCosts > 0
+      ? +(financials.purchasesAndDirectCosts / creditors).toFixed(2)
+      : null;
+
   return {
     currentAssets,
     currentLiabilities,
@@ -920,6 +937,14 @@ export function computeAccountingRatiosAndFundsFlow(financials: FinancialStateme
     debtEquityRatio,
     netProfitMarginPct,
     returnOnEquityPct,
+    currentRatioStrict,
+    debtEquityRatioStrict,
+    netProfitMarginPctStrict,
+    grossProfitMarginPctStrict,
+    returnOnEquityPctStrict,
+    returnOnAssetsPctStrict,
+    debtorsTurnoverStrict,
+    creditorsTurnoverStrict,
     fundsFromOperations: financials.netProfitLoss,
     applicationInWorkingCapital: workingCapital,
   };

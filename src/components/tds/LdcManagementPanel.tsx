@@ -39,6 +39,7 @@ import {
 } from '../../utils/tds';
 import { hasSuiteFeaturePermission } from '../../utils/accessGovernanceEngine';
 import { getServerVaultDownloadUrl, uploadFileToServerVault } from '../../utils/fileVaultClient';
+import { registerRecognizedUploadIntoState } from '../../utils/documentRepositoryEngine';
 import {
   ResponsiveContainer,
   BarChart,
@@ -310,12 +311,31 @@ export const LdcManagementPanel: React.FC<Props> = ({
         remarks: `LDC 197 Certificate ${fCertNo || ''}`.trim(),
       });
       setFFileName(file.name);
-      if (res.ok && res.meta) {
-        setFVaultFileId(res.meta.fileId);
-        feedback.notify('Certificate Attached', 'success', `${file.name} uploaded securely to Server Vault.`);
+      const vaultId = res.ok && res.meta ? res.meta.fileId : undefined;
+      if (vaultId) {
+        setFVaultFileId(vaultId);
+        feedback.notify('Certificate Attached', 'success', `${file.name} uploaded securely to Server Vault & Central Repo.`);
       } else {
         feedback.notify('Attachment Metadata Saved', 'info', `${file.name} recorded locally (vault offline: ${res.error || 'n/a'}).`);
       }
+      onMutateState?.((prev) =>
+        registerRecognizedUploadIntoState(prev, {
+          fileName: file.name,
+          mimeType: file.type || 'application/pdf',
+          bytes: buf,
+          serverFileId: vaultId,
+          originSuiteId: 'tds',
+          sourceUploader: 'LDC 197 Certificate Attachment',
+          clientCodeHint: fCode && fCode !== 'GENERAL' ? fCode : undefined,
+          fyHint: fFy,
+          actorName,
+          actorUserId: currentUser?.id,
+          remarks: fCertNo ? `LDC Certificate ${fCertNo.trim().toUpperCase()}` : undefined,
+          hints: {
+            pan: fDeducteePan.trim().toUpperCase() || undefined,
+          },
+        }).nextState
+      );
     } catch (err: any) {
       feedback.notify('Upload Error', 'error', err?.message || 'Unable to read selected certificate file.');
     } finally {

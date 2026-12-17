@@ -663,7 +663,7 @@ export const IncomeTaxWorkspace: React.FC<IncomeTaxWorkspaceProps> = ({
     compId?: string,
     workbookSubView?: 'page1' | 'page2' | 'working_paper' | 'workflow' | 'rate_engine' | 'schedules_2025'
   ) => {
-    if (code && ui.client && ui.client !== code && onChangeClient) {
+    if (code && ui.client !== code && onChangeClient) {
       onChangeClient(code);
     }
     setForcedSubTab({
@@ -862,18 +862,20 @@ export const IncomeTaxWorkspace: React.FC<IncomeTaxWorkspaceProps> = ({
         }
         onSelect={onChangeTab}
         items={[
-          { id: 'dashboard', label: 'IT Compliance Hub', icon: <LayoutDashboard className="w-3.5 h-3.5" /> },
-          { id: 'statutory_engine', label: '1961 vs 2025 Engine & Map', icon: <Scale className="w-3.5 h-3.5" /> },
-          { id: 'tracker', label: `Computation & Register (${fyItrs.length})`, icon: <Calculator className="w-3.5 h-3.5" /> },
-          { id: 'compare', label: 'Client Comparison', icon: <ArrowLeftRight className="w-3.5 h-3.5" /> },
+          { id: 'dashboard', group: 'Filing & Computation', label: 'IT Compliance Hub', icon: <LayoutDashboard className="w-3.5 h-3.5" /> },
+          { id: 'tracker', group: 'Filing & Computation', label: 'Computation & Register', badge: fyItrs.length, icon: <Calculator className="w-3.5 h-3.5" /> },
+          { id: 'statutory_engine', group: 'Filing & Computation', label: '1961 vs 2025 Engine', icon: <Scale className="w-3.5 h-3.5" /> },
+          { id: 'compare', group: 'Filing & Computation', label: 'Client Comparison', icon: <ArrowLeftRight className="w-3.5 h-3.5" /> },
           {
             id: 'imports',
-            label: `Document Intelligence (${(state.documentIntelligenceRecords || []).length + filteredItImports.length})`,
+            group: 'Data, Tax & Notices',
+            label: 'Document Intelligence',
+            badge: (state.documentIntelligenceRecords || []).length + filteredItImports.length,
             icon: <FileJson className="w-3.5 h-3.5" />,
           },
-          { id: 'losses', label: 'Loss C/F & Challan 280', icon: <Wallet className="w-3.5 h-3.5" /> },
-          { id: 'notices', label: `IT Notices (${(state.itNotices || []).length})`, icon: <Gavel className="w-3.5 h-3.5" /> },
-          { id: 'calendar', label: 'IT Due Dates & Portal', icon: <CalendarClock className="w-3.5 h-3.5" /> },
+          { id: 'losses', group: 'Data, Tax & Notices', label: 'Loss C/F & Challan 280', icon: <Wallet className="w-3.5 h-3.5" /> },
+          { id: 'notices', group: 'Data, Tax & Notices', label: 'IT Notices', badge: (state.itNotices || []).length, icon: <Gavel className="w-3.5 h-3.5" /> },
+          { id: 'calendar', group: 'Data, Tax & Notices', label: 'Due Dates & Portal', icon: <CalendarClock className="w-3.5 h-3.5" /> },
         ]}
         rightActions={
           <>
@@ -889,7 +891,7 @@ export const IncomeTaxWorkspace: React.FC<IncomeTaxWorkspaceProps> = ({
                 XLSX.writeFile(wb, `Income_Tax_Report_FY_${ui.fy}.xlsx`);
                 notify('Income Tax Excel Exported', 'success');
               }}
-              className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 text-slate-800 dark:text-slate-100 font-bold text-xs cursor-pointer whitespace-nowrap"
+              className="min-h-[32px] inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-semibold text-xs cursor-pointer whitespace-nowrap"
             >
               <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700" />
               <span>Excel</span>
@@ -897,7 +899,7 @@ export const IncomeTaxWorkspace: React.FC<IncomeTaxWorkspaceProps> = ({
             <button
               type="button"
               onClick={onPrintTab}
-              className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#d4af37] hover:bg-[#e5c158] text-slate-950 font-bold text-xs cursor-pointer whitespace-nowrap"
+              className="min-h-[32px] inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#d4af37] hover:bg-[#e5c158] text-slate-950 font-bold text-xs cursor-pointer whitespace-nowrap"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Print / PDF ITR</span>
@@ -967,31 +969,31 @@ export const IncomeTaxWorkspace: React.FC<IncomeTaxWorkspaceProps> = ({
                   />
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-                  <div className="bg-white dark:bg-slate-900 rounded-xl border border-[#DCE3EC] p-3.5 flex items-center justify-between gap-2 border-l-4 border-l-[#5745A5]">
-                    <div>
-                      <div className="text-[11px] font-bold uppercase tracking-wider text-[#5745A5]">AIS / TIS &amp; 26AS Readiness</div>
-                      <div className="font-semibold text-[#18243A] mt-0.5">{aisCount} import dataset(s) reconciled</div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 text-xs">
+                  <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-[#5745A5] dark:text-[#A99AE1]">AIS / TIS &amp; 26AS Readiness</div>
+                      <div className="font-semibold text-slate-900 dark:text-slate-100 mt-1 font-mono tabular-nums">{aisCount} import dataset(s) reconciled</div>
                     </div>
-                    <button type="button" onClick={() => onChangeTab('imports')} className="px-2.5 py-1 rounded-lg bg-[#F3F0FA] text-[#5745A5] font-bold cursor-pointer">
+                    <button type="button" onClick={() => onChangeTab('imports')} className="px-3 py-1.5 rounded-lg bg-[#F3F0FA] dark:bg-slate-800 text-[#5745A5] dark:text-[#A99AE1] font-bold cursor-pointer whitespace-nowrap shrink-0 hover:bg-[#e9e3f7]">
                       Imports →
                     </button>
                   </div>
-                  <div className="bg-white dark:bg-slate-900 rounded-xl border border-[#DCE3EC] p-3.5 flex items-center justify-between gap-2 border-l-4 border-l-[#5745A5]">
-                    <div>
-                      <div className="text-[11px] font-bold uppercase tracking-wider text-[#5745A5]">Advance Tax &amp; Challan 280</div>
-                      <div className="font-semibold text-[#18243A] mt-0.5">{(state.itChallans280 || []).filter((c) => !ui.client || c.code === ui.client).length} tax challan(s) logged</div>
+                  <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-[#5745A5] dark:text-[#A99AE1]">Advance Tax &amp; Challan 280</div>
+                      <div className="font-semibold text-slate-900 dark:text-slate-100 mt-1 font-mono tabular-nums">{(state.itChallans280 || []).filter((c) => !ui.client || c.code === ui.client).length} tax challan(s) logged</div>
                     </div>
-                    <button type="button" onClick={() => onChangeTab('losses')} className="px-2.5 py-1 rounded-lg bg-[#F3F0FA] text-[#5745A5] font-bold cursor-pointer">
+                    <button type="button" onClick={() => onChangeTab('losses')} className="px-3 py-1.5 rounded-lg bg-[#F3F0FA] dark:bg-slate-800 text-[#5745A5] dark:text-[#A99AE1] font-bold cursor-pointer whitespace-nowrap shrink-0 hover:bg-[#e9e3f7]">
                       280 Log →
                     </button>
                   </div>
-                  <div className="bg-white dark:bg-slate-900 rounded-xl border border-[#DCE3EC] p-3.5 flex items-center justify-between gap-2 border-l-4 border-l-[#5745A5]">
-                    <div>
-                      <div className="text-[11px] font-bold uppercase tracking-wider text-[#5745A5]">44AB Tax Audit &amp; Refunds/Notices</div>
-                      <div className="font-semibold text-[#18243A] mt-0.5">{openItNotices} active notice(s) · {(state.auditClauses || []).length} 3CD clauses</div>
+                  <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-[#5745A5] dark:text-[#A99AE1]">44AB Tax Audit &amp; Notices</div>
+                      <div className="font-semibold text-slate-900 dark:text-slate-100 mt-1 font-mono tabular-nums">{openItNotices} active notice(s) · {(state.auditClauses || []).length} 3CD clauses</div>
                     </div>
-                    <button type="button" onClick={() => onChangeTab('notices')} className="px-2.5 py-1 rounded-lg bg-[#F3F0FA] text-[#5745A5] font-bold cursor-pointer">
+                    <button type="button" onClick={() => onChangeTab('notices')} className="px-3 py-1.5 rounded-lg bg-[#F3F0FA] dark:bg-slate-800 text-[#5745A5] dark:text-[#A99AE1] font-bold cursor-pointer whitespace-nowrap shrink-0 hover:bg-[#e9e3f7]">
                       Notices →
                     </button>
                   </div>
@@ -1183,11 +1185,8 @@ export const IncomeTaxWorkspace: React.FC<IncomeTaxWorkspaceProps> = ({
           </div>
 
           {/* Concise ITR Forms Coverage Cards — Click Open to Launch Full Interactive Fillable Form-Wise Studio */}
-          <div
-            {...getAuraCardProps(1.8, -2, 1.002)}
-            className="aura-suite-card backdrop-blur-md bg-white/95 dark:bg-slate-900/95 rounded-xl border border-slate-200 dark:border-slate-800 p-4 shadow-xs space-y-4"
-          >
-            <div className="aura-card-content flex flex-wrap items-center justify-between gap-2">
+          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
               <div>
                 <h3 className="text-xs font-bold uppercase tracking-wider text-[#0f2145] dark:text-[#f5d061]">
                   ITR Forms Coverage (ITR-1 to ITR-7 &amp; ITR-U)
@@ -1197,11 +1196,11 @@ export const IncomeTaxWorkspace: React.FC<IncomeTaxWorkspaceProps> = ({
                 </p>
               </div>
               <div className="flex items-center gap-2 text-xs">
-                <span className="font-semibold text-slate-600 dark:text-slate-300">Form Client Context:</span>
+                <span className="font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap">Form Client Context:</span>
                 <select
                   value={formClientCode}
                   onChange={(e) => setFormClientCode(e.target.value)}
-                  className="border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 font-semibold text-xs"
+                  className="border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 font-semibold text-xs text-slate-900 dark:text-slate-100"
                 >
                   <option value="">Blank Statutory Template</option>
                   {itClients.map((c) => (
@@ -1226,22 +1225,21 @@ export const IncomeTaxWorkspace: React.FC<IncomeTaxWorkspaceProps> = ({
               };
 
               return (
-                <div className="aura-card-content aura-stage grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 text-xs">
                   {ITR_FORM_TYPES.map((f) => {
                     const formCount = fyItrs.filter((r) => r.itrForm === f).length;
                     const info = CONCISE_FORM_LABELS[f];
                     return (
                       <div
                         key={f}
-                        {...getAuraCardProps(3.5, -2.5, 1.008)}
-                        className="aura-suite-card backdrop-blur-md p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/85 dark:bg-slate-800/60 flex flex-col justify-between gap-3"
+                        className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/75 dark:bg-slate-800/50 flex flex-col justify-between gap-3"
                       >
-                        <div className="aura-card-content space-y-1">
+                        <div className="space-y-1">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-black text-[#0f2145] dark:text-[#f5d061] text-sm">
+                            <span className="font-bold text-[#0f2145] dark:text-[#f5d061] text-sm">
                               {info.heading}
                             </span>
-                            <span className="font-mono tabular-nums text-[10.5px] font-bold px-2 py-0.5 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200">
+                            <span className="font-mono tabular-nums text-[11px] font-semibold text-slate-500 dark:text-slate-400 shrink-0">
                               {formCount} Filed
                             </span>
                           </div>
@@ -1250,29 +1248,32 @@ export const IncomeTaxWorkspace: React.FC<IncomeTaxWorkspaceProps> = ({
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-1.5 pt-2 border-t border-slate-200 dark:border-slate-700">
+                        <div className="flex items-center gap-1.5 pt-2.5 border-t border-slate-200 dark:border-slate-700">
                           <button
+                            type="button"
                             onClick={() => {
                               setActiveFormModal(f);
                               setFormModalSeq((s) => s + 1);
                             }}
-                            className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0f2145] hover:bg-[#162d59] text-white font-bold text-[11px] cursor-pointer"
+                            className="flex-1 min-h-[32px] inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-lg bg-[#0f2145] hover:bg-[#162d59] text-white font-bold text-[11px] cursor-pointer whitespace-nowrap"
                           >
                             <Eye className="w-3 h-3 text-[#d4af37]" />
                             <span>Open</span>
                           </button>
                           <button
+                            type="button"
                             onClick={() => downloadItrFormAsWord(buildFormPayloadFor(f))}
                             title={`Download ${f} in MS Word (.doc)`}
-                            className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 text-slate-800 dark:text-slate-100 font-bold text-[11px] cursor-pointer"
+                            className="min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 text-slate-800 dark:text-slate-100 font-semibold text-[11px] cursor-pointer whitespace-nowrap"
                           >
                             <FileText className="w-3 h-3 text-blue-700" />
                             <span>Word</span>
                           </button>
                           <button
+                            type="button"
                             onClick={() => downloadItrFormAsPdf(buildFormPayloadFor(f))}
                             title={`Download ${f} in PDF (.pdf)`}
-                            className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-[#d4af37] hover:bg-[#e5c158] text-slate-950 font-bold text-[11px] cursor-pointer"
+                            className="min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#d4af37] hover:bg-[#e5c158] text-slate-950 font-bold text-[11px] cursor-pointer whitespace-nowrap"
                           >
                             <Download className="w-3 h-3" />
                             <span>PDF</span>
@@ -1287,94 +1288,101 @@ export const IncomeTaxWorkspace: React.FC<IncomeTaxWorkspaceProps> = ({
           </div>
 
           {/* Interactive ITR Selection Assistant & Income-tax Act 2025 Notified Forms Readiness */}
-          <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 text-xs">
-            <div className="xl:col-span-7 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 shadow-xs space-y-3">
-              <div>
-                <h3 className="text-xs font-bold uppercase tracking-wider text-[#0f2145] dark:text-[#f5d061]">
-                  Interactive ITR Form Selection Assistant (1961 &amp; 2025 Act)
-                </h3>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Evaluates taxpayer constitution, income sources, presumptive thresholds &amp; disqualifiers to determine exact statutory ITR form.
-                </p>
-              </div>
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 text-xs items-stretch">
+            <div className="xl:col-span-7 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs flex flex-col justify-between gap-3.5">
+              <div className="space-y-3.5">
+                <div>
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-[#0f2145] dark:text-[#f5d061]">
+                    Interactive ITR Form Selection Assistant (1961 &amp; 2025 Act)
+                  </h3>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                    Evaluates taxpayer constitution, income sources, presumptive thresholds &amp; disqualifiers to determine exact statutory ITR form.
+                  </p>
+                </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                <label className="flex flex-col gap-1">
-                  <span className="font-semibold text-slate-600 dark:text-slate-300">Taxpayer Category</span>
-                  <select
-                    value={selectorInput.taxpayerCategory}
-                    onChange={(e) => setSelectorInput({ ...selectorInput, taxpayerCategory: e.target.value as any })}
-                    className="border border-slate-300 dark:border-slate-700 rounded px-2 py-1.5 bg-slate-50 dark:bg-slate-800 font-semibold"
-                  >
-                    <option value="Individual">Individual</option>
-                    <option value="HUF">HUF</option>
-                    <option value="Firm / LLP">Partnership Firm / LLP</option>
-                    <option value="Company">Company (Domestic / Foreign)</option>
-                    <option value="Trust / AOP / Political Party">Trust / Sec 11 / AOP</option>
-                  </select>
-                </label>
-
-                <label className="flex flex-col gap-1">
-                  <span className="font-semibold text-slate-600 dark:text-slate-300">House Properties</span>
-                  <select
-                    value={selectorInput.housePropertyCount}
-                    onChange={(e) => setSelectorInput({ ...selectorInput, housePropertyCount: e.target.value as any })}
-                    className="border border-slate-300 dark:border-slate-700 rounded px-2 py-1.5 bg-slate-50 dark:bg-slate-800 font-semibold"
-                  >
-                    <option value="0">None</option>
-                    <option value="1">1 House Property</option>
-                    <option value="2+">2 or More Properties</option>
-                  </select>
-                </label>
-
-                <label className="flex flex-col gap-1">
-                  <span className="font-semibold text-slate-600 dark:text-slate-300">Governing Act Year</span>
-                  <select
-                    value={selectorInput.actContext}
-                    onChange={(e) => {
-                      const actCtx = e.target.value as 'ACT_1961' | 'ACT_2025';
-                      setSelectorInput({
-                        ...selectorInput,
-                        actContext: actCtx,
-                        yearLabel: actCtx === 'ACT_2025' ? '2026-27' : '2026-27',
-                      });
-                    }}
-                    className="border border-slate-300 dark:border-slate-700 rounded px-2 py-1.5 bg-slate-50 dark:bg-slate-800 font-semibold"
-                  >
-                    <option value="ACT_1961">IT Act 1961 (AY 2026-27)</option>
-                    <option value="ACT_2025">IT Act 2025 (Tax Year 2026-27)</option>
-                  </select>
-                </label>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px]">
-                {[
-                  { key: 'isResident', label: 'Resident (ROR)' },
-                  { key: 'totalIncomeExceeds50L', label: 'Total Income > ₹50L' },
-                  { key: 'hasCapitalGains', label: 'Has Capital Gains' },
-                  { key: 'hasBusinessOrProfession', label: 'Business / Profession' },
-                  { key: 'optsForPresumptive44AD_ADA_AE', label: '44AD / 44ADA / 44AE' },
-                  { key: 'hasForeignAssetsOrIncome', label: 'Foreign Assets (Sch FA)' },
-                  { key: 'isDirectorOrUnlistedEquityHolder', label: 'Director / Unlisted Eq' },
-                  { key: 'isUpdatedReturn139_8A', label: 'Updated Return 139(8A)' },
-                ].map((opt) => (
-                  <label key={opt.key} className="inline-flex items-center gap-1.5 px-2 py-1.5 rounded border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={Boolean((selectorInput as any)[opt.key])}
-                      onChange={(e) =>
-                        setSelectorInput({ ...selectorInput, [opt.key]: e.target.checked })
-                      }
-                    />
-                    <span className="font-semibold text-slate-700 dark:text-slate-200">{opt.label}</span>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <label className="flex flex-col gap-1">
+                    <span className="font-semibold text-slate-600 dark:text-slate-300">Taxpayer Category</span>
+                    <select
+                      value={selectorInput.taxpayerCategory}
+                      onChange={(e) => setSelectorInput({ ...selectorInput, taxpayerCategory: e.target.value as any })}
+                      className="min-h-[36px] border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 font-semibold text-slate-900 dark:text-slate-100"
+                    >
+                      <option value="Individual">Individual</option>
+                      <option value="HUF">HUF</option>
+                      <option value="Firm / LLP">Partnership Firm / LLP</option>
+                      <option value="Company">Company (Domestic / Foreign)</option>
+                      <option value="Trust / AOP / Political Party">Trust / Sec 11 / AOP</option>
+                    </select>
                   </label>
-                ))}
+
+                  <label className="flex flex-col gap-1">
+                    <span className="font-semibold text-slate-600 dark:text-slate-300">House Properties</span>
+                    <select
+                      value={selectorInput.housePropertyCount}
+                      onChange={(e) => setSelectorInput({ ...selectorInput, housePropertyCount: e.target.value as any })}
+                      className="min-h-[36px] border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 font-semibold text-slate-900 dark:text-slate-100"
+                    >
+                      <option value="0">None</option>
+                      <option value="1">1 House Property</option>
+                      <option value="2+">2 or More Properties</option>
+                    </select>
+                  </label>
+
+                  <label className="flex flex-col gap-1">
+                    <span className="font-semibold text-slate-600 dark:text-slate-300">Governing Act Year</span>
+                    <select
+                      value={selectorInput.actContext}
+                      onChange={(e) => {
+                        const actCtx = e.target.value as 'ACT_1961' | 'ACT_2025';
+                        setSelectorInput({
+                          ...selectorInput,
+                          actContext: actCtx,
+                          yearLabel: actCtx === 'ACT_2025' ? '2026-27' : '2026-27',
+                        });
+                      }}
+                      className="min-h-[36px] border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 font-semibold text-slate-900 dark:text-slate-100"
+                    >
+                      <option value="ACT_1961">IT Act 1961 (AY 2026-27)</option>
+                      <option value="ACT_2025">IT Act 2025 (Tax Year 2026-27)</option>
+                    </select>
+                  </label>
+                </div>
+
+                {/* Symmetrical 4x2 Toggle Grid */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                  {[
+                    { key: 'isResident', label: 'Resident (ROR)' },
+                    { key: 'totalIncomeExceeds50L', label: 'Income > ₹50L' },
+                    { key: 'hasCapitalGains', label: 'Capital Gains' },
+                    { key: 'hasBusinessOrProfession', label: 'Business / Prof.' },
+                    { key: 'optsForPresumptive44AD_ADA_AE', label: '44AD / 44ADA / AE' },
+                    { key: 'hasForeignAssetsOrIncome', label: 'Foreign Assets' },
+                    { key: 'isDirectorOrUnlistedEquityHolder', label: 'Director / Unlisted' },
+                    { key: 'isUpdatedReturn139_8A', label: 'Updated 139(8A)' },
+                  ].map((opt) => (
+                    <label
+                      key={opt.key}
+                      className="min-h-[34px] inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/75 dark:bg-slate-800/40 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={Boolean((selectorInput as any)[opt.key])}
+                        onChange={(e) =>
+                          setSelectorInput({ ...selectorInput, [opt.key]: e.target.checked })
+                        }
+                        className="shrink-0 accent-[#0f2145]"
+                      />
+                      <span className="font-semibold text-slate-700 dark:text-slate-200 truncate">{opt.label}</span>
+                    </label>
+                  ))}
+                </div>
               </div>
 
               {(() => {
                 const rec = evaluateItrSelectionAssistant(selectorInput);
                 return (
-                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2">
+                  <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <span className="text-[10.5px] uppercase font-bold text-slate-500">Recommended ITR Form · {rec.yearDisplay}</span>
@@ -1389,7 +1397,7 @@ export const IncomeTaxWorkspace: React.FC<IncomeTaxWorkspaceProps> = ({
                           setActiveFormModal(rec.recommendedForm);
                           setFormModalSeq((s) => s + 1);
                         }}
-                        className="px-3 py-1.5 rounded-lg bg-[#0f2145] text-white font-bold text-[11px] cursor-pointer"
+                        className="min-h-[34px] px-3 py-1.5 rounded-lg bg-[#0f2145] hover:bg-[#17336b] text-white font-bold text-xs cursor-pointer whitespace-nowrap"
                       >
                         Open {rec.recommendedForm} Dossier →
                       </button>
@@ -1403,42 +1411,45 @@ export const IncomeTaxWorkspace: React.FC<IncomeTaxWorkspaceProps> = ({
               })()}
             </div>
 
-            <div className="xl:col-span-5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 shadow-xs space-y-3">
-              <div>
-                <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
-                  Income-tax Act, 2025 Notified Forms (Tax Year 2026-27+)
-                </h3>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Effective 01-Apr-2026, the Assessment Year vs Previous Year dichotomy ends. Tax Year 2026-27 is NOT AY 2027-28.
-                </p>
-              </div>
-              <div className="space-y-2 text-[11px]">
-                <div className="p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40">
-                  <div className="font-bold text-slate-900 dark:text-slate-100">Dual-Act Period Separation (Strict Compliance)</div>
-                  <div className="text-slate-600 dark:text-slate-300 mt-0.5">
-                    • <strong>FY 2025-26 = AY 2026-27</strong>: Governed strictly by Income-tax Act, 1961 (ITR-1..7, Sec 139, 115BAC).
+            <div className="xl:col-span-5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs flex flex-col justify-between gap-4">
+              <div className="space-y-3">
+                <div>
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                    Income-tax Act, 2025 Notified Forms (Tax Year 2026-27+)
+                  </h3>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                    Effective 01-Apr-2026, the Assessment Year vs Previous Year dichotomy ends. Tax Year 2026-27 is NOT AY 2027-28.
+                  </p>
+                </div>
+                <div className="space-y-2.5 text-[11px]">
+                  <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 space-y-1">
+                    <div className="font-bold text-slate-900 dark:text-slate-100">Dual-Act Period Separation (Strict Compliance)</div>
+                    <div className="text-slate-600 dark:text-slate-300">
+                      • <strong>FY 2025-26 = AY 2026-27</strong>: Governed strictly by Income-tax Act, 1961 (ITR-1..7, Sec 139, 115BAC).
+                    </div>
+                    <div className="text-emerald-800 dark:text-emerald-300">
+                      • <strong>Tax Year 2026-27 (01-Apr-2026 to 31-Mar-2027)</strong>: Governed strictly by Income-tax Act, 2025 (Clause 263 Unified Returns, Sec 202 New Slabs).
+                    </div>
                   </div>
-                  <div className="text-emerald-800 dark:text-emerald-300 mt-0.5">
-                    • <strong>Tax Year 2026-27 (01-Apr-2026 to 31-Mar-2027)</strong>: Governed strictly by Income-tax Act, 2025 (Clause 263 Unified Returns, Sec 202 New Slabs).
+                  <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 space-y-1">
+                    <div className="font-bold text-slate-900 dark:text-slate-100">Notified Mapping Overview</div>
+                    <div>• Unified Individuals / Salaried → Simplified Sahaj 2025 Equivalent</div>
+                    <div>• Presumptive Traders / Professionals → Presumptive Clause Return</div>
+                    <div>• Corporate / Trust / NPO Filers → Single Schedule III &amp; Simplified Application Table</div>
                   </div>
                 </div>
-                <div className="p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 space-y-1">
-                  <div className="font-bold text-slate-900 dark:text-slate-100">Notified Mapping Overview</div>
-                  <div>• Unified Individuals / Salaried → Simplified Sahaj 2025 Equivalent</div>
-                  <div>• Presumptive Traders / Professionals → Presumptive Clause Return</div>
-                  <div>• Corporate / Trust / NPO Filers → Single Schedule III &amp; Simplified Application Table</div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveFormModal('ITR-1');
-                    setFormModalSeq((s) => s + 1);
-                  }}
-                  className="w-full py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold cursor-pointer"
-                >
-                  Open Interactive ITR Form Studio (1961 / 2025 Act) →
-                </button>
               </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveFormModal('ITR-1');
+                  setFormModalSeq((s) => s + 1);
+                }}
+                className="w-full min-h-[38px] py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs cursor-pointer"
+              >
+                Open Interactive ITR Form Studio (1961 / 2025 Act) →
+              </button>
             </div>
           </div>
         </div>
@@ -1740,6 +1751,26 @@ export const IncomeTaxWorkspace: React.FC<IncomeTaxWorkspaceProps> = ({
           }}
           onOpenItrFiling={(code) => navigateToTracker('itr', code)}
           onOpenTaxEngine={(code) => navigateToTracker('engine', code)}
+          onOpenMasterWorkbook={(code) => navigateToTracker('workbook', code)}
+          onOpenFormStudio={(code, formType) => {
+            if (code && ui.client !== code && onChangeClient) {
+              onChangeClient(code);
+            }
+            if (code) setFormClientCode(code);
+            setFormModalSeq((s) => s + 1);
+            setActiveFormModal((formType || 'ITR-1') as ItrFormType);
+          }}
+          onOpenClientVault={(code) => {
+            if (code && ui.client !== code && onChangeClient) {
+              onChangeClient(code);
+            }
+            onNavigateSuite?.('utilities', 'vault');
+          }}
+          onSelectClient={(code) => {
+            if (code && ui.client !== code && onChangeClient) {
+              onChangeClient(code);
+            }
+          }}
           onAddLegacyItDocument={onAddDocument ? openNewItDocModal : undefined}
           onInspectLegacyImport={openDetailsModal}
           onDeleteLegacyImport={onDeleteItImport ? (log) => setDeleteConfirmLog(log) : undefined}

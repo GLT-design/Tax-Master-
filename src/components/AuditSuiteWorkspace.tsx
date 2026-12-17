@@ -130,10 +130,10 @@ export const AuditSuiteWorkspace: React.FC<AuditSuiteWorkspaceProps> = ({
     [state.ledgerAccounts, state.accountGroups, state.accountingVouchers, ui.fy, ui.client]
   );
 
-  // Materiality Calculator state
-  const [matTurnover, setMatTurnover] = useState<number>(financials.totalIncome || 15000000);
-  const [matPbt, setMatPbt] = useState<number>(Math.max(0, financials.netProfitLoss) || 1800000);
-  const [matAssets, setMatAssets] = useState<number>(financials.totalAssets || 8500000);
+  // Materiality Calculator state (grounded in client's computed financials; 0 when blank)
+  const [matTurnover, setMatTurnover] = useState<number>(financials.totalIncome || 0);
+  const [matPbt, setMatPbt] = useState<number>(Math.max(0, financials.netProfitLoss) || 0);
+  const [matAssets, setMatAssets] = useState<number>(financials.totalAssets || 0);
   const [matBasis, setMatBasis] = useState<'turnover' | 'pbt' | 'assets'>('pbt');
 
   const computedMateriality = useMemo(() => {
@@ -386,7 +386,7 @@ export const AuditSuiteWorkspace: React.FC<AuditSuiteWorkspaceProps> = ({
         <Sec44AbCashTestPanel
           clientName={activeClientName}
           fy={ui.fy}
-          initialTurnover={financials.totalIncome || 51350000}
+          initialTurnover={financials.totalIncome || 0}
         />
       ) : activeTab === 'firm_tax_audit' ? (
         <PartnershipFirmTaxAuditSuite
@@ -395,6 +395,10 @@ export const AuditSuiteWorkspace: React.FC<AuditSuiteWorkspaceProps> = ({
           pan={clients.find((c) => c.code === activeClient)?.pan}
           fy={ui.fy}
           governingAct={resolution.actTitle}
+          auditorName={state.signer?.name}
+          liveTurnover={financials.totalIncome || 0}
+          liveNetProfit={financials.netProfitLoss || 0}
+          clientMsmeEntries={(state.msmeEntries || []).filter((m) => m.fy === ui.fy && (!ui.client || m.code === ui.client))}
         />
       ) : activeTab === 'planning' ? (
         <div

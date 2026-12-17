@@ -107,12 +107,12 @@ export const CBDT_VALIDATION_RULES: CbdtValidationRuleDef[] = [
     forms: ['ITR-1'],
     category: 'A',
     schedule: 'House Property',
-    scenario: 'More than one House Property in ITR-1',
-    condition: 'houseProperties.length > 1',
-    message: 'ITR-1 allows income from at most ONE house property. Use ITR-2 for multiple properties.',
+    scenario: 'More than two House Properties in ITR-1',
+    condition: 'houseProperties.length > 2',
+    message: 'AY 2026-27 ITR-1 allows income from at most TWO house properties. Use ITR-2 for 3+ properties.',
     consequence: 'Category A: Return cannot be uploaded.',
-    sourcePage: 'ITR-1 PDF p.7',
-    evaluate: (ret) => ret.houseProperties.length > 1,
+    sourcePage: 'ITR-1 Blank Format AY 2026-27 p.7',
+    evaluate: (ret) => ret.houseProperties.length > 2,
   },
   {
     id: 'RULE-GEN-006',
@@ -333,6 +333,34 @@ export const CBDT_VALIDATION_RULES: CbdtValidationRuleDef[] = [
     sourcePage: 'ITR-2 p.24 / ITR-3 p.36',
     evaluate: (ret) =>
       (ret.capitalGains.ltcg112A_computed || 0) > 0 && ret.capitalGains.schedule112ARows.length === 0,
+  },
+  {
+    id: 'RULE-REV-234I',
+    forms: ['ITR-1', 'ITR-2', 'ITR-4'],
+    category: 'B',
+    schedule: 'Part B-TTI / Taxes Paid',
+    scenario: 'Revised Return u/s 139(5) — Sec 234-I Fee verification',
+    condition: 'filingSection === "139(5)" and revisedReturn234IFee undefined',
+    message: 'Revised Return u/s 139(5) selected: verify applicable Sec 234-I late revised-return fee (D10a / 13da / D11a).',
+    consequence: 'Category B Warning: Confirm Sec 234-I fee computation before uploading revised return.',
+    sourcePage: 'ITR-1 D10a / ITR-2 13da / ITR-4 D11a Blank Format AY 2026-27',
+    evaluate: (ret) =>
+      ret.personalInfo.filingSection === '139(5)' &&
+      ret.personalInfo.revisedReturn234IFee === undefined,
+  },
+  {
+    id: 'RULE-BUYBACK-46A',
+    forms: ['ITR-2', 'ITR-3', 'ITR-5', 'ITR-6'],
+    category: 'D',
+    schedule: 'Schedule OS / CG',
+    scenario: 'Share Buyback Deemed Dividend u/s 2(22)(f) vs Sec 46A Capital Loss',
+    condition: 'buybackDeemedDividend > 0 without buybackLoss46A OR vice versa',
+    message: 'Buyback Deemed Dividend u/s 2(22)(f) in Schedule OS should align with cost/loss claim u/s 46A in Schedule CG.',
+    consequence: 'Category D Warning: Ensure share buyback cost of acquisition is claimed as Capital Loss u/s 46A (with nil consideration).',
+    sourcePage: 'ITR-2 / ITR-3 / ITR-5 / ITR-6 Blank Format AY 2026-27',
+    evaluate: (ret) =>
+      ((ret.otherSources.buybackDeemedDividend || 0) > 0 && ret.capitalGains.buybackLoss46A === undefined) ||
+      ((ret.capitalGains.buybackLoss46A || 0) > 0 && (ret.otherSources.buybackDeemedDividend || 0) === 0),
   },
   // Portal-Only Gap Rules (cannot be verified offline without e-Filing database)
   {

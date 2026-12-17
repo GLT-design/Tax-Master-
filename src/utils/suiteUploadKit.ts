@@ -4,12 +4,15 @@ import { uploadFileToServerVault, UploadedVaultFileMeta } from './fileVaultClien
 export interface UnpackedSuiteFile {
   file: File;
   originalFileName: string;
+  relativePath?: string;
   extension: string;
   mimeType: string;
   bytes: Uint8Array;
   sizeBytes: number;
   sha256Hash: string;
   archivedFromZip?: string;
+  detectedSignature?: string;
+  extensionMismatchWarning?: string;
 }
 
 export interface UnpackSkippedEntry {
@@ -38,7 +41,73 @@ export interface UploadQueueRow {
   vaultStatus?: 'stored' | 'skipped' | 'failed';
 }
 
-export const DEFAULT_MAX_UPLOAD_FILE_BYTES = 20 * 1024 * 1024; // 20 MB vault limit
+export const DEFAULT_MAX_UPLOAD_FILE_BYTES = 20 * 1024 * 1024; // 20 MB per-file vault limit
+export const MAX_ARCHIVE_ENTRIES = 150;
+export const MAX_ARCHIVE_UNCOMPRESSED_BYTES = 50 * 1024 * 1024; // 50 MB ZIP-bomb cap
+
+export function detectTrueFormatSignature(
+  bytes: Uint8Array,
+  fileName: string
+): { detectedFormat: string; mismatchWarning?: string } {
+  const ext = getFileExtensionLower(fileName);
+  if (bytes.byteLength >= 4) {
+    // %PDF
+    if (bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46) {
+      return {
+        detectedFormat: 'PDF',
+        mismatchWarning: ext && ext !== 'pdf' ? `True signature is PDF despite .${ext} extension.` : undefined,
+      };
+    }
+    // PK\x03\x04 (ZIP / XLSX / XLSM / DOCX)
+    if (bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04) {
+      const ooxml = ['xlsx', 'xlsm', 'docx', 'zip'].includes(ext);
+      return {
+        detectedFormat: ooxml ? ext.toUpperCase() : 'ZIP/OOXML',
+        mismatchWarning: !ooxml && ext ? `True signature is ZIP/OOXML despite .${ext} extension.` : undefined,
+      };
+    }
+    // D0 CF 11 E0 (OLE2 .xls / .doc)
+    if (bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0) {
+      return {
+        detectedFormat: ext === 'doc' ? 'DOC' : 'XLS',
+      };
+    }
+    // PNG
+    if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
+      return { detectedFormat: 'PNG' };
+    }
+    // JPEG
+    if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+      return { detectedFormat: 'JPEG' };
+    }
+    // TIFF (II* or MM*)
+    if (
+      (bytes[0] === 0x49 && bytes[1] === 0x49 && bytes[2] === 0x2a && bytes[3] === 0x00) ||
+      (bytes[0] === 0x4d && bytes[1] === 0x4d && bytes[2] === 0x00 && bytes[3] === 0x2a)
+    ) {
+      return { detectedFormat: 'TIFF' };
+    }
+  }
+  const headText = decodeTextBufferSmart(bytes.subarray(0, Math.min(bytes.byteLength, 512))).trimStart();
+  if (headText.startsWith('{') || headText.startsWith('[')) {
+    return {
+      detectedFormat: 'JSON',
+      mismatchWarning: ext && ext !== 'json' ? `JSON content detected inside .${ext} file.` : undefined,
+    };
+  }
+  if (/^<\?xml|^<[a-zA-Z0-9_:-]+/i.test(headText)) {
+    const isHtml = /^<!doctype\s+html|^<html/i.test(headText);
+    return { detectedFormat: isHtml ? 'HTML' : 'XML' };
+  }
+  return { detectedFormat: ext ? ext.toUpperCase() : 'TEXT' };
+}
+
+export function containsSensitiveCredentials(text: string): boolean {
+  if (!text) return false;
+  return /(?:password|passcode|pin|otp|secret|api[_-]?key|bearer\s+[a-z0-9\-_.]{12,}|client[_-]?secret)\s*[:=]\s*[^\s,;]{3,}/i.test(
+    text
+  );
+}
 
 export function formatBytesCompact(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
@@ -65,11 +134,18 @@ export function guessMimeType(fileName: string, provided?: string): string {
       return 'application/xml';
     case 'csv':
       return 'text/csv';
+    case 'tsv':
+      return 'text/tab-separated-values';
     case 'txt':
     case 'fvu':
       return 'text/plain';
+    case 'html':
+    case 'htm':
+      return 'text/html';
     case 'xlsx':
       return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    case 'xlsm':
+      return 'application/vnd.ms-excel.sheet.macroEnabled.12';
     case 'xls':
       return 'application/vnd.ms-excel';
     case 'docx':
@@ -140,16 +216,43 @@ export async function computeSha256HexSafe(bytes: Uint8Array): Promise<string> {
   return `${(h1 >>> 0).toString(16).padStart(8, '0')}${(h2 >>> 0).toString(16).padStart(8, '0')}-${bytes.byteLength.toString(16)}`;
 }
 
-export function isSafeZipEntryPath(entryName: string): boolean {
-  if (!entryName) return false;
-  if (entryName.includes('\0')) return false;
-  if (entryName.startsWith('/') || entryName.startsWith('\\')) return false;
+function isTraversalZipEntryPath(entryName: string): boolean {
+  if (!entryName) return true;
+  if (entryName.includes('\0')) return true;
+  if (entryName.startsWith('/') || entryName.startsWith('\\')) return true;
   const segments = entryName.split(/[/\\]/);
-  if (segments.some((s) => s === '..')) return false;
+  return segments.some((s) => s === '..');
+}
+
+export function isSafeZipEntryPath(entryName: string): boolean {
+  if (isTraversalZipEntryPath(entryName)) return false;
   if (entryName.startsWith('__MACOSX/') || entryName.includes('/__MACOSX/')) return false;
+  const segments = entryName.split(/[/\\]/);
   const base = segments[segments.length - 1] || '';
   if (!base || base.startsWith('._') || base === '.DS_Store') return false;
   return true;
+}
+
+export async function runWithConcurrency<T, R>(
+  items: T[],
+  concurrency: number,
+  worker: (item: T, index: number) => Promise<R>
+): Promise<R[]> {
+  if (!items || items.length === 0) return [];
+  const limit = Math.max(1, Math.min(concurrency, items.length));
+  const results = new Array<R>(items.length);
+  let cursor = 0;
+
+  const runners = Array.from({ length: limit }, async () => {
+    while (true) {
+      const idx = cursor++;
+      if (idx >= items.length) break;
+      results[idx] = await worker(items[idx], idx);
+    }
+  });
+
+  await Promise.all(runners);
+  return results;
 }
 
 export async function unpackSuiteFiles(
@@ -158,6 +261,7 @@ export async function unpackSuiteFiles(
     allowedExtensions?: string[];
     unpackZip?: boolean;
     maxFileBytes?: number;
+    concurrency?: number;
   }
 ): Promise<{
   items: UnpackedSuiteFile[];
@@ -171,13 +275,18 @@ export async function unpackSuiteFiles(
     : null;
   const shouldUnpackZip = options?.unpackZip !== false;
   const maxBytes = options?.maxFileBytes ?? DEFAULT_MAX_UPLOAD_FILE_BYTES;
+  const concurrency = options?.concurrency ?? 4;
 
   const processOne = async (file: File, archivedFromZip?: string) => {
     const cleanName = file.name.split(/[/\\]/).pop() || file.name;
+    const relativePath = ((file as any).webkitRelativePath as string | undefined) || undefined;
     const ext = getFileExtensionLower(cleanName);
 
     if (file.size === 0) {
-      skipped.push({ fileName: cleanName, reason: 'Empty file (0 bytes).' });
+      skipped.push({
+        fileName: cleanName,
+        reason: 'Empty file (0 bytes). Re-export the file from the portal and upload again.',
+      });
       return;
     }
 
@@ -185,53 +294,85 @@ export async function unpackSuiteFiles(
       try {
         const zipBuf = await file.arrayBuffer();
         const zip = await JSZip.loadAsync(zipBuf);
-        const entries = Object.values(zip.files).filter((e) => !e.dir && isSafeZipEntryPath(e.name));
-        if (entries.length === 0) {
-          skipped.push({ fileName: cleanName, reason: 'ZIP archive contains no readable files.' });
+        const allNonDir = Object.values(zip.files).filter((e) => !e.dir);
+        const unsafePaths = allNonDir.filter((e) => isTraversalZipEntryPath(e.name));
+        if (unsafePaths.length > 0) {
+          skipped.push({
+            fileName: cleanName,
+            reason: `Blocked unsafe archive entry path (${unsafePaths[0].name}) — ZIP-slip protection triggered.`,
+          });
           return;
         }
+        const entries = allNonDir.filter((e) => isSafeZipEntryPath(e.name));
+        if (entries.length === 0) {
+          skipped.push({
+            fileName: cleanName,
+            reason: 'ZIP archive contains no readable files. Verify archive contents before re-uploading.',
+          });
+          return;
+        }
+        if (entries.length > MAX_ARCHIVE_ENTRIES) {
+          skipped.push({
+            fileName: cleanName,
+            reason: `Archive contains ${entries.length} entries, exceeding the ${MAX_ARCHIVE_ENTRIES}-file ZIP-bomb protection cap. Upload in smaller batches.`,
+          });
+          return;
+        }
+        let cumulativeUncompressedBytes = 0;
         let extractedCount = 0;
-        for (const entry of entries) {
+        await runWithConcurrency(entries, concurrency, async (entry) => {
           const entryBase = entry.name.split(/[/\\]/).pop() || entry.name;
           const entryExt = getFileExtensionLower(entryBase);
           if (allowedSet && entryExt !== 'zip' && !allowedSet.has(entryExt)) {
             skipped.push({
               fileName: entryBase,
-              reason: `Unsupported format ".${entryExt || 'unknown'}" inside ${cleanName}.`,
+              reason: `Unsupported format ".${entryExt || 'unknown'}" inside ${cleanName}. Convert to PDF, XLSX, CSV, JSON, XML, or image.`,
             });
-            continue;
+            return;
           }
           const u8 = await entry.async('uint8array');
+          cumulativeUncompressedBytes += u8.byteLength;
+          if (cumulativeUncompressedBytes > MAX_ARCHIVE_UNCOMPRESSED_BYTES) {
+            skipped.push({
+              fileName: entryBase,
+              reason: `Cumulative uncompressed archive payload exceeds ${formatBytesCompact(MAX_ARCHIVE_UNCOMPRESSED_BYTES)} ZIP-bomb cap.`,
+            });
+            return;
+          }
           if (u8.byteLength === 0) {
             skipped.push({ fileName: entryBase, reason: `Empty file inside ${cleanName}.` });
-            continue;
+            return;
           }
           if (u8.byteLength > maxBytes) {
             skipped.push({
               fileName: entryBase,
               reason: `Exceeds ${formatBytesCompact(maxBytes)} limit (${formatBytesCompact(u8.byteLength)}).`,
             });
-            continue;
+            return;
           }
           const mime = guessMimeType(entryBase);
           const childFile = new File([u8.slice()], entryBase, { type: mime });
           if (entryExt === 'zip' && !archivedFromZip) {
             await processOne(childFile, cleanName);
           } else {
+            const sig = detectTrueFormatSignature(u8, entryBase);
             const sha256Hash = await computeSha256HexSafe(u8);
             items.push({
               file: childFile,
               originalFileName: entryBase,
+              relativePath: entry.name,
               extension: entryExt,
               mimeType: mime,
               bytes: u8,
               sizeBytes: u8.byteLength,
               sha256Hash,
               archivedFromZip: archivedFromZip || cleanName,
+              detectedSignature: sig.detectedFormat,
+              extensionMismatchWarning: sig.mismatchWarning,
             });
             extractedCount += 1;
           }
-        }
+        });
         if (extractedCount === 0 && skipped.length === 0) {
           skipped.push({ fileName: cleanName, reason: 'No matching files extracted from ZIP archive.' });
         }
@@ -239,7 +380,7 @@ export async function unpackSuiteFiles(
       } catch (err: any) {
         skipped.push({
           fileName: cleanName,
-          reason: `Could not read ZIP archive (${err?.message || 'corrupt or encrypted ZIP'}).`,
+          reason: `Could not read ZIP archive (${err?.message || 'corrupt or encrypted ZIP'}). Extract locally or supply password-free ZIP.`,
         });
         return;
       }
@@ -248,7 +389,7 @@ export async function unpackSuiteFiles(
     if (allowedSet && !allowedSet.has(ext)) {
       skipped.push({
         fileName: cleanName,
-        reason: `Unsupported file format ".${ext || 'unknown'}".`,
+        reason: `Unsupported file format ".${ext || 'unknown'}". Allowed formats: ${Array.from(allowedSet).slice(0, 12).join(', ')}.`,
       });
       return;
     }
@@ -256,7 +397,7 @@ export async function unpackSuiteFiles(
     if (file.size > maxBytes) {
       skipped.push({
         fileName: cleanName,
-        reason: `File size ${formatBytesCompact(file.size)} exceeds ${formatBytesCompact(maxBytes)} limit.`,
+        reason: `File size ${formatBytesCompact(file.size)} exceeds ${formatBytesCompact(maxBytes)} limit. Split into smaller documents or compress.`,
       });
       return;
     }
@@ -264,16 +405,20 @@ export async function unpackSuiteFiles(
     try {
       const buf = await file.arrayBuffer();
       const bytes = new Uint8Array(buf);
+      const sig = detectTrueFormatSignature(bytes, cleanName);
       const sha256Hash = await computeSha256HexSafe(bytes);
       items.push({
         file,
         originalFileName: cleanName,
+        relativePath: relativePath || undefined,
         extension: ext,
         mimeType: guessMimeType(cleanName, file.type),
         bytes,
         sizeBytes: bytes.byteLength,
         sha256Hash,
         archivedFromZip,
+        detectedSignature: sig.detectedFormat,
+        extensionMismatchWarning: sig.mismatchWarning,
       });
     } catch (err: any) {
       skipped.push({
@@ -283,9 +428,9 @@ export async function unpackSuiteFiles(
     }
   };
 
-  for (const f of inputFiles) {
+  await runWithConcurrency(inputFiles, concurrency, async (f) => {
     await processOne(f);
-  }
+  });
 
   return { items, skipped };
 }

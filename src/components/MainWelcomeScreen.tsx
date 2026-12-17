@@ -1494,6 +1494,15 @@ export const MainWelcomeScreen: React.FC<MainWelcomeScreenProps> = ({
                   </h2>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
+                  {utilitiesAuth.authorized && visibleSuiteIdSet.has('incometax') && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenSuite('incometax', 'imports')}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0f2145] hover:bg-[#162d59] text-white text-[11px] font-bold cursor-pointer transition"
+                    >
+                      <FolderArchive className="w-3.5 h-3.5 text-[#d4af37]" /> Upload &amp; Scan Docs
+                    </button>
+                  )}
                   {canGenerateReports && visibleSuiteIdSet.has('mis') && (
                     <button
                       type="button"

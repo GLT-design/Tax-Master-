@@ -331,6 +331,46 @@ User Question: ${safeQuestion}`,
   };
 }
 
+function detectDomainCategoryServerFallback(upper: string, suiteHint?: string): {
+  detectedDocType: string;
+  targetSuite: string;
+} {
+  if (/GSTR-?2B|AUTO-DRAFTED ITC/i.test(upper)) return { detectedDocType: 'GSTR2B', targetSuite: 'gst' };
+  if (/GSTR-?1\b|OUTWARD SUPPLIES/i.test(upper)) return { detectedDocType: 'GSTR1', targetSuite: 'gst' };
+  if (/GSTR-?3B\b|3\.1\s*\(A\)/i.test(upper)) return { detectedDocType: 'GSTR3B', targetSuite: 'gst' };
+  if (/GSTR-?9C?\b|ANNUAL RETURN.*GST/i.test(upper)) return { detectedDocType: 'GSTR9', targetSuite: 'gst' };
+  if (/FORM\s*GST\s*REG-?06|REGISTRATION CERTIFICATE/i.test(upper)) return { detectedDocType: 'GSTRegistration', targetSuite: 'gst' };
+  if (/IRN\b|E-?INVOICE|E-?WAY\s*BILL/i.test(upper)) return { detectedDocType: 'EInvoice', targetSuite: 'gst' };
+  if (/PMT-?06|GST\s*CHALLAN|CPIN\b/i.test(upper)) return { detectedDocType: 'GSTChallan', targetSuite: 'gst' };
+  if (/GSTR|GSTIN|HSN|CGST|SGST|IGST|TAXABLE/.test(upper) && !/26AS|FORM\s*16/.test(upper)) {
+    return { detectedDocType: 'GSTStatement', targetSuite: 'gst' };
+  }
+  if (/FORM\s*(?:NO\.?\s*)?168\b|ANNUAL\s*TAX\s*INFORMATION.*510/i.test(upper)) return { detectedDocType: 'Form168', targetSuite: 'incometax' };
+  if (/FORM\s*16A|NON-SALARY|SECTION\s*194/.test(upper) && /CERTIFICATE NO/.test(upper)) return { detectedDocType: 'Form16A', targetSuite: 'incometax' };
+  if (/FORM\s*(?:NO\.?\s*)?16\b|PART\s*A.*PART\s*B|SECTION\s*17\(1\)|16\(IA\)/.test(upper)) return { detectedDocType: 'Form16', targetSuite: 'incometax' };
+  if (/FORM\s*26AS|ANNUAL TAX STATEMENT|PART\s*A.*DEDUCTOR/.test(upper)) return { detectedDocType: 'Form26AS', targetSuite: 'incometax' };
+  if (/TAXPAYER INFORMATION SUMMARY|\bTIS\b.*PROCESSED VALUE/.test(upper)) return { detectedDocType: 'TIS', targetSuite: 'incometax' };
+  if (/ANNUAL INFORMATION STATEMENT|\bAIS\b|SFT-0\d\d/.test(upper)) return { detectedDocType: 'AIS', targetSuite: 'incometax' };
+  if (/CHALLAN\s*(?:NO|280)|ITNS\s*280|BSR CODE/.test(upper)) return { detectedDocType: 'TaxChallan', targetSuite: 'incometax' };
+  if (/INTEREST CERTIFICATE|SAVINGS INTEREST|FIXED DEPOSIT INTEREST|HOUSING LOAN.*24\(B\)/.test(upper)) return { detectedDocType: 'InterestCertificate', targetSuite: 'incometax' };
+  if (/CAPITAL GAIN|STCG|LTCG|BROKER P&L|DEMAT HOLDING/.test(upper)) return { detectedDocType: 'CapitalGainsStatement', targetSuite: 'incometax' };
+  if (/FORM\s*(?:NO\.?\s*)?67\b|DTAA|FOREIGN\s*TAX\s*CREDIT|\bUSD\b|\bEUR\b|\bGBP\b/.test(upper)) return { detectedDocType: 'ForeignIncomeFTC', targetSuite: 'global_tax' };
+  if (/ITR[-_ ]?[1-7U]|ACKNOWLEDGEMENT|GROSS TOTAL INCOME|SECTION 80C/.test(upper)) return { detectedDocType: 'ITR_1961', targetSuite: 'incometax' };
+  if (/FORM\s*(?:130|131|132|133|138|140|141|142|143|144)\b|JUSTIFICATION REPORT|CONSO FILE|FVU|197\s*CERTIFICATE|LOWER DEDUCTION/.test(upper)) {
+    return { detectedDocType: 'TdsFvuReturn', targetSuite: 'tds' };
+  }
+  if (/24Q|26Q|27Q|27EQ|TRACES|DEDUCTOR|DEDUCTEE/.test(upper)) return { detectedDocType: 'TDS_RPU_FVU_CSV', targetSuite: 'tds' };
+  if (/FORM\s*(?:3CA|3CB|3CD)|TAX AUDIT REPORT/.test(upper)) return { detectedDocType: 'Audit3CD', targetSuite: 'audit' };
+  if (/PARTNERSHIP DEED|LLP AGREEMENT|PROFIT SHARING RATIO|PARTNER CAPITAL/.test(upper)) return { detectedDocType: 'PartnershipDeed', targetSuite: 'audit' };
+  if (/AOC-?4|MGT-?7|PAS-?3|ADT-?1|MINISTRY OF CORPORATE AFFAIRS|SHAREHOLDING PATTERN/.test(upper)) return { detectedDocType: 'McaRocFiling', targetSuite: 'company_tax' };
+  if (/PAYSLIP|PAYROLL|EPF\s*ECR|ESIC\b|PROFESSIONAL TAX|UAN\b/.test(upper)) return { detectedDocType: 'PayrollRegister', targetSuite: 'payroll' };
+  if (/IFSC|NEFT|RTGS|IMPS|UPI|CLOSING BALANCE|OPENING BALANCE|BANK STATEMENT|WITHDRAWAL|DEPOSIT/.test(upper)) return { detectedDocType: 'BankStatement', targetSuite: 'banking' };
+  if (/TRIAL BALANCE|PROFIT.*LOSS|BALANCE SHEET|SUNDRY DEBTORS|FIXED ASSET.*WDV|LOAN SCHEDULE|TALLY|ENVELOPE/.test(upper)) {
+    return { detectedDocType: 'TrialBalance', targetSuite: 'accounting' };
+  }
+  return { detectedDocType: 'Financial / Tax Document', targetSuite: suiteHint || 'utilities' };
+}
+
 function extractUniversalDocumentDeterministicFallback(params: {
   fileName: string;
   textSnippet?: string;
@@ -346,6 +386,20 @@ function extractUniversalDocumentDeterministicFallback(params: {
   extractedText: string;
   summary: string;
   rows: Array<Record<string, string | number>>;
+  ocrQualityMetrics: {
+    isLowQualityScan: boolean;
+    rotationHintDeg: number;
+    handwritingDetected: boolean;
+    stampOrSignatureDetected: boolean;
+    ocrMethod: string;
+    qualityNotes: string[];
+  };
+  semanticDisambiguations: Array<{
+    term: string;
+    distinction: string;
+    resolvedMeaning: string;
+    confidence: 'High' | 'Medium' | 'Low';
+  }>;
 } {
   const raw = String(params.textSnippet || '').trim();
   const upper = `${params.fileName}\n${raw}`.toUpperCase();
@@ -355,54 +409,12 @@ function extractUniversalDocumentDeterministicFallback(params: {
   const ayMatch = upper.match(/\b(?:AY|ASSESSMENT YEAR)\s*[:-]?\s*(20[0-9]{2}[-/][0-9]{2})\b/);
   const fyMatch = upper.match(/\b(?:FY|AY|TY)?\s*(20[0-9]{2}[-/][0-9]{2})\b/);
 
-  let detectedDocType = 'Financial / Tax Document';
-  let targetSuite = params.suiteHint || 'utilities';
-  if (/GSTR|GSTIN|HSN|CGST|SGST|IGST|TAXABLE/.test(upper) && !/26AS|FORM\s*16/.test(upper)) {
-    detectedDocType = 'GST_JSON_REGISTER';
-    targetSuite = 'gst';
-  } else if (/FORM\s*16A|NON-SALARY|SECTION\s*194/.test(upper) && /CERTIFICATE NO/.test(upper)) {
-    detectedDocType = 'Form16A';
-    targetSuite = 'incometax';
-  } else if (/FORM\s*(?:NO\.?\s*)?16\b|PART\s*A.*PART\s*B|SECTION\s*17\(1\)|16\(IA\)/.test(upper)) {
-    detectedDocType = 'Form16';
-    targetSuite = 'incometax';
-  } else if (/FORM\s*26AS|ANNUAL TAX STATEMENT|PART\s*A.*DEDUCTOR/.test(upper)) {
-    detectedDocType = 'Form26AS';
-    targetSuite = 'incometax';
-  } else if (/TAXPAYER INFORMATION SUMMARY|\bTIS\b.*PROCESSED VALUE/.test(upper)) {
-    detectedDocType = 'TIS';
-    targetSuite = 'incometax';
-  } else if (/ANNUAL INFORMATION STATEMENT|\bAIS\b|SFT-0\d\d/.test(upper)) {
-    detectedDocType = 'AIS';
-    targetSuite = 'incometax';
-  } else if (/CHALLAN\s*(?:NO|280)|ITNS\s*280|BSR CODE/.test(upper)) {
-    detectedDocType = 'TaxChallan';
-    targetSuite = 'incometax';
-  } else if (/INTEREST CERTIFICATE|SAVINGS INTEREST|FIXED DEPOSIT INTEREST|HOUSING LOAN.*24\(B\)/.test(upper)) {
-    detectedDocType = 'InterestCertificate';
-    targetSuite = 'incometax';
-  } else if (/CAPITAL GAIN|STCG|LTCG|BROKER P&L|DEMAT HOLDING/.test(upper)) {
-    detectedDocType = 'CapitalGainsStatement';
-    targetSuite = 'incometax';
-  } else if (/ITR[-_ ]?[1-7U]|ACKNOWLEDGEMENT|GROSS TOTAL INCOME|SECTION 80C/.test(upper)) {
-    detectedDocType = 'ITR_1961';
-    targetSuite = 'incometax';
-  } else if (/24Q|26Q|27Q|TRACES|DEDUCTOR|DEDUCTEE/.test(upper)) {
-    detectedDocType = 'TDS_RPU_FVU_CSV';
-    targetSuite = 'tds';
-  } else if (/IFSC|NEFT|RTGS|IMPS|UPI|CLOSING BALANCE|OPENING BALANCE|BANK STATEMENT|WITHDRAWAL|DEPOSIT/.test(upper)) {
-    detectedDocType = 'BankStatement';
-    targetSuite = 'banking';
-  } else if (/TRIAL BALANCE|PROFIT.*LOSS|BALANCE SHEET|SUNDRY DEBTORS|LEDGER|VOUCHER|TALLY/.test(upper)) {
-    detectedDocType = 'TALLY_XML';
-    targetSuite = 'accounting';
-  }
+  const { detectedDocType, targetSuite } = detectDomainCategoryServerFallback(upper, params.suiteHint);
 
   const lines = raw
     .split(/\r?\n/)
     .map((l) => l.trim())
-    .filter((l) => l.length > 2)
-    .slice(0, 120);
+    .filter((l) => l.length > 2);
 
   const rows: Array<Record<string, string | number>> = [];
   for (const line of lines) {
@@ -415,7 +427,7 @@ function extractUniversalDocumentDeterministicFallback(params: {
         .replace(dateM ? dateM[0] : '', '')
         .replace(/\s+/g, ' ')
         .trim()
-        .slice(0, 160);
+        .slice(0, 180);
       const isCredit = /\bCR\b|CREDIT|RECEIPT|DEPOSIT|INTEREST|DIVIDEND|SALARY/i.test(line);
       const isDebit = /\bDR\b|DEBIT|WITHDRAWAL|PAYMENT/i.test(line);
       const primaryAmt = amounts[0] || 0;
@@ -437,6 +449,38 @@ function extractUniversalDocumentDeterministicFallback(params: {
     }
   }
 
+  const semanticDisambiguations: Array<{
+    term: string;
+    distinction: string;
+    resolvedMeaning: string;
+    confidence: 'High' | 'Medium' | 'Low';
+  }> = [];
+  if (/CREDITED|PAID/.test(upper) && /TDS|DEDUCTED|DEPOSITED/.test(upper)) {
+    semanticDisambiguations.push({
+      term: 'TDS Deducted vs Deposited / Paid vs Credited',
+      distinction: 'Separates accrual/credit entries and deducted tax from actual challan deposit',
+      resolvedMeaning: 'Preserves Tax Deducted and TDS Deposited separately without silent merging',
+      confidence: 'High',
+    });
+  }
+  if (/TAXABLE\s*VALUE|CGST|SGST|IGST/.test(upper)) {
+    semanticDisambiguations.push({
+      term: 'GST vs Taxable Value',
+      distinction: 'Separates GST components (IGST/CGST/SGST) from base Taxable Value',
+      resolvedMeaning: 'Invoice base value isolated from GST input/output tax amounts',
+      confidence: 'High',
+    });
+  }
+  if (/\bUSD\b|\bEUR\b|\bGBP\b|\bAED\b|\bSGD\b/.test(upper)) {
+    semanticDisambiguations.push({
+      term: 'Foreign Currency vs INR',
+      distinction: 'Preserves original foreign currency values separate from INR conversion',
+      resolvedMeaning: 'Requires explicit SBI TT Buying Rate before INR conversion',
+      confidence: 'Medium',
+    });
+  }
+
+  const unreadableRatio = raw.length > 0 ? (raw.match(/[^\x20-\x7E\r\n\t₹]/g) || []).length / raw.length : 0;
   return {
     detectedDocType,
     targetSuite,
@@ -445,11 +489,20 @@ function extractUniversalDocumentDeterministicFallback(params: {
     detectedGstin: gstinMatch?.[1] || '',
     detectedPeriod: fyMatch?.[1]?.replace('/', '-') || '',
     detectedAy: ayMatch?.[1]?.replace('/', '-') || '',
-    extractedText: raw.slice(0, 8000),
+    extractedText: raw.slice(0, 16000),
     summary: `Text-layer extraction completed for ${params.fileName}: ${rows.length} structured row(s) detected${
       panMatch?.[1] ? ` · PAN ${panMatch[1]}` : ''
     }${gstinMatch?.[1] ? ` · GSTIN ${gstinMatch[1]}` : ''}${tanMatch?.[1] ? ` · TAN ${tanMatch[1]}` : ''}.`,
     rows,
+    ocrQualityMetrics: {
+      isLowQualityScan: raw.length < 30 || unreadableRatio > 0.18,
+      rotationHintDeg: 0,
+      handwritingDetected: false,
+      stampOrSignatureDetected: /SIGN|STAMP|SEAL|PROPRIETOR|PARTNER|DIRECTOR|CHARTERED/i.test(raw),
+      ocrMethod: 'Native Text Layer Parser',
+      qualityNotes: unreadableRatio > 0.18 ? ['High non-ASCII noise ratio detected in extracted text.'] : [],
+    },
+    semanticDisambiguations,
   };
 }
 
@@ -470,12 +523,25 @@ export async function extractUniversalDocumentWithAi(params: {
   extractedText: string;
   summary: string;
   rows: Array<Record<string, string | number>>;
+  ocrQualityMetrics?: {
+    isLowQualityScan: boolean;
+    rotationHintDeg: number;
+    handwritingDetected: boolean;
+    stampOrSignatureDetected: boolean;
+    ocrMethod: string;
+    qualityNotes: string[];
+  };
+  semanticDisambiguations?: Array<{
+    term: string;
+    distinction: string;
+    resolvedMeaning: string;
+    confidence: 'High' | 'Medium' | 'Low';
+  }>;
 }> {
   if (!process.env.GEMINI_API_KEY?.trim()) {
     if (params.textSnippet && params.textSnippet.trim().length > 0) {
       return extractUniversalDocumentDeterministicFallback(params);
     }
-    // Triggers clear 503 if binary scan has no text layer and no API key
     getAiClient();
   }
   const ai = getAiClient();
@@ -489,18 +555,29 @@ export async function extractUniversalDocumentWithAi(params: {
     });
   }
   const safeDocSnippet = params.textSnippet
-    ? wrapUntrustedAiInput(params.fileName, sanitizeTextForAi(params.textSnippet).sanitizedText, 24000)
+    ? wrapUntrustedAiInput(params.fileName, sanitizeTextForAi(params.textSnippet).sanitizedText, 28000)
     : '';
   parts.push({
-    text: `Extract structured Indian tax, accounting, and compliance data from this uploaded document (${sanitizeTextForAi(params.fileName).sanitizedText}).
+    text: `Extract structured Indian tax, GST, TDS/TCS, accounting, audit, payroll, corporate/ROC, or foreign DTAA data from this uploaded document (${sanitizeTextForAi(params.fileName).sanitizedText}).
 Target suite hint: ${params.suiteHint || 'Auto-detect'}.
-Document Type Identification (set detectedDocType accurately to one of these when applicable):
-- AIS, TIS, Form26AS, Form16, Form16A, ITR_1961, TaxChallan, InterestCertificate, CapitalGainsStatement, BankStatement, SalarySlip, InvestmentProof, ForeignIncomeFTC, GST_JSON_REGISTER, TALLY_XML, Financial / Tax Document.
-Rules:
-- Read all visible text, tables, Form 26AS Part A/B/C/D/E rows, AIS SFT/TDS lines (distinguish Reported vs Modified vs Feedback), TIS Processed/Derived figures, Form 16 Part A/B salary & tax breakups, Form 16A certificates, bank statements, interest/dividend certificates, broker P&L, or tax challans faithfully.
+Document Type Identification (set detectedDocType accurately when applicable):
+- Domain A Income Tax: AIS, TIS, Form26AS, Form168, Form16, Form16A, ITR_1961, TaxChallan, InterestCertificate, CapitalGainsStatement, SalarySlip, InvestmentProof
+- Domain B GST: GSTRegistration, GSTR1, GSTR2B, GSTR3B, GSTR9, EInvoice, GSTChallan, GSTStatement
+- Domain C TDS/TCS: TdsFvuReturn, ConsolidatedFile, JustificationReport, LdcCertificate, TdsInvoice, Form130..Form144
+- Domain D Accounting/Banking: BankStatement, TrialBalance, FinancialStatements, TallyXmlErp, FixedAssetRegister, LoanSchedule
+- Domain E Audit/Corporate: Audit3CD, PartnershipDeed, McaRocFiling, ShareholdingRegister
+- Domain F Payroll: PayrollRegister
+- Domain G Foreign/DTAA: ForeignIncomeFTC
+
+Layer B Visual/OCR Quality Rules:
+- Assess scan quality (isLowQualityScan), orientation needed (rotationHintDeg: 0/90/180/270), handwritingDetected, stampOrSignatureDetected, and concise qualityNotes.
+
+Layer C Semantic Disambiguation Rules:
+- Strictly distinguish: paid vs credited, gross vs taxable salary, TDS deducted vs TDS deposited, invoice date vs payment date, GST vs taxable value, turnover vs net profit, opening vs closing balance, original entry vs reversal, gross vs net interest, book vs tax depreciation, and foreign currency vs INR (preserve original currency; NEVER silently convert without an explicit documented FX rate).
 - Never fabricate entries or guess unreadable PAN/TAN/GSTIN numbers (leave empty string if absent).
 - Extract both Financial Year (detectedPeriod, e.g. 2025-26) and Assessment Year (detectedAy, e.g. 2026-27) if present.
-- In 'rowsJson', serialize a JSON array of row objects using consistent keys: originalDescription (exact verbatim narration/line), interpretedDescription (clear semantic explanation), transactionCategory (e.g. Salary Income, Interest Income, Dividend Income, Capital Gains, TDS Credit, Advance/Self-Assessment Tax, Deduction 80C/80D/80G, Housing Loan 24(b), Other), reportingEntity (bank/employer/deductor name), amount (number), tdsAmount (number), date (YYYY-MM-DD), sectionCode (e.g. 192, 194A, 194J, 80C), and taxApplicableCategory.
+- In 'rowsJson', serialize a JSON array of row objects using consistent keys: originalDescription, interpretedDescription, transactionCategory, reportingEntity, amount (number), tdsAmount (number), date (YYYY-MM-DD), sectionCode, taxApplicableCategory.
+- In 'disambiguationsJson', serialize a JSON array of objects: { term, distinction, resolvedMeaning, confidence }.
 ${safeDocSnippet ? `\nText snippet:\n${safeDocSnippet}` : ''}`,
   });
 
@@ -510,7 +587,7 @@ ${safeDocSnippet ? `\nText snippet:\n${safeDocSnippet}` : ''}`,
       contents: [{ role: 'user', parts }],
       config: {
         systemInstruction:
-          'You are an Indian Chartered Accountancy OCR & structured document extraction engine. Extract faithfully from the supplied PDF/image without hallucination, keeping original descriptions verbatim.',
+          'You are an Indian Chartered Accountancy OCR, Layout Analysis & Semantic Understanding engine. Extract faithfully from PDFs, scans, images, and spreadsheets without hallucination or fabricated numbers.',
         thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
         responseMimeType: 'application/json',
         responseSchema: {
@@ -525,6 +602,12 @@ ${safeDocSnippet ? `\nText snippet:\n${safeDocSnippet}` : ''}`,
             detectedAy: { type: Type.STRING },
             extractedText: { type: Type.STRING },
             summary: { type: Type.STRING },
+            isLowQualityScan: { type: Type.BOOLEAN },
+            rotationHintDeg: { type: Type.NUMBER },
+            handwritingDetected: { type: Type.BOOLEAN },
+            stampOrSignatureDetected: { type: Type.BOOLEAN },
+            qualityNotes: { type: Type.ARRAY, items: { type: Type.STRING } },
+            disambiguationsJson: { type: Type.STRING },
             rowsJson: {
               type: Type.STRING,
               description:
@@ -557,6 +640,27 @@ ${safeDocSnippet ? `\nText snippet:\n${safeDocSnippet}` : ''}`,
     } catch {
       rows = [];
     }
+    let semanticDisambiguations: Array<{
+      term: string;
+      distinction: string;
+      resolvedMeaning: string;
+      confidence: 'High' | 'Medium' | 'Low';
+    }> = [];
+    try {
+      const rawDisamb = JSON.parse(String(parsed.disambiguationsJson || '[]'));
+      if (Array.isArray(rawDisamb)) {
+        semanticDisambiguations = rawDisamb
+          .filter((d) => d && typeof d === 'object' && d.term)
+          .map((d) => ({
+            term: String(d.term),
+            distinction: String(d.distinction || ''),
+            resolvedMeaning: String(d.resolvedMeaning || ''),
+            confidence: d.confidence === 'High' || d.confidence === 'Low' ? d.confidence : 'Medium',
+          }));
+      }
+    } catch {
+      semanticDisambiguations = [];
+    }
 
     return {
       detectedDocType: String(parsed.detectedDocType || 'Financial / Tax Document'),
@@ -569,6 +673,15 @@ ${safeDocSnippet ? `\nText snippet:\n${safeDocSnippet}` : ''}`,
       extractedText: String(parsed.extractedText || ''),
       summary: String(parsed.summary || 'Extracted document data staged for human verification.'),
       rows,
+      ocrQualityMetrics: {
+        isLowQualityScan: Boolean(parsed.isLowQualityScan),
+        rotationHintDeg: Number(parsed.rotationHintDeg) || 0,
+        handwritingDetected: Boolean(parsed.handwritingDetected),
+        stampOrSignatureDetected: Boolean(parsed.stampOrSignatureDetected),
+        ocrMethod: params.base64Data ? 'Gemini Vision OCR + Semantic Engine' : 'Gemini Semantic Text Engine',
+        qualityNotes: Array.isArray(parsed.qualityNotes) ? parsed.qualityNotes.map(String) : [],
+      },
+      semanticDisambiguations,
     };
   } catch (err) {
     if (params.textSnippet && params.textSnippet.trim().length > 0) {

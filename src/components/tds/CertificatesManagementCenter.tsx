@@ -35,6 +35,7 @@ import {
   validateCertificatePeriodLock,
 } from '../../utils/tdsCertificateEngine';
 import { uploadFileToServerVault } from '../../utils/fileVaultClient';
+import { registerRecognizedUploadIntoState } from '../../utils/documentRepositoryEngine';
 import { useUiFeedback } from '../UiFeedback';
 
 interface Props {
@@ -272,6 +273,27 @@ export const CertificatesManagementCenter: React.FC<Props> = ({
       for (const rec of parsed.records) {
         onAddCertificate(rec);
       }
+      const firstRec = parsed.records[0];
+      onMutateState?.((prev) =>
+        registerRecognizedUploadIntoState(prev, {
+          fileName: file.name,
+          mimeType: file.type || 'application/octet-stream',
+          bytes,
+          serverFileId: vaultFileId,
+          originSuiteId: 'tds',
+          sourceUploader: 'TDS/TCS Certificate Manager',
+          clientCodeHint: firstRec?.code && firstRec.code !== 'GENERAL' ? firstRec.code : undefined,
+          fyHint: firstRec?.fy || ui.fy,
+          actorName,
+          actorUserId: currentUser?.id,
+          hints: {
+            tan: firstRec?.deductorTan || undefined,
+            pan: firstRec?.deducteePan || undefined,
+            entityName: firstRec?.deductorName || undefined,
+          },
+          remarks: `Extracted ${parsed.records.length} certificate(s) (${firstRec?.certType || 'TDS'})`,
+        }).nextState
+      );
       feedback.notify(
         'Certificates Extracted',
         'success',

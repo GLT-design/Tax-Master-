@@ -62,6 +62,7 @@ import { validateClientComplianceIdentity } from '../utils/validationEngine';
 import { rollbackUniversalImportBatch } from '../utils/universalImportEngine';
 import { CentralizedClientMasterWorkspace } from './clientMaster/CentralizedClientMasterWorkspace';
 import { MasterDocumentRepositoryWorkspace } from './clientMaster/MasterDocumentRepositoryWorkspace';
+import { MasterDataGovernanceWorkspace } from './utilities/MasterDataGovernanceWorkspace';
 import { UserGovernanceCentre } from './admin/UserGovernanceCentre';
 import { DocumentBookmarkNavigator } from './utilities/DocumentBookmarkNavigator';
 import { getAuraCardProps } from '../utils/aura3d';
@@ -383,19 +384,22 @@ export const CommonUtilitiesWorkspace: React.FC<CommonUtilitiesWorkspaceProps> =
         activeId={activeTab}
         onSelect={onChangeTab}
         items={[
-          { id: 'welcome', label: 'Utilities Home', icon: <LayoutDashboard className="w-3.5 h-3.5" /> },
-          { id: 'clients', label: `Client Master (${clients.length})`, icon: <Users className="w-3.5 h-3.5" /> },
-          { id: 'vault', label: `Records Vault (${docs.length})`, icon: <FileArchive className="w-3.5 h-3.5" /> },
-          { id: 'backup', label: 'Backup & Restore', icon: <Database className="w-3.5 h-3.5" /> },
-          { id: 'dsc', label: `DSC Maintenance (${dscTokens.length})`, icon: <KeyRound className="w-3.5 h-3.5" /> },
-          { id: 'users', label: `Admin Governance Centre (${appUsers.length})`, icon: <Shield className="w-3.5 h-3.5" /> },
-          { id: 'settings', label: 'Firm & Settings', icon: <Settings className="w-3.5 h-3.5" /> },
-          { id: 'maintenance', label: 'Due Dates & Diagnostics', icon: <Sliders className="w-3.5 h-3.5" /> },
-          { id: 'checklists', label: `Compliance Checklist (${(state.complianceChecklists || []).length})`, icon: <ListChecks className="w-3.5 h-3.5" /> },
-          { id: 'shared', label: 'Audit / ROC / Connect', icon: <ClipboardCheck className="w-3.5 h-3.5" /> },
-          { id: 'cloud_sync', label: 'Firebase Cloud Sync', icon: <Cloud className="w-3.5 h-3.5" /> },
+          { id: 'welcome', group: 'Practice & Masters', label: 'Utilities Home', icon: <LayoutDashboard className="w-3.5 h-3.5" /> },
+          { id: 'clients', group: 'Practice & Masters', label: 'Client Master', badge: clients.length, icon: <Users className="w-3.5 h-3.5" /> },
+          { id: 'master_data', group: 'Practice & Masters', label: '20 Governance Masters', badge: (state.masterDataRecords || []).length, icon: <Database className="w-3.5 h-3.5" /> },
+          { id: 'checklists', group: 'Practice & Masters', label: 'Compliance Checklist', badge: (state.complianceChecklists || []).length, icon: <ListChecks className="w-3.5 h-3.5" /> },
+
+          { id: 'vault', group: 'Vault, Backup & DSC', label: 'Records Vault', badge: docs.length, icon: <FileArchive className="w-3.5 h-3.5" /> },
+          { id: 'backup', group: 'Vault, Backup & DSC', label: 'Backup & Restore', icon: <Database className="w-3.5 h-3.5" /> },
+          { id: 'dsc', group: 'Vault, Backup & DSC', label: 'DSC Maintenance', badge: dscTokens.length, icon: <KeyRound className="w-3.5 h-3.5" /> },
+          { id: 'maintenance', group: 'Vault, Backup & DSC', label: 'Due Dates & Diagnostics', icon: <Sliders className="w-3.5 h-3.5" /> },
+
+          { id: 'users', group: 'Governance & Cloud Sync', label: 'Admin Governance', badge: appUsers.length, icon: <Shield className="w-3.5 h-3.5" /> },
+          { id: 'settings', group: 'Governance & Cloud Sync', label: 'Firm & Settings', icon: <Settings className="w-3.5 h-3.5" /> },
+          { id: 'shared', group: 'Governance & Cloud Sync', label: 'Audit / ROC / Connect', icon: <ClipboardCheck className="w-3.5 h-3.5" /> },
+          { id: 'cloud_sync', group: 'Governance & Cloud Sync', label: 'Firebase Cloud Sync', icon: <Cloud className="w-3.5 h-3.5" /> },
           ...(isAdminUser(props.currentUser)
-            ? [{ id: 'support', label: 'Client Support Desk', icon: <LifeBuoy className="w-3.5 h-3.5" /> }]
+            ? [{ id: 'support', group: 'Governance & Cloud Sync', label: 'Client Support Desk', icon: <LifeBuoy className="w-3.5 h-3.5" /> }]
             : []),
         ]}
         rightActions={
@@ -404,7 +408,7 @@ export const CommonUtilitiesWorkspace: React.FC<CommonUtilitiesWorkspaceProps> =
               <button
                 type="button"
                 onClick={props.onOpenUpdateCenter}
-                className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0f2145] hover:bg-[#162d59] text-white font-bold text-xs cursor-pointer whitespace-nowrap"
+                className="min-h-[32px] inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#0f2145] hover:bg-[#162d59] text-white font-bold text-xs cursor-pointer whitespace-nowrap"
               >
                 <RefreshCw className="w-3.5 h-3.5 text-[#d4af37]" />
                 <span>Update Center {props.pendingUpdatesCount ? `(${props.pendingUpdatesCount})` : ''}</span>
@@ -413,7 +417,7 @@ export const CommonUtilitiesWorkspace: React.FC<CommonUtilitiesWorkspaceProps> =
             <button
               type="button"
               onClick={() => props.onOpenPrintPreview('firm')}
-              className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#d4af37] hover:bg-[#e5c158] text-slate-950 font-bold text-xs cursor-pointer whitespace-nowrap"
+              className="min-h-[32px] inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#d4af37] hover:bg-[#e5c158] text-slate-950 font-bold text-xs cursor-pointer whitespace-nowrap"
             >
               <Printer className="w-3.5 h-3.5" /> Print Firm Profile
             </button>
@@ -610,6 +614,16 @@ export const CommonUtilitiesWorkspace: React.FC<CommonUtilitiesWorkspaceProps> =
         />
       )}
 
+      {/* 2B. 20 GOVERNANCE MASTERS */}
+      {activeTab === 'master_data' && (
+        <MasterDataGovernanceWorkspace
+          state={state}
+          currentUser={props.currentUser}
+          onUpdateState={(updater, auditSummary) => props.onUpdateState?.(updater, auditSummary)}
+          onNotify={notify}
+        />
+      )}
+
       {/* 3. MASTER DATA & DOCUMENT REPOSITORY */}
       {activeTab === 'vault' && (
         <MasterDocumentRepositoryWorkspace
@@ -621,7 +635,13 @@ export const CommonUtilitiesWorkspace: React.FC<CommonUtilitiesWorkspaceProps> =
       )}
 
       {/* 3B. DOCUMENT BOOKMARK NAVIGATOR (PDF & DOCX/DOC) */}
-      {activeTab === 'bookmark_nav' && <DocumentBookmarkNavigator />}
+      {activeTab === 'bookmark_nav' && (
+        <DocumentBookmarkNavigator
+          state={state}
+          currentUser={props.currentUser}
+          onUpdateState={(updater) => props.onUpdateState?.(updater)}
+        />
+      )}
 
       {/* 4. BACKUP & RESTORE WITH SHA-256 & OPTIONAL AES-GCM */}
       {activeTab === 'backup' && (

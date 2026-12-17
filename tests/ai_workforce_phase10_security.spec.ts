@@ -13,6 +13,16 @@ import {
 import { AiWorkforceStore } from '../server/aiWorkforceStore';
 import type { AppUser, ClientMaster } from '../src/types';
 import { createFullSuiteAccess } from '../src/utils/accessGovernanceEngine';
+import {
+  buildCloudAiAssignmentFields,
+  buildCloudAiAuditLogFields,
+  buildCloudAiCalcTraceFields,
+  buildCloudAiExceptionFields,
+  buildCloudAiPolicyFields,
+  buildCloudAiWorkingPaperFields,
+  buildCloudAiWorkforceWorkspaceFields,
+  getAiWorkforceWorkspaceId,
+} from '../src/utils/aiWorkforceCloudHelpers';
 
 let passed = 0;
 
@@ -378,6 +388,172 @@ async function runTests() {
     } finally {
       server.close();
       fs.rmSync(tmpDataDir, { recursive: true, force: true });
+    }
+  });
+
+  await test('AI Workforce Cloud Sync builders & firestore.rules enforce blueprint schemas and 8-pillar isolation', () => {
+    const ownerId = 'uid-partner-123';
+    const wsId = getAiWorkforceWorkspaceId(ownerId);
+    assert.match(wsId, /^[a-zA-Z0-9_\-]+$/);
+
+    const ws = buildCloudAiWorkforceWorkspaceFields({
+      ownerId,
+      workspaceId: wsId,
+      firmName: 'Test CA Firm',
+      assignmentsCount: -3,
+      workingPapersCount: 4,
+      openExceptionsCount: 2,
+      updatedBy: 'Partner',
+    });
+    assert.equal(ws.assignmentsCount, 0);
+    assert.equal(ws.workingPapersCount, 4);
+
+    const asg = buildCloudAiAssignmentFields(
+      {
+        id: 'asg 001/test',
+        clientCode: 'C001',
+        clientName: 'Alpha Corp',
+        fy: '2026-27',
+        ay: '2027-28',
+        governingItAct: 'ACT_2025',
+        instruction: 'Check Sec 44AB',
+        autonomyLevel: 2,
+        departmentsDispatched: ['D_TAX_AUDIT'],
+        status: 'Awaiting Human Review',
+        approvalStage: 'AI_QUALITY_CHECK',
+        requestedByUserId: 'usr-admin-1',
+        requestedByUserName: 'Partner',
+        consolidatedReportMarkdown: 'Report summary',
+        conflictSummary: [],
+        missingInformation: [],
+        workingPaperIds: [],
+        exceptionIds: [],
+        calculationTraceIds: [],
+        createdAt: '2026-04-01T00:00:00.000Z',
+        updatedAt: '2026-04-01T00:00:00.000Z',
+      },
+      ownerId,
+      wsId
+    );
+    assert.match(asg.assignmentId, /^[a-zA-Z0-9_\-]+$/);
+    assert.equal(asg.payload.governingItAct, 'ACT_2025');
+
+    const wp = buildCloudAiWorkingPaperFields(
+      {
+        id: 'wp-1',
+        assignmentId: asg.assignmentId,
+        clientCode: 'C001',
+        fy: '2026-27',
+        department: 'D_TAX_AUDIT',
+        title: 'Tax Audit 44AB WP',
+        governingAct: 'ACT_2025',
+        version: 1,
+        proceduresPerformed: [],
+        findingsSummary: 'All checked',
+        conclusion: 'Clean',
+        sections: [],
+        evidenceDocIds: [],
+        calculationTraceIds: [],
+        exceptionIds: [],
+        approvalStage: 'AI_QUALITY_CHECK',
+        preparedBy: 'AI Agent',
+        createdAt: '2026-04-01T00:00:00.000Z',
+        updatedAt: '2026-04-01T00:00:00.000Z',
+      },
+      ownerId,
+      wsId
+    );
+    assert.equal(wp.payload.authorizedBy, undefined);
+
+    const ex = buildCloudAiExceptionFields(
+      {
+        id: 'ex-1',
+        assignmentId: asg.assignmentId,
+        clientCode: 'C001',
+        fy: '2026-27',
+        department: 'D_TAX_AUDIT',
+        title: 'Cash payment > 10k',
+        description: 'Sec 40A(3)',
+        riskLevel: 'High',
+        statutoryProvision: 'Sec 40A(3)',
+        exposureAmount: -500,
+        recommendedAction: 'Verify bank voucher',
+        resolutionStatus: 'Open',
+        createdAt: '2026-04-01T00:00:00.000Z',
+      },
+      ownerId,
+      wsId
+    );
+    assert.equal(ex.payload.exposureAmount, 0);
+
+    const tr = buildCloudAiCalcTraceFields(
+      {
+        id: 'tr-1',
+        assignmentId: asg.assignmentId,
+        clientCode: 'C001',
+        fy: '2026-27',
+        governingAct: 'ACT_2025',
+        metricKey: 'cash_ratio',
+        metricLabel: 'Cash %',
+        deterministicEngineRef: 'auditEngine',
+        statutoryProvision: 'Sec 44AB',
+        formulaDescription: 'cash / receipts',
+        sourceDocIds: [],
+        inputs: {},
+        steps: [],
+        finalValue: '2.5%',
+        ruleVersion: 'v1',
+        validatedByQualityControl: true,
+        computedAt: '2026-04-01T00:00:00.000Z',
+      },
+      ownerId,
+      wsId
+    );
+    assert.ok(tr.payload.traceJson.length >= 2 && tr.payload.traceJson.length <= 16000);
+
+    const log = buildCloudAiAuditLogFields(
+      {
+        id: 'log-1',
+        timestamp: '2026-04-01T00:00:00.000Z',
+        userId: 'usr-admin-1',
+        userName: 'Partner',
+        userRole: 'Super Admin',
+        department: 'MASTER',
+        action: 'ORCHESTRATE',
+        outcome: 'Completed',
+        summary: 'Completed orchestration',
+      },
+      ownerId,
+      wsId
+    );
+    assert.equal(log.payload.outcome, 'Completed');
+
+    const pol = buildCloudAiPolicyFields(
+      {
+        defaultMaxAutonomyLevel: 3,
+        requirePartnerStage4SignOff: true,
+        redactPiiBeforeModel: true,
+        dailyFirmTokenBudget: 1000,
+        updatedAt: '2026-04-01T00:00:00.000Z',
+        updatedBy: 'Partner',
+      },
+      ownerId,
+      wsId
+    );
+    assert.equal(pol.payload.dailyFirmTokenBudget, 10000);
+
+    const rulesText = fs.readFileSync(path.resolve(process.cwd(), 'firestore.rules'), 'utf-8');
+    for (const needle of [
+      'match /aiWorkforceWorkspaces/{workspaceId}',
+      'isValidCloudAiWorkforceWorkspace',
+      'match /assignments/{assignmentId}',
+      'match /workingPapers/{workingPaperId}',
+      'match /exceptions/{exceptionId}',
+      'match /calcTraces/{traceId}',
+      'match /auditLogs/{logId}',
+      'match /policies/{policyId}',
+    ]) {
+      assert.ok(rulesText.includes(needle), `Missing ${needle} in firestore.rules`);
     }
   });
 

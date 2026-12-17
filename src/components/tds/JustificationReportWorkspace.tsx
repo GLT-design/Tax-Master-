@@ -32,6 +32,7 @@ import {
 } from '../../utils/justificationReportEngine';
 import { uploadFileToServerVault } from '../../utils/fileVaultClient';
 import { hasSuiteFeaturePermission } from '../../utils/accessGovernanceEngine';
+import { registerRecognizedUploadIntoState } from '../../utils/documentRepositoryEngine';
 import { useUiFeedback } from '../UiFeedback';
 
 interface Props {
@@ -145,20 +146,39 @@ export const JustificationReportWorkspace: React.FC<Props> = ({
       setVolatilePwd('');
       setSelectedId(saved.id);
 
-      onMutateState((prev) => ({
-        ...prev,
-        justificationReports: [saved, ...(prev.justificationReports || [])],
-        auditLogs: [
-          {
-            id: uid(),
-            timestamp: new Date().toISOString(),
-            module: 'TDS Control' as const,
-            summary: `Imported TRACES Justification Report ${saved.fileName} (${saved.totalDefaults} defaults, ${money(saved.totalOutstandingAmount)}) by ${actorName}`,
-            code: saved.code,
+      onMutateState((prev) => {
+        const withJust: AppState = {
+          ...prev,
+          justificationReports: [saved, ...(prev.justificationReports || [])],
+          auditLogs: [
+            {
+              id: uid(),
+              timestamp: new Date().toISOString(),
+              module: 'TDS Control' as const,
+              summary: `Imported TRACES Justification Report ${saved.fileName} (${saved.totalDefaults} defaults, ${money(saved.totalOutstandingAmount)}) by ${actorName}`,
+              code: saved.code,
+            },
+            ...(prev.auditLogs || []),
+          ].slice(0, 200),
+        };
+        return registerRecognizedUploadIntoState(withJust, {
+          fileName: file.name,
+          mimeType: file.type || 'application/octet-stream',
+          bytes,
+          serverFileId: vaultFileId,
+          originSuiteId: 'tds',
+          sourceUploader: 'TRACES Justification Report',
+          clientCodeHint: saved.code && saved.code !== 'GENERAL' ? saved.code : undefined,
+          fyHint: saved.fy || ui.fy,
+          actorName,
+          actorUserId: currentUser?.id,
+          hints: {
+            tan: saved.tan || undefined,
+            entityName: saved.deductorName || undefined,
           },
-          ...(prev.auditLogs || []),
-        ].slice(0, 200),
-      }));
+          remarks: `TRACES Justification (${saved.totalDefaults} defaults)`,
+        }).nextState;
+      });
 
       feedback.notify(
         'Justification Report Parsed',

@@ -40,7 +40,10 @@ import {
 import { UnifiedEmailOfficePanel } from './UnifiedEmailOfficePanel';
 import { GoogleSheetsWorkbenchPanel } from '../accounting/GoogleSheetsWorkbenchPanel';
 import { GoogleWorkspaceHubPanel } from './GoogleWorkspaceHubPanel';
+import { CentralPracticeManagerPanel } from './CentralPracticeManagerPanel';
 import { unpackSuiteFiles } from '../../utils/suiteUploadKit';
+import { uploadFileToServerVault } from '../../utils/fileVaultClient';
+import { registerRecognizedUploadIntoState } from '../../utils/documentRepositoryEngine';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -50,6 +53,7 @@ import {
   Briefcase,
   Calculator,
   CheckCircle2,
+  CloudUpload,
   Download,
   FileSpreadsheet,
   FileText,
@@ -67,8 +71,11 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { auth } from '../../firebase';
+import { syncLiveAiWorkforceToCloud } from '../../services/aiWorkforceCloudSync';
 
 export type AiCommandCenterTab =
+  | 'practice_manager'
   | 'assistant'
   | 'directory'
   | 'assignments'
@@ -83,6 +90,7 @@ interface AiWorkforceCommandCenterProps {
   currentUser: AppUser | null;
   fullPage?: boolean;
   initialTab?: AiCommandCenterTab;
+  onMutateState?: (updater: (prev: AppState) => AppState) => void;
   onBackToDashboard?: () => void;
   onOpenSuite?: (suite: ManagedSuiteId, subTab?: string) => void;
   onNotify?: (msg: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
@@ -321,7 +329,8 @@ export const AiWorkforceCommandCenter: React.FC<AiWorkforceCommandCenterProps> =
   state,
   currentUser,
   fullPage = false,
-  initialTab = 'assistant',
+  initialTab = 'practice_manager',
+  onMutateState,
   onBackToDashboard,
   onOpenSuite,
   onNotify,
@@ -404,6 +413,7 @@ export const AiWorkforceCommandCenter: React.FC<AiWorkforceCommandCenterProps> =
   const [regAuthority, setRegAuthority] = useState('ALL');
   const [regReport, setRegReport] = useState<DeptJRegulatoryIntelReport | null>(null);
   const [regBusy, setRegBusy] = useState(false);
+  const [syncingAiCloud, setSyncingAiCloud] = useState(false);
 
   const access = useMemo(() => resolveUserAiWorkforceAccess(currentUser), [currentUser]);
   const userIsAdmin = isAdminUser(currentUser);
@@ -587,10 +597,6 @@ export const AiWorkforceCommandCenter: React.FC<AiWorkforceCommandCenterProps> =
 
   const handleUploadDocumentsBatch = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
-    if (!clientCode || clientCode === 'GENERAL') {
-      onNotify?.('Select a specific client before uploading documents for AI inspection.', 'warning');
-      return;
-    }
     setUploadingDocs(true);
     try {
       const { items, skipped } = await unpackSuiteFiles(files, { unpackZip: true });
@@ -598,6 +604,53 @@ export const AiWorkforceCommandCenter: React.FC<AiWorkforceCommandCenterProps> =
         onNotify?.(`Skipped ${s.fileName}: ${s.reason}`, 'warning');
       }
       if (items.length === 0) return;
+
+      const vaultIds = await Promise.all(
+        items.map(async (it) => {
+          try {
+            const vRes = await uploadFileToServerVault({
+              fileName: it.originalFileName,
+              mimeType: it.mimeType,
+              bytes: it.bytes,
+              suite: 'Common',
+              clientCode: clientCode && clientCode !== 'GENERAL' ? clientCode : 'GENERAL',
+              fy: fy || '2026-27',
+              remarks: 'CA360 AI Workforce Uploader',
+            });
+            return vRes.ok ? vRes.meta?.fileId : undefined;
+          } catch {
+            return undefined;
+          }
+        })
+      );
+
+      onMutateState?.((prev) => {
+        let next = prev;
+        items.forEach((it, idx) => {
+          next = registerRecognizedUploadIntoState(next, {
+            fileName: it.originalFileName,
+            mimeType: it.mimeType,
+            bytes: it.bytes,
+            sha256Hash: it.sha256Hash,
+            serverFileId: vaultIds[idx],
+            originSuiteId: 'utilities',
+            sourceUploader: 'CA360 AI Workforce Uploader',
+            clientCodeHint: clientCode && clientCode !== 'GENERAL' ? clientCode : undefined,
+            fyHint: fy,
+            actorName: currentUser?.name,
+            actorUserId: currentUser?.id,
+          }).nextState;
+        });
+        return next;
+      });
+
+      if (!clientCode || clientCode === 'GENERAL') {
+        onNotify?.(
+          `Recognized & archived ${items.length} file(s) into Master Repository & Client Master. Select a specific client to also run Dept H examination.`,
+          'info'
+        );
+        return;
+      }
 
       let totalAnalyzed = 0;
       let latestReport: DocIntelBatchReport | null = null;
@@ -766,6 +819,32 @@ export const AiWorkforceCommandCenter: React.FC<AiWorkforceCommandCenterProps> =
     setRegReport(res.report);
   };
 
+  const handleSyncAiCloud = async () => {
+    if (!auth.currentUser || !auth.currentUser.emailVerified) {
+      onNotify?.(
+        'Open Common Utilities → Firebase Cloud Sync and sign in with Google first to push AI Workforce data to Cloud.',
+        'warning'
+      );
+      return;
+    }
+    setSyncingAiCloud(true);
+    try {
+      const res = await syncLiveAiWorkforceToCloud({
+        firmName: state.firm?.name || 'TaxMaster Pro Practice',
+        actorName: currentUser?.name || auth.currentUser.displayName || 'Partner',
+        policyOverride: state.aiWorkforcePolicy || null,
+      });
+      onNotify?.(
+        `AI Workforce Cloud Synced: ${res.syncedAssignments} assignments, ${res.syncedWorkingPapers} working papers, ${res.syncedExceptions} exceptions, ${res.syncedCalcTraces} traces.`,
+        'success'
+      );
+    } catch (err: any) {
+      onNotify?.(err?.message || 'AI Workforce Cloud Sync failed.', 'error');
+    } finally {
+      setSyncingAiCloud(false);
+    }
+  };
+
   if (!access.enabled) {
     return (
       <div className="p-5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-900 space-y-2">
@@ -805,6 +884,19 @@ export const AiWorkforceCommandCenter: React.FC<AiWorkforceCommandCenterProps> =
                   L{access.maxAutonomyLevel} · Quota {workforceMeta.jobsToday}/{workforceMeta.dailyJobLimit}
                 </span>
               )}
+              <button
+                type="button"
+                disabled={syncingAiCloud}
+                onClick={() => void handleSyncAiCloud()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-[11px] font-bold cursor-pointer disabled:opacity-50"
+              >
+                {syncingAiCloud ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#f5d061]" />
+                ) : (
+                  <CloudUpload className="w-3.5 h-3.5 text-[#f5d061]" />
+                )}
+                <span>{syncingAiCloud ? 'Syncing AI Cloud...' : 'Sync AI Cloud'}</span>
+              </button>
               {onOpenSuite && (
                 <button
                   type="button"
@@ -921,13 +1013,14 @@ export const AiWorkforceCommandCenter: React.FC<AiWorkforceCommandCenterProps> =
       <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200">
         <div className="flex flex-wrap gap-1.5">
           {[
+            { id: 'practice_manager' as const, label: 'Central AI Practice Manager', icon: <Briefcase className="w-3.5 h-3.5 text-[#d4af37]" /> },
             { id: 'assistant' as const, label: 'Master AI Assistant', icon: <Bot className="w-3.5 h-3.5" /> },
             { id: 'directory' as const, label: 'AI Department Directory (16)', icon: <LayoutGrid className="w-3.5 h-3.5" /> },
-            { id: 'assignments' as const, label: `AI Assignment Dashboard (${assignments.length})`, icon: <ListChecks className="w-3.5 h-3.5" /> },
+            { id: 'assignments' as const, label: `AI Working Papers (${assignments.length})`, icon: <ListChecks className="w-3.5 h-3.5" /> },
             { id: 'email_office' as const, label: 'CA AI Office (Gmail & Outlook)', icon: <Mail className="w-3.5 h-3.5" /> },
             { id: 'sheets' as const, label: 'Google Sheets Sync', icon: <FileSpreadsheet className="w-3.5 h-3.5" /> },
             { id: 'workspace' as const, label: 'Google Workspace (Drive · Meet · Calendar · Slides)', icon: <HardDrive className="w-3.5 h-3.5" /> },
-            { id: 'practice' as const, label: 'Dept N Practice & SLA', icon: <Briefcase className="w-3.5 h-3.5" /> },
+            { id: 'practice' as const, label: 'Dept N Practice & SLA', icon: <Layers className="w-3.5 h-3.5" /> },
             { id: 'regulatory' as const, label: 'Dept J Regulatory Intel', icon: <Scale className="w-3.5 h-3.5" /> },
           ].map((m) => (
             <button
@@ -957,6 +1050,23 @@ export const AiWorkforceCommandCenter: React.FC<AiWorkforceCommandCenterProps> =
           </div>
         )}
       </div>
+
+      {/* VIEW 0: CENTRAL AI PRACTICE MANAGER (12 ENTERPRISE PANELS) */}
+      {activeTab === 'practice_manager' && (
+        <CentralPracticeManagerPanel
+          state={state}
+          currentUser={currentUser}
+          onMutateState={onMutateState}
+          onOpenSuite={onOpenSuite}
+          onDispatchToAiDepartment={(cCode, targetFy, prompt) => {
+            setClientCode(cCode);
+            setFy(targetFy);
+            setInstruction(prompt);
+            setActiveTab('assistant');
+          }}
+          onNotify={onNotify}
+        />
+      )}
 
       {/* VIEW 1: MASTER AI ASSISTANT */}
       {activeTab === 'assistant' && (

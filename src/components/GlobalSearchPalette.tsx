@@ -12,6 +12,10 @@ import {
   executeAuthorizedGlobalSearch,
   filterPermittedRecentRecords,
 } from '../utils/globalSearch';
+import {
+  executePracticeCommandQuery,
+  PracticeCommandResult,
+} from '../utils/practiceManagerEngine';
 import { isMacPlatform } from '../utils/keyboardShortcuts';
 import {
   ArrowRight,
@@ -21,6 +25,7 @@ import {
   Lock,
   Search,
   ShieldCheck,
+  Sparkles,
   X,
 } from 'lucide-react';
 
@@ -117,6 +122,15 @@ export const GlobalSearchPalette: React.FC<GlobalSearchPaletteProps> = ({
       limit: 60,
     });
   }, [state, currentUser, debouncedQuery, category]);
+
+  const practiceCommandResult: PracticeCommandResult | null = useMemo(() => {
+    if (!debouncedQuery.trim()) return null;
+    return executePracticeCommandQuery({
+      query: debouncedQuery,
+      state,
+      currentUser,
+    });
+  }, [debouncedQuery, state, currentUser]);
 
   const showRecent = Boolean(state.appSettings?.allowRecentlyAccessedSearch);
   const permittedRecents = useMemo(
@@ -259,6 +273,60 @@ export const GlobalSearchPalette: React.FC<GlobalSearchPaletteProps> = ({
 
         {/* Results Surface */}
         <div ref={listRef} className="flex-1 overflow-y-auto divide-y divide-slate-100 bg-white">
+          {practiceCommandResult && (
+            <div className="p-3.5 bg-[#f4f7fc] border-b border-slate-200 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-[#0f2145]">
+                  <Sparkles className="w-3.5 h-3.5 text-[#d4af37]" />
+                  <span>AI Practice Command: {practiceCommandResult.matchedCommand}</span>
+                </div>
+                <span className="text-[11px] font-mono text-slate-600">{practiceCommandResult.summary}</span>
+              </div>
+              {practiceCommandResult.rows.length > 0 && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                  {practiceCommandResult.rows.slice(0, 6).map((row) => (
+                    <button
+                      key={row.id}
+                      type="button"
+                      onClick={() => {
+                        const targetSuite: SuiteId =
+                          (row.suite as SuiteId) ||
+                          (practiceCommandResult.targetSuite as SuiteId) ||
+                          'welcome';
+                        onSelectResult({
+                          id: `cmd-${row.id}`,
+                          dedupeKey: `cmd-${row.id}`,
+                          title: row.title,
+                          recordType: 'Practice Command',
+                          clientCode: row.clientCode || 'ALL',
+                          maskedIdentifier: row.badge || '',
+                          fy: state.ui?.fy || '2026-27',
+                          description: row.subtitle,
+                          category: 'Suites',
+                          suiteId: targetSuite,
+                          suiteName: targetSuite.toUpperCase(),
+                          subTab: practiceCommandResult.targetTab,
+                          suiteLocked: false,
+                          score: 100,
+                        });
+                      }}
+                      className="text-left p-2 rounded-lg bg-white border border-slate-200 hover:border-[#0f2145] text-[11px] transition cursor-pointer"
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="font-bold text-[#0f2145] truncate">{row.title}</span>
+                        {row.badge && (
+                          <span className="px-1.5 py-0.5 rounded bg-slate-100 font-mono text-[10px] font-semibold text-slate-700 shrink-0">
+                            {row.badge}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-slate-500 truncate mt-0.5">{row.subtitle}</div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
           {!debouncedQuery.trim() ? (
             showingRecentsList ? (
               <div className="divide-y divide-slate-100">
@@ -305,14 +373,33 @@ export const GlobalSearchPalette: React.FC<GlobalSearchPaletteProps> = ({
                 })}
               </div>
             ) : (
-              <div className="px-6 py-10 text-center space-y-2">
+              <div className="px-6 py-8 text-center space-y-3">
                 <Search className="w-7 h-7 text-slate-300 mx-auto" />
                 <div className="text-sm font-bold text-slate-800">
-                  Authorized Quick Search &amp; Navigation
+                  Authorized Quick Search &amp; AI Practice Commands
                 </div>
                 <p className="text-xs text-slate-500 max-w-md mx-auto leading-relaxed">
-                  Type a partial Client Name, Client Code, masked/full PAN, TAN, GSTIN, Financial Year, TDS Form, GST Return, or Suite Name. Results strictly honor your role &amp; client access permissions.
+                  Type a partial Client Name, Code, PAN, TAN, GSTIN, Document, or try a natural-language Practice Command below:
                 </p>
+                <div className="flex flex-wrap items-center justify-center gap-1.5 pt-1">
+                  {[
+                    "Today's critical P0 assignments",
+                    'Unprocessed Form 168 / 26AS',
+                    'Pending TDS corrections',
+                    'GST awaiting filing',
+                    'Unresolved justification defaults',
+                    'Weekly practice report',
+                  ].map((cmd) => (
+                    <button
+                      key={cmd}
+                      type="button"
+                      onClick={() => setQuery(cmd)}
+                      className="px-2.5 py-1 rounded-md border border-slate-200 bg-slate-50 hover:border-[#0f2145] text-[11px] font-semibold text-[#0f2145] cursor-pointer"
+                    >
+                      {cmd}
+                    </button>
+                  ))}
+                </div>
               </div>
             )
           ) : searchOutput.items.length === 0 ? (

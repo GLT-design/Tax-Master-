@@ -79,6 +79,7 @@ interface TdsFvuReconciliationModuleProps {
     items: Array<{
       file: File;
       text: string;
+      bytes?: Uint8Array;
       options: {
         mode: 'replace' | 'merge' | 'reimport';
         replacesId?: string;
@@ -312,6 +313,7 @@ export const TdsFvuReconciliationModule: React.FC<TdsFvuReconciliationModuleProp
         unpackedItems.map(async (it) => ({
           file: it.file,
           text: decodeTextBufferSmart(it.bytes),
+          bytes: it.bytes,
           options: {
             mode: uploadMode,
             replacesId: uploadMode === 'reimport' ? reimportTargetId || resolvedFvu?.id : undefined,

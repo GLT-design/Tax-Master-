@@ -4,6 +4,7 @@ import jsPDF from 'jspdf';
 import { AppState } from '../types';
 import { determineGoverningTaxAct } from '../utils/statutoryTaxEngine';
 import { computeFinancialStatements } from '../utils/accountingEngine';
+import { computeFixedAssetScheduleSummary } from '../utils/fixedAssetDepreciationEngine';
 import { isOverdue, money } from '../utils/tds';
 import { useUiFeedback } from './UiFeedback';
 import {
@@ -69,23 +70,25 @@ export const MisSuiteWorkspace: React.FC<MisSuiteWorkspaceProps> = ({
     [state.ledgerAccounts, state.accountGroups, state.accountingVouchers, ui.fy, activeClient]
   );
 
-  // Fixed Asset Book vs IT Act Depreciation Aggregation
+  // Fixed Asset Book (Schedule II SLM) vs IT Act (Block WDV) Depreciation Aggregation
   const assetMetrics = useMemo(() => {
     const assets = (state.fixedAssets || []).filter(
       (a) => a.fy === ui.fy && (!activeClient || a.code === activeClient)
     );
-    let bookDep = 0;
-    let taxDep = 0;
-    assets.forEach((a) => {
-      const baseBooks = Math.max(0, a.openingWdvBooks + a.additions180Plus + a.additionsUnder180 - a.deletions);
-      bookDep += Math.round((baseBooks * a.bookDepRatePct) / 100);
-      const baseFullTax = Math.max(0, a.openingWdvTax + a.additions180Plus - a.deletions);
-      taxDep += Math.round((baseFullTax * a.taxDepRatePct) / 100 + (a.additionsUnder180 * a.taxDepRatePct * 0.5) / 100);
+    const gov = determineGoverningTaxAct({ fy: ui.fy, yearMode: ui.yearMode || 'fy', ty: ui.ty }).governingAct;
+    const summary = computeFixedAssetScheduleSummary({
+      assets,
+      fy: ui.fy,
+      governingAct: gov,
     });
-    const timingDiff = taxDep - bookDep;
-    const deferredTaxImpact = Math.round(Math.abs(timingDiff) * 0.25168);
-    return { count: assets.length, bookDep, taxDep, timingDiff, deferredTaxImpact };
-  }, [state.fixedAssets, ui.fy, activeClient]);
+    return {
+      count: summary.totals.assetCount,
+      bookDep: summary.totals.totalBookDepSlm,
+      taxDep: summary.totals.totalTaxDepWdv,
+      timingDiff: summary.totals.depreciationTimingDiff,
+      deferredTaxImpact: summary.totals.annualDeferredTaxImpact,
+    };
+  }, [state.fixedAssets, ui.fy, ui.yearMode, ui.ty, activeClient]);
 
   // Tax Computations & Effective Tax Rate Benchmark
   const taxAnalytics = useMemo(() => {

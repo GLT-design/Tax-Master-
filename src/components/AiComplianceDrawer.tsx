@@ -24,6 +24,7 @@ interface AiComplianceDrawerProps {
   onClose: () => void;
   state: AppState;
   currentUser?: AppUser | null;
+  onMutateState?: (updater: (prev: AppState) => AppState) => void;
 }
 
 const STARTER_PROMPTS = [
@@ -38,6 +39,7 @@ export const AiComplianceDrawer: React.FC<AiComplianceDrawerProps> = ({
   onClose,
   state,
   currentUser = null,
+  onMutateState,
 }) => {
   const { notify } = useUiFeedback();
   const [tab, setTab] = useState<'workforce' | 'qa' | 'audit'>('workforce');
@@ -243,6 +245,7 @@ export const AiComplianceDrawer: React.FC<AiComplianceDrawerProps> = ({
             <AiWorkforceCommandCenter
               state={state}
               currentUser={currentUser}
+              onMutateState={onMutateState}
               onNotify={(msg, type) => notify(msg, type)}
             />
           )}

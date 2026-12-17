@@ -86,6 +86,7 @@ export interface TrialBalanceRow {
   periodCr: number;
   closingDr: number;
   closingCr: number;
+  txnCount?: number;
 }
 
 export interface FinancialStatementsResult {
@@ -139,6 +140,7 @@ export function computeFinancialStatements(params: {
   vouchers: AccountingVoucher[];
   fy?: string;
   clientCode?: string;
+  approvedOnly?: boolean;
 }): FinancialStatementsResult {
   const groupMap = new Map((params.groups || []).map((g) => [g.id, g]));
   const filteredLedgers = (params.ledgers || []).filter((l) =>
@@ -146,7 +148,7 @@ export function computeFinancialStatements(params: {
   );
   const activeVouchers = (params.vouchers || []).filter(
     (v) =>
-      v.status !== 'Cancelled' &&
+      (params.approvedOnly ? v.status === 'Approved' : v.status !== 'Cancelled') &&
       (!params.clientCode || v.code === params.clientCode) &&
       (!params.fy || v.fy === params.fy)
   );
@@ -161,7 +163,7 @@ export function computeFinancialStatements(params: {
     }
   });
 
-  const periodTotalsByLedgerId = new Map<string, { dr: number; cr: number }>();
+  const periodTotalsByLedgerId = new Map<string, { dr: number; cr: number; count: number }>();
   const unmappedVoucherLines: Array<{ voucherNo: string; ledgerName: string; amount: number; drCr: 'Dr' | 'Cr' }> = [];
   activeVouchers.forEach((v) => {
     (v.lines || []).forEach((line) => {
@@ -179,9 +181,10 @@ export function computeFinancialStatements(params: {
         }
         return;
       }
-      const cur = periodTotalsByLedgerId.get(target.id) || { dr: 0, cr: 0 };
+      const cur = periodTotalsByLedgerId.get(target.id) || { dr: 0, cr: 0, count: 0 };
       if (line.drCr === 'Dr') cur.dr += line.amount || 0;
       else cur.cr += line.amount || 0;
+      cur.count += 1;
       periodTotalsByLedgerId.set(target.id, cur);
     });
   });
@@ -219,7 +222,7 @@ export function computeFinancialStatements(params: {
     const grp = groupMap.get(l.groupId);
     const openDr = l.openingType === 'Dr' ? l.openingBalance || 0 : 0;
     const openCr = l.openingType === 'Cr' ? l.openingBalance || 0 : 0;
-    const mov = periodTotalsByLedgerId.get(l.id) || { dr: 0, cr: 0 };
+    const mov = periodTotalsByLedgerId.get(l.id) || { dr: 0, cr: 0, count: 0 };
     const periodDr = mov.dr;
     const periodCr = mov.cr;
 
@@ -302,6 +305,7 @@ export function computeFinancialStatements(params: {
       periodCr,
       closingDr,
       closingCr,
+      txnCount: mov.count,
     });
   });
 
@@ -602,11 +606,11 @@ function inferNatureFromTrialBalanceRow(name: string, group: string, natureHint:
   if (explicit === 'expense' || explicit === 'expenses') return 'Expense';
 
   const txt = `${group} ${name}`.toLowerCase();
-  if (/(sales|revenue|income|interest earned|commission received|fee received)/.test(txt)) return 'Income';
-  if (/(purchase|expense|salary|salaries|rent|freight|depreciation|charge|wages|audit fee|printing|electricity)/.test(txt)) return 'Expense';
-  if (/(capital|reserve|surplus|share|retained|partner|corpus)/.test(txt)) return 'Equity';
-  if (/(creditor|payable|loan|borrowing|duties|tds|output gst|provision|liability)/.test(txt)) return 'Liability';
-  if (/(asset|bank|cash|debtor|receivable|machinery|furniture|computer|building|stock|inventory|input gst|deposit)/.test(txt)) return 'Asset';
+  if (/\b(sales|revenue|income|interest earned|interest received|commission received|fee received|professional fees)\b/.test(txt)) return 'Income';
+  if (/\b(purchase|purchases|expense|expenses|salary|salaries|rent|freight|depreciation|bank charges?|finance cost|charges|wages|audit fee|printing|electricity)\b/.test(txt)) return 'Expense';
+  if (/\b(capital|reserve|reserves|surplus|share|retained|partner|corpus)\b/.test(txt)) return 'Equity';
+  if (/\b(creditor|creditors|payable|payables|loan|borrowing|duties|tds|output gst|provision|liability|liabilities)\b/.test(txt)) return 'Liability';
+  if (/\b(asset|assets|bank|cash|current a\/c|savings a\/c|debtor|debtors|receivable|receivables|machinery|furniture|computer|building|stock|inventory|input gst|deposit)\b/.test(txt)) return 'Asset';
   return netDrPositive >= 0 ? 'Asset' : 'Liability';
 }
 
@@ -628,10 +632,13 @@ export function parseTrialBalanceRowsToAccounting(params: {
   let totalCr = 0;
 
   const pick = (row: Record<string, any>, patterns: RegExp[]) => {
-    for (const k of Object.keys(row)) {
-      const cleanK = k.toLowerCase().trim();
-      if (patterns.some((p) => p.test(cleanK)) && row[k] !== undefined && row[k] !== '') {
-        return row[k];
+    const keys = Object.keys(row);
+    for (const p of patterns) {
+      for (const k of keys) {
+        const cleanK = k.toLowerCase().trim();
+        if (p.test(cleanK) && row[k] !== undefined && row[k] !== '') {
+          return row[k];
+        }
       }
     }
     return '';
@@ -1309,4 +1316,67 @@ export function autoMatchBankWithVouchers(params: {
   ).length;
 
   return { updatedLines, matchedCount, unmatchedCount };
+}
+
+export interface UnmappedLedgersAudit {
+  unmappedLedgers: LedgerAccount[];
+  suspenseLedgers: TrialBalanceRow[];
+  unmappedVoucherLines: Array<{ voucherNo: string; ledgerName: string; amount: number; drCr: 'Dr' | 'Cr' }>;
+  totalAttentionCount: number;
+}
+
+export function detectUnmappedLedgersAndGroups(params: {
+  ledgers: LedgerAccount[];
+  groups: AccountGroup[];
+  financials: FinancialStatementsResult;
+}): UnmappedLedgersAudit {
+  const validGroupIds = new Set(params.groups.map((g) => g.id));
+  const unmappedLedgers = (params.ledgers || []).filter(
+    (l) => !l.groupId || !validGroupIds.has(l.groupId)
+  );
+  const suspenseLedgers = (params.financials.trialBalance || []).filter(
+    (r) => /suspense|unclassified|ungrouped|miscellaneous\s+clearing/i.test(r.ledgerName) && Math.abs(r.closingDr - r.closingCr) > 0.01
+  );
+  const unmappedVoucherLines = params.financials.unmappedVoucherLines || [];
+  return {
+    unmappedLedgers,
+    suspenseLedgers,
+    unmappedVoucherLines,
+    totalAttentionCount: unmappedLedgers.length + suspenseLedgers.length + unmappedVoucherLines.length,
+  };
+}
+
+export function extractWorkbookSheetsList(buffer: ArrayBuffer): Array<{
+  sheetName: string;
+  rowCount: number;
+  previewHeaders: string[];
+}> {
+  const wb = XLSX.read(new Uint8Array(buffer), { type: 'array' });
+  return wb.SheetNames.map((name) => {
+    const sheet = wb.Sheets[name];
+    const aoa = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' }) as any[][];
+    const nonEmpty = aoa.filter((r) => Array.isArray(r) && r.some((c) => String(c || '').trim() !== ''));
+    const headers = (nonEmpty[0] || []).slice(0, 8).map((c) => String(c || '').trim()).filter(Boolean);
+    return {
+      sheetName: name,
+      rowCount: Math.max(0, nonEmpty.length - 1),
+      previewHeaders: headers,
+    };
+  });
+}
+
+export function parseTrialBalanceSheetToAccounting(params: {
+  buffer: ArrayBuffer;
+  sheetName: string;
+  clientCode: string;
+  fy: string;
+}): ReturnType<typeof parseTrialBalanceRowsToAccounting> {
+  const wb = XLSX.read(new Uint8Array(params.buffer), { type: 'array' });
+  const sheet = wb.Sheets[params.sheetName] || wb.Sheets[wb.SheetNames[0]];
+  const rows = XLSX.utils.sheet_to_json(sheet, { defval: '' }) as Record<string, any>[];
+  return parseTrialBalanceRowsToAccounting({
+    rows,
+    clientCode: params.clientCode,
+    fy: params.fy,
+  });
 }

@@ -41,7 +41,7 @@ export async function uploadFileToServerVault(params: {
     return { ok: false, error: 'Empty file (0 bytes)' };
   }
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const timer = controller ? setTimeout(() => controller.abort(), 15000) : null;
+  const timer = controller ? setTimeout(() => controller.abort(), 7500) : null;
   try {
     const base64Data = arrayBufferToBase64(params.bytes);
     const resp = await fetch('/api/files/upload', {
@@ -68,7 +68,7 @@ export async function uploadFileToServerVault(params: {
     return { ok: true, meta: json.file as UploadedVaultFileMeta };
   } catch (err: any) {
     if (err?.name === 'AbortError') {
-      return { ok: false, error: 'Vault upload timed out (15s)' };
+      return { ok: false, error: 'Vault upload timed out (7.5s) — saved locally' };
     }
     return { ok: false, error: err?.message || 'Vault upload failed' };
   } finally {

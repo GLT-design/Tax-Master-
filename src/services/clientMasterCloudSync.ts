@@ -277,3 +277,123 @@ export function subscribeClientMasterCloudSync(
     }
   );
 }
+
+export interface PulledCloudWorkspaceData {
+  workspaceId: string;
+  clients: any[];
+  repoDocs: any[];
+}
+
+export async function pullClientMasterWorkspaceFromCloud(): Promise<PulledCloudWorkspaceData | null> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) return null;
+  const workspaceId = getClientWorkspaceId(user.uid);
+  try {
+    const wsSnap = await getDoc(doc(db, 'clientWorkspaces', workspaceId));
+    if (!wsSnap.exists()) return null;
+    const [clSnap, dcSnap] = await Promise.all([
+      getDocs(query(collection(db, 'clientWorkspaces', workspaceId, 'clients'), where('ownerId', '==', user.uid))),
+      getDocs(query(collection(db, 'clientWorkspaces', workspaceId, 'repoDocs'), where('ownerId', '==', user.uid))),
+    ]);
+    return {
+      workspaceId,
+      clients: clSnap.docs.map((d) => d.data()),
+      repoDocs: dcSnap.docs.map((d) => d.data()),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function mergeCloudWorkspaceIntoAppState(
+  state: AppState,
+  pulled: PulledCloudWorkspaceData | null
+): AppState {
+  if (!pulled) return state;
+  const existingClientCodes = new Set(
+    (state.clients || []).map((c) => String(c.code || '').trim().toUpperCase()).filter(Boolean)
+  );
+  const existingDocIds = new Set(
+    (state.centralDocuments || []).map((d) => d.id).filter(Boolean)
+  );
+  const addedClients = [...(state.clients || [])];
+  for (const raw of pulled.clients || []) {
+    const code = String(raw.code || '').trim().toUpperCase();
+    if (!code || existingClientCodes.has(code)) continue;
+    existingClientCodes.add(code);
+    addedClients.push({
+      id: raw.clientId || raw.clientDocId || `cl_${code}`,
+      clientId: raw.clientId || raw.clientDocId || `cl_${code}`,
+      code,
+      name: String(raw.name || 'Recovered Client'),
+      pan: String(raw.pan || ''),
+      tan: raw.tan ? String(raw.tan) : undefined,
+      gstin: raw.gstin ? String(raw.gstin) : undefined,
+      constitutionCategory: (raw.constitutionCategory as any) || 'INDIVIDUAL',
+      constitution: String(raw.constitutionSubtype || 'Individual'),
+      constitutionSubtype: raw.constitutionSubtype ? String(raw.constitutionSubtype) : undefined,
+      category: String(raw.constitutionSubtype || 'Individual'),
+      lifecycleStatus: (raw.lifecycleStatus as any) || 'Active',
+      kycStatus: (raw.kycStatus as any) || 'Pending KYC',
+      active: raw.active !== false,
+      archived: false,
+      suitesActive: {
+        gst: Boolean(raw.gstin),
+        incometax: true,
+        tds: Boolean(raw.tan),
+      },
+      createdAt: formatTs(raw.createdAt) || new Date().toISOString(),
+      updatedAt: formatTs(raw.updatedAt) || new Date().toISOString(),
+    } as any);
+  }
+
+  const addedDocs = [...(state.centralDocuments || [])];
+  for (const raw of pulled.repoDocs || []) {
+    const docId = String(raw.docId || '');
+    if (!docId || existingDocIds.has(docId)) continue;
+    existingDocIds.add(docId);
+    addedDocs.push({
+      id: docId,
+      clientId: String(raw.clientId || raw.clientCode || 'GEN'),
+      clientCode: String(raw.clientCode || 'GEN').toUpperCase(),
+      categoryFolder: (raw.categoryFolder as any) || 'INDIVIDUAL',
+      subfolderCode: String(raw.subfolderCode || '17'),
+      subfolderName: String(raw.subfolderName || '17. Misc / General Working'),
+      suiteName: (raw.suiteName as any) || 'Common',
+      fy: String(raw.fy || 'Permanent'),
+      title: String(raw.title || raw.fileName || 'Document'),
+      fileName: String(raw.fileName || 'document.pdf'),
+      mimeType: 'application/pdf',
+      fileSizeBytes: 0,
+      sha256Hash: String(raw.sha256Hash || '00000000'),
+      versionNumber: Number(raw.versionNumber || 1),
+      approvalStatus: (raw.approvalStatus as any) || 'Draft',
+      isArchived: Boolean(raw.isArchived),
+      uploadedAt: formatTs(raw.createdAt) || new Date().toISOString(),
+      uploadedBy: String(raw.preparedBy || 'Cloud Recovery'),
+      sharedSuites: [String(raw.suiteName || 'Common') as any],
+    } as any);
+  }
+
+  if (addedClients.length === (state.clients || []).length && addedDocs.length === (state.centralDocuments || []).length) {
+    return state;
+  }
+
+  return {
+    ...state,
+    clients: addedClients,
+    centralDocuments: addedDocs,
+  };
+}
+
+let cloudAutoSyncTimer: ReturnType<typeof setTimeout> | null = null;
+export function tryAutoPushClientWorkspaceToCloud(state: AppState): void {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) return;
+  if (cloudAutoSyncTimer) clearTimeout(cloudAutoSyncTimer);
+  cloudAutoSyncTimer = setTimeout(() => {
+    void pushClientMasterWorkspaceToCloud({ state }).catch(() => {
+      // ignore passive cloud auto-sync errors
+    });
+  }, 2500);
+}

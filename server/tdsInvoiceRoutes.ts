@@ -95,7 +95,7 @@ export function registerTdsInvoiceRoutes(app: express.Express, deps: TdsInvoiceR
             : undefined,
         }),
         new Promise<never>((_, reject) => {
-          aiTimeout = setTimeout(() => reject(new Error('AI_ANALYSIS_TIMEOUT')), 22000);
+          aiTimeout = setTimeout(() => reject(new Error('AI_ANALYSIS_TIMEOUT')), 14000);
         }),
       ]).finally(() => {
         if (aiTimeout) clearTimeout(aiTimeout);
